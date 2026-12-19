@@ -34,14 +34,14 @@ class WebsocketTests(unittest.TestCase):
             vmd.ws_parse(bytearray(b'\x82\xff' + struct.pack('!Q', 2**40) + b'mask'))
 
 
-class ValidationTests(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name) / 'ram'
         base.mkdir(mode=0o700)
         os.chown(base, 0, 0) if os.getuid() == 0 else None
         caps = {'cpus': 4, 'memory': 8 * 2**30, 'mem_available': 6 * 2**30, 'stores': {'ssd': False, 'ram': True},
-                'uefi': False, 'bridge': False,
+                'uefi': False, 'bridge': False, 'secure_boot': True, 'tpm': True,
                 'net': {'uplink': 'wlan0', 'wireless': True, 'subnet': '192.168.1.0/24', 'host_ip': '192.168.1.100',
                         'gateway': '192.168.1.1'}}
         self.patches = [patch.object(vmd, 'capabilities', return_value=caps),
@@ -66,6 +66,8 @@ class ValidationTests(unittest.TestCase):
             self.ok(**extra)
         self.assertIn(message, str(ctx.exception))
 
+
+class ValidationTests(Base):
     def test_basic(self):
         cfg = self.ok()
         self.assertEqual((cfg['cpus'], cfg['memory'], cfg['firmware']), (2, 1024, 'bios'))
@@ -104,6 +106,52 @@ class ValidationTests(unittest.TestCase):
                 vmd.iso_precheck('ram', name, 10)
         with self.assertRaises(ValueError):
             vmd.iso_path('ssd:../../etc/shadow')
+
+
+class WindowsTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.patches.append(patch.object(vmd, 'free_bytes', return_value=500 * 2**30))
+        self.patches[-1].start()
+        vmd.capabilities.return_value = dict(vmd.capabilities.return_value, uefi=True,
+                                             stores={'ssd': True, 'ram': True}, mem_available=60 * 2**30)
+
+    def win(self, **extra):
+        data = dict(name='win11', storage='ssd', cpus=4, memory=4096, disk_gb=64, os='windows',
+                    firmware='bios', network={'mode': 'nat', 'forwards': []})
+        data.update(extra)
+        return vmd.validate(data)
+
+    def test_profile(self):
+        cfg = self.win()
+        self.assertEqual((cfg['os'], cfg['firmware'], cfg['secure_boot'], cfg['tpm']), ('windows', 'uefi', True, True))
+        for kwargs, message in (({'disk_gb': 20}, '32 GiB'), ({'memory': 1024}, '2048 MiB')):
+            with self.assertRaises(ValueError) as ctx:
+                self.win(**kwargs)
+            self.assertIn(message, str(ctx.exception))
+        self.assertEqual(self.ok()['os'], 'linux')
+
+    def test_qemu_command(self):
+        cfg = dict(self.win(), name='win11')
+        folder, sockdir = Path('/vm/win11'), Path('/run/s/win11')
+        with patch.object(vmd.os, 'access', return_value=True), \
+                patch.object(vmd, 'secboot_files', return_value=('/fw/CODE.secboot.fd', '/fw/VARS.ms.fd')), \
+                patch.object(vmd, 'sandbox_args', return_value=[]), patch.object(vmd, 'iso_path', return_value=Path('/iso/win.iso')):
+            cmd, kvm = vmd.build_command(cfg, folder, sockdir, ['-netdev', 'user,id=n0', '-device', 'e1000e,netdev=n0'])
+        line = ' '.join(cmd)
+        for part in ('q35,accel=kvm,smm=on', 'host,hv_relaxed', 'ide-hd,drive=disk0,bus=ide.0', 'base=localtime',
+                     'tpm-tis,tpmdev=tpm0', '/run/s/win11/tpm/swtpm.sock', 'cfi.pflash01,property=secure,value=on',
+                     'readonly=on,file=/fw/CODE.secboot.fd', 'ide-cd,drive=cd0,bus=ide.2,bootindex=0',
+                     '4,sockets=1,cores=4,threads=1'):
+            self.assertIn(part, line)
+        self.assertNotIn('if=virtio', line)
+
+    def test_nic_model(self):
+        with patch.object(vmd, 'lan_ip', return_value='192.168.1.100'):
+            win, _ = vmd.net_up({'network': {'mode': 'nat', 'forwards': []}, 'mac': '52:54:00:00:00:01', 'os': 'windows'}, None)
+            lin, _ = vmd.net_up({'network': {'mode': 'nat', 'forwards': []}, 'mac': '52:54:00:00:00:01'}, None)
+        self.assertIn('e1000e,netdev=n0,mac=52:54:00:00:00:01', win)
+        self.assertIn('virtio-net-pci,netdev=n0,mac=52:54:00:00:00:01', lin)
 
 
 class StatusTests(unittest.TestCase):

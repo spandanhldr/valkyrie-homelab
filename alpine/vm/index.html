@@ -31,7 +31,7 @@ svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .meter span{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.meter b{color:#e7edf7;font-weight:650}
 .bar{height:5px;border-radius:5px;background:#1f2c3c;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;width:0;background:var(--vm);border-radius:5px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
 .tags{display:flex;flex-wrap:wrap;gap:5px}.tag{font-size:11px;padding:2px 7px;border-radius:5px;background:#1d2a3b;color:#b8c8dc}
-.tag a{color:var(--accent);text-decoration:none}.tag.kvm{background:#143c34;color:#84e3b6}.tag.tcg{background:#4a3a1c;color:#f4c775}
+.tag a{color:var(--accent);text-decoration:none}.tag.kvm{background:#143c34;color:#84e3b6}.tag.win{background:#16304d;color:#8fd0ff}.tag.tcg{background:#4a3a1c;color:#f4c775}
 .actions{display:flex;flex-wrap:wrap;gap:6px}.actions button{padding:5px 9px;min-height:30px;font-size:12px}
 .err{color:#ffb28b;font-size:12px}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--muted)}
@@ -88,6 +88,10 @@ progress{width:100%;height:6px;accent-color:var(--vm)}
 
 <dialog id="editor"><form id="form" autocomplete="off">
 <h2 id="formTitle">New virtual machine</h2>
+<div role="radiogroup" aria-labelledby="osTitle"><span class="fieldset-title" id="osTitle">Operating system</span><div class="seg" id="osModes">
+<label><input type="radio" name="os" value="linux" checked><b>Linux / other</b><em>Virtio disk and network, fastest</em></label>
+<label><input type="radio" name="os" value="windows"><b>Windows 10 / 11</b><em>UEFI, Secure Boot, TPM 2.0, drivers built in</em></label></div>
+<div class="hint" id="winHint" hidden style="margin-top:6px"></div></div>
 <div class="row"><label>Name<input id="f_name" required pattern="[a-z0-9][a-z0-9-]{0,30}" placeholder="ubuntu-server"></label>
 <label>Storage<select id="f_storage"></select></label></div>
 <div class="row"><label>CPUs<input id="f_cpus" type="number" min="1" value="2" required></label>
@@ -187,13 +191,17 @@ function card(v){
  else if(n.mode==='bridge')tags.append(el('span','tag','Bridged · DHCP from router'));
  else tags.append(el('span','tag','No network'));
  if(v.iso)tags.append(el('span','tag','ISO '+v.iso.split(':')[1]));
- if(v.firmware==='uefi')tags.append(el('span','tag','UEFI'));
+ if(v.os==='windows')tags.append(el('span','tag win','Windows'));
+ if(v.firmware==='uefi')tags.append(el('span','tag',v.secure_boot?'UEFI · Secure Boot':'UEFI'));
+ if(v.tpm)tags.append(el('span','tag','TPM 2.0'));
  if(v.autostart)tags.append(el('span','tag','Autostart'));
  c.append(tags);
  if(v.error)c.append(el('div','err',v.error));
  const a=el('div','actions');
  const btn=(label,ic,fn,cls)=>{const b=el('button',cls||'');b.innerHTML=svg(ic)+label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){toast(e.message)}finally{b.disabled=false;refresh();}};a.append(b);};
- if(!on){btn('Start','play',()=>api(`/api/vm/${v.name}/start`),'primary');btn('Edit','edit',()=>openEditor(v));
+ if(!on){btn('Start','play',async()=>{await api(`/api/vm/${v.name}/start`);
+   if(v.iso&&caps.console){if(v.os==='windows')toast('Windows setup: press any key in the console when it says "Press any key to boot from CD or DVD".');
+    setTimeout(()=>openConsole(v.name).catch(e=>toast(e.message)),700);}},'primary');btn('Edit','edit',()=>openEditor(v));
   btn('Delete','trash',async()=>{const n=prompt(`Delete ${v.name} and its disk permanently? Type the name to confirm.`);if(n)await api(`/api/vm/${v.name}/delete`,{confirm:n});},'danger');}
  else{btn('Console','screen',()=>openConsole(v.name),'primary');btn('Shut down','power',()=>api(`/api/vm/${v.name}/shutdown`));
   btn('Reset','reset',async()=>{if(confirm('Hard-reset '+v.name+'? Unsaved work in the VM is lost.'))await api(`/api/vm/${v.name}/reset`);});
@@ -211,6 +219,31 @@ function fwdRow(f={proto:'tcp',host:'',guest:''}){
 }
 $('addFwd').onclick=()=>fwdRow();
 function netMode(){return document.querySelector('input[name=net]:checked').value;}
+function osMode(){return document.querySelector('input[name=os]:checked').value;}
+const touched=new Set();for(const id of ['f_cpus','f_memory','f_disk'])$(id).addEventListener('input',()=>touched.add(id));
+function showOs(){
+ const win=osMode()==='windows',c=caps;
+ if(!editing)$('f_firmware').value=win?'uefi':($('f_firmware').dataset.user||'bios');
+ $('f_firmware').disabled=win||!!editing;
+ $('winHint').hidden=!win;
+ if(win){
+  const yes=(ok,t)=>(ok?'✓ ':'✗ ')+t;
+  $('winHint').textContent=[yes(c.uefi,'UEFI'),yes(c.secure_boot,'Secure Boot'),yes(c.tpm,'TPM 2.0'),'✓ SATA disk + Intel network (no driver disk needed)'].join(' · ')
+   +((!c.secure_boot||!c.tpm)?' — Windows 11 setup checks for Secure Boot and TPM; see the guide for the workaround, or re-run the installer.':'');
+  if(!editing){
+   if(!touched.has('f_cpus'))$('f_cpus').value=Math.min(4,c.cpus);
+   if(!touched.has('f_memory'))$('f_memory').value=4096;
+   if(!touched.has('f_disk'))$('f_disk').value=64;
+   if(!$('f_name').value)$('f_name').placeholder='windows-11';
+  }
+ }else if(!editing){
+  if(!touched.has('f_memory')&&$('f_memory').value==='4096')$('f_memory').value=2048;
+  if(!touched.has('f_disk')&&$('f_disk').value==='64')$('f_disk').value=20;
+  $('f_name').placeholder='ubuntu-server';
+ }
+}
+for(const r of document.querySelectorAll('input[name=os]'))r.onchange=showOs;
+$('f_firmware').addEventListener('change',()=>{$('f_firmware').dataset.user=$('f_firmware').value;});
 function showNet(){const m=netMode();$('natBox').hidden=m!=='nat';$('bridgeBox').hidden=m!=='bridge';$('routedBox').hidden=m!=='routed';}
 for(const r of document.querySelectorAll('input[name=net]'))r.onchange=showNet;
 function openEditor(v){
@@ -229,13 +262,17 @@ function openEditor(v){
  $('bridgeBox').textContent=c.bridge?'The VM joins your LAN through br0 and gets an address from your router, like any other device.':'Bridge needs wired Ethernet and br0. Create it once with: doas sh /tmp/valkyrie-setup/vm/bridge.sh <interface>';
  $('routedHint').textContent=`Choose a free address in ${c.net.subnet||'your LAN'} outside your router's DHCP pool. The server answers for it on ${c.net.uplink||'the uplink'}${c.net.wireless?' (Wi-Fi)':''} and hands it to the VM by DHCP. LAN discovery/broadcasts (e.g. mDNS) do not reach the VM.`;
  $('f_ip').value=n.ip||'';$('fwds').replaceChildren();(n.forwards||[]).forEach(fwdRow);showNet();
+ touched.clear();delete $('f_firmware').dataset.user;
+ document.querySelector(`input[name=os][value=${v?.os==='windows'?'windows':'linux'}]`).checked=true;
+ for(const r of document.querySelectorAll('input[name=os]'))r.disabled=!!v;
+ showOs();
  $('editor').showModal();(v?$('f_cpus'):$('f_name')).focus();
 }
 $('newVm').onclick=()=>openEditor(null);$('cancel').onclick=()=>$('editor').close();
 $('form').onsubmit=async e=>{
  e.preventDefault();$('formErr').textContent='';$('save').disabled=true;
  const body={name:$('f_name').value,storage:$('f_storage').value,cpus:+$('f_cpus').value,memory:+$('f_memory').value,disk_gb:+$('f_disk').value,
-  iso:$('f_iso').value,firmware:$('f_firmware').value,autostart:$('f_autostart').checked,
+  iso:$('f_iso').value,firmware:$('f_firmware').value,autostart:$('f_autostart').checked,os:osMode(),
   network:{mode:netMode(),ip:$('f_ip').value.trim(),forwards:[...$('fwds').children].map(r=>({proto:r.children[0].value,host:+r.children[1].value,guest:+r.children[2].value})).filter(f=>f.host&&f.guest)}};
  try{await api(editing?`/api/vm/${editing.name}/edit`:'/api/create',body);$('editor').close();toast(editing?'Saved.':'Created '+body.name+'. Press Start, then Console to install the OS.');refresh();}
  catch(err){$('formErr').textContent=err.message;}finally{$('save').disabled=false;}

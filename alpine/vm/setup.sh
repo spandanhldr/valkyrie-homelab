@@ -118,9 +118,9 @@ fi
 # ----------------------------------------------------------------- packages ---
 say '--- Installing QEMU and helpers'
 apk add qemu-system-x86_64 qemu-img dnsmasq iproute2 iptables python3
-for optional in ovmf novnc; do
-    apk add "$optional" || warn "Package $optional unavailable: $( [ "$optional" = ovmf ] && echo 'UEFI VMs disabled' || echo 'browser console disabled')."
-done
+apk add ovmf   || warn 'Package ovmf unavailable: UEFI and Windows VMs are disabled.'
+apk add swtpm  || warn 'Package swtpm unavailable: VMs get no TPM 2.0 (Windows 11 setup then needs the bypass in vm/README.md).'
+apk add novnc  || warn 'Package novnc unavailable: the browser console is disabled.'
 # dnsmasq is only started per VM by the manager; keep the system service off.
 rc-update del dnsmasq default 2>/dev/null || true
 if ! id valvm >/dev/null 2>&1; then

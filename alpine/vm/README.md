@@ -8,6 +8,7 @@ Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM 
 - **Engine:** QEMU with KVM hardware acceleration, falling back to (slow) software emulation when VT-x/AMD-V is off.
 - **Storage:** VM disks (qcow2, thin-provisioned) and ISOs on the SSD (persistent) or in RAM (throwaway test VMs).
 - **Networking, chosen per VM:** NAT with port forwards, a bridge on Ethernet, or a routed LAN IP that also works over Wi-Fi.
+- **Windows 10/11 ready:** a Windows profile with UEFI, Secure Boot, TPM 2.0 and devices whose drivers ship with Windows.
 
 ## Contents
 
@@ -15,6 +16,7 @@ Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM 
 - [CPU virtualization (VT-x / AMD-V) and IOMMU](#cpu-virtualization-vt-x--amd-v-and-iommu)
 - [Prepare the SSD](#prepare-the-ssd)
 - [Create your first VM](#create-your-first-vm)
+- [Windows 10 and 11](#windows-10-and-11)
 - [Networking modes](#networking-modes)
 - [Everyday use](#everyday-use)
 - [Security model](#security-model)
@@ -37,7 +39,7 @@ Answer `y` for **vm** (or *Update its files* if it is already installed). The in
 
 1. checks VT-x/AMD-V and loads KVM (saved for every boot);
 2. offers to enable IOMMU on the boot USB (see below);
-3. installs `qemu-system-x86_64`, `qemu-img`, `ovmf` (UEFI), `novnc` (browser console), `dnsmasq`, `iproute2` and `iptables`;
+3. installs `qemu-system-x86_64`, `qemu-img`, `ovmf` (UEFI and Secure Boot firmware), `swtpm` (virtual TPM 2.0), `novnc` (browser console), `dnsmasq`, `iproute2` and `iptables`;
 4. creates the unprivileged `valvm` account that QEMU runs as;
 5. installs and starts the `valkyrie-vm` service on port 9446 and saves everything to the boot USB.
 
@@ -87,6 +89,34 @@ Without an SSD you can still create **RAM** VMs to try things out. RAM storage i
 From your PC: `ssh -p 2222 user@192.168.1.100` reaches the VM's SSH through the NAT forward.
 
 Memory is checked before every start: the host itself runs in RAM, so a VM only starts if its memory plus 256 MiB is free. Memory you give VMs is not available to Docker containers.
+
+## Windows 10 and 11
+
+Choose **Windows 10 / 11** at the top of the *New VM* dialog. The VM then gets:
+
+| | Why |
+| --- | --- |
+| SATA disk (AHCI) and Intel e1000e network card | Windows has drivers for both built in, so setup sees the disk and the network without a driver disk. |
+| UEFI firmware with Secure Boot | Required by Windows 11. Uses the `ovmf` Secure Boot firmware. |
+| TPM 2.0 (swtpm) | Required by Windows 11. Its state is kept in the VM folder (`tpm/`), so BitLocker and Windows Hello survive restarts. |
+| Hyper-V enlightenments, local-time clock | Standard KVM tuning for Windows guests: lower CPU use, stable timers, correct clock. |
+| Defaults 4 CPUs, 4096 MiB, 64 GiB | Windows 11 minimums: 4 GiB memory, 64 GB disk. The manager refuses less than 2048 MiB or 32 GiB. |
+
+The dialog shows ✓/✗ for UEFI, Secure Boot and TPM 2.0 on your server before you create the VM.
+
+**Install:**
+
+1. Mount the SSD ([Prepare the SSD](#prepare-the-ssd)). A Windows disk does not fit in RAM storage.
+2. Download the Windows ISO from Microsoft and upload it under *Installation media* with **SSD** selected.
+3. **New VM** → **Windows 10 / 11**, storage **SSD**, Boot ISO = the Windows ISO, network **NAT** (add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
+4. **Start.** The console opens by itself. When it shows *Press any key to boot from CD or DVD…*, click into the console and press a key within about 5 seconds. Missed it? Press **Reset** and try again.
+5. Install Windows as usual. Afterwards: **Shut down**, **Edit** → Boot ISO *None*, **Save**, **Start**.
+
+**If Windows 11 setup says "This PC can't run Windows 11"** (shown when TPM or Secure Boot is ✗ on your server): at that screen press <kbd>Shift</kbd>+<kbd>F10</kbd>, type `regedit`, create the key `HKEY_LOCAL_MACHINE\SYSTEM\Setup\LabConfig` and inside it the DWORD values `BypassTPMCheck`, `BypassSecureBootCheck` and `BypassRAMCheck` set to `1`, close regedit and the window, then click back once and continue. Better: re-run the installer's `vm` component so `swtpm` and `ovmf` are installed.
+
+**Optional, later:** for the best disk and network speed you can install the [virtio-win drivers](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) inside Windows. They are not needed to install or run Windows here.
+
+Changing the operating system type after creation is not possible: Windows would no longer find its disk.
 
 ## Networking modes
 
@@ -141,7 +171,7 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 | --- | --- | --- |
 | `/etc/valkyrie-vm/` | `vmd.py` (manager), `index.html` (UI) | Yes (boot USB) |
 | `/etc/init.d/valkyrie-vm` | OpenRC service | Yes |
-| `/mnt/ssd/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI) | Yes (SSD) |
+| `/mnt/ssd/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI), `tpm/` (TPM 2.0 state) | Yes (SSD) |
 | `/mnt/ssd/valkyrie-vms/iso/` | Installer ISOs | Yes (SSD) |
 | `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
 | `/run/valkyrie-vms/sock/<vm>/` | QMP/VNC sockets, `qemu.log`, routed-mode `dhcp.log` | No |
@@ -165,5 +195,7 @@ Unit tests (development machine): `cd alpine/vm && python3 -m unittest test_vmd`
 | Routed VM unreachable | The IP must be free and outside the router's DHCP pool. Check `/run/valkyrie-vms/sock/<vm>/dhcp.log` for `DHCPACK` and that the guest uses DHCP. Some routers' "client isolation" blocks proxy ARP; disable it for the server. |
 | Bridge option greyed out | `br0` does not exist; create it on Ethernet with `bridge.sh`. |
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |
-| UEFI option greyed out | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with `vm`. |
+| UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with `vm`. |
+| "The virtual TPM (swtpm) did not start" | `doas apk add swtpm`, then re-run the installer with `vm`; details in `/run/valkyrie-vms/sock/<vm>/tpm/swtpm.log`. |
+| Windows setup cannot find a disk | The VM was created as *Linux / other* (virtio disk). Delete it and create it again as **Windows 10 / 11**. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |

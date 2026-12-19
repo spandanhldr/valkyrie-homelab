@@ -16,6 +16,7 @@ import hmac
 import ipaddress
 import json
 import os
+import pwd
 import re
 import secrets
 import select
@@ -57,6 +58,14 @@ OVMF = [('/usr/share/OVMF/OVMF_CODE.fd', '/usr/share/OVMF/OVMF_VARS.fd'),
         ('/usr/share/OVMF/OVMF_CODE_4M.fd', '/usr/share/OVMF/OVMF_VARS_4M.fd'),
         ('/usr/share/ovmf/x64/OVMF_CODE.fd', '/usr/share/ovmf/x64/OVMF_VARS.fd'),
         ('/usr/share/OVMF/OVMF.fd', None), ('/usr/share/ovmf/OVMF.fd', None)]
+# Secure Boot firmware with Microsoft's keys enrolled (needed by Windows 11).
+OVMF_SECBOOT = [('/usr/share/OVMF/OVMF_CODE.secboot.fd', '/usr/share/OVMF/OVMF_VARS.ms.fd'),
+                ('/usr/share/OVMF/OVMF_CODE_4M.secboot.fd', '/usr/share/OVMF/OVMF_VARS_4M.ms.fd'),
+                ('/usr/share/OVMF/OVMF_CODE.secboot.fd', '/usr/share/OVMF/OVMF_VARS.secboot.fd'),
+                ('/usr/share/edk2/ovmf/OVMF_CODE.secboot.fd', '/usr/share/edk2/ovmf/OVMF_VARS.secboot.fd')]
+SWTPM = shutil.which('swtpm') or '/usr/bin/swtpm'
+HYPERV = ('hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer,'
+          'hv_frequencies,hv_reset,hv_runtime,hv_tlbflush,hv_ipi')
 
 LOCK = threading.RLock()
 PROCS = {}        # name -> dict(proc, started, sockdir, net cleanup, cpu sample)
@@ -209,7 +218,15 @@ def capabilities():
             'cpus': os.cpu_count() or 1, 'memory': mem.get('MemTotal', 0), 'mem_available': mem.get('MemAvailable', 0),
             'stores': stores_available(), 'bridge': Path(f'/sys/class/net/{BRIDGE}/bridge').exists(),
             'uefi': bool(ovmf_files()[0]), 'console': (NOVNC / 'core' / 'rfb.js').is_file(),
+            'secure_boot': bool(secboot_files()[0]), 'tpm': Path(SWTPM).exists(),
             'qemu': Path(QEMU).exists(), 'net': net}
+
+
+def secboot_files():
+    for code, vars_ in OVMF_SECBOOT:
+        if Path(code).is_file() and Path(vars_).is_file():
+            return code, vars_
+    return None, None
 
 
 def ovmf_files():
@@ -304,9 +321,16 @@ def validate(data, existing=None):
         if not 1 <= disk <= max(1, limit) or disk > 16384:
             raise ValueError(f'Disk size: 1 to {max(1, limit)} GiB on {kind.upper()}.')
         cfg['disk_gb'] = disk
-        cfg['firmware'] = 'uefi' if data.get('firmware') == 'uefi' else 'bios'
+        cfg['os'] = 'windows' if data.get('os') == 'windows' else 'linux'
+        cfg['firmware'] = 'uefi' if data.get('firmware') == 'uefi' or cfg['os'] == 'windows' else 'bios'
         if cfg['firmware'] == 'uefi' and not caps['uefi']:
-            raise ValueError('UEFI firmware (ovmf) is not installed. Re-run the installer or choose BIOS.')
+            raise ValueError('UEFI firmware (ovmf) is not installed. Re-run the installer'
+                             + (' with the vm component.' if cfg['os'] == 'windows' else ' or choose BIOS.'))
+        if cfg['os'] == 'windows':
+            if disk < 32:
+                raise ValueError('Windows needs a disk of at least 32 GiB (Windows 11: 64 GiB).')
+            cfg['secure_boot'] = caps['secure_boot']
+            cfg['tpm'] = caps['tpm']
     try:
         cpus, memory = int(data.get('cpus', cfg.get('cpus', 1))), int(data.get('memory', cfg.get('memory', 1024)))
     except (TypeError, ValueError):
@@ -316,6 +340,8 @@ def validate(data, existing=None):
     max_mem = max(256, caps['memory'] // 2**20 - 1024)
     if not 128 <= memory <= max_mem:
         raise ValueError(f'Memory: 128 to {max_mem} MiB (1 GiB stays reserved for the host, which runs in RAM).')
+    if cfg.get('os') == 'windows' and memory < 2048:
+        raise ValueError('Windows needs at least 2048 MiB of memory (Windows 11: 4096 MiB).')
     cfg.update(cpus=cpus, memory=memory, autostart=bool(data.get('autostart', cfg.get('autostart', False))))
     if cfg['autostart'] and cfg['storage'] == 'ram':
         raise ValueError('VMs in RAM are lost at reboot and cannot start automatically.')
@@ -392,7 +418,9 @@ def firewall(action, *rule):
 def net_up(cfg, sockdir):
     """Prepare host networking. Returns (qemu netdev args, cleanup callable)."""
     net, mac = cfg['network'], cfg['mac']
-    device = ['-device', f'virtio-net-pci,netdev=n0,mac={mac}']
+    # Windows has an inbox driver for Intel e1000e but none for virtio.
+    model = 'e1000e' if cfg.get('os') == 'windows' else 'virtio-net-pci'
+    device = ['-device', f'{model},netdev=n0,mac={mac}']
     if net['mode'] == 'none':
         return [], lambda: None
     if net['mode'] == 'nat':
@@ -475,18 +503,35 @@ def sandbox_args():
 
 def build_command(cfg, folder, sockdir, net_args):
     kvm = os.access('/dev/kvm', os.R_OK | os.W_OK)
+    windows = cfg.get('os') == 'windows'
+    secure = cfg['firmware'] == 'uefi' and cfg.get('secure_boot')
+    cpu = ('host,' + HYPERV if windows else 'host') if kvm else 'max'
+    disk = f"file={folder / 'disk.qcow2'},format=qcow2,cache=writeback,discard=unmap"
+    if windows:   # SATA (AHCI): the Windows installer sees it without extra drivers
+        disk_args = ['-drive', disk + ',if=none,id=disk0', '-device', 'ide-hd,drive=disk0,bus=ide.0,rotation_rate=1,bootindex=1']
+    else:
+        disk_args = ['-drive', disk + ',if=virtio']
     cmd = [QEMU, '-name', f"guest={cfg['name']},process=vm-{cfg['name']}",
-           '-machine', 'q35,accel=' + ('kvm' if kvm else 'tcg'),
-           '-cpu', 'host' if kvm else 'max', '-smp', str(cfg['cpus']), '-m', str(cfg['memory']),
+           '-machine', 'q35,accel=' + ('kvm' if kvm else 'tcg') + (',smm=on' if secure else ''),
+           '-cpu', cpu, '-smp', f"{cfg['cpus']},sockets=1,cores={cfg['cpus']},threads=1", '-m', str(cfg['memory']),
            '-nodefaults', '-no-user-config', '-device', 'VGA', '-device', 'qemu-xhci', '-device', 'usb-tablet',
-           '-drive', f"file={folder / 'disk.qcow2'},if=virtio,format=qcow2,cache=writeback,discard=unmap",
+           *disk_args,
            '-qmp', f"unix:{sockdir / 'qmp.sock'},server=on,wait=off",
            '-vnc', f"unix:{sockdir / 'vnc.sock'}", '-pidfile', str(sockdir / 'qemu.pid'),
            '-runas', VM_USER, *sandbox_args(), *net_args]
+    if windows:
+        cmd += ['-rtc', 'base=localtime']
+        if kvm:
+            cmd += ['-global', 'kvm-pit.lost_tick_policy=discard']
+    if cfg.get('tpm'):
+        cmd += ['-chardev', f"socket,id=chrtpm,path={sockdir / 'tpm' / 'swtpm.sock'}",
+                '-tpmdev', 'emulator,id=tpm0,chardev=chrtpm', '-device', 'tpm-tis,tpmdev=tpm0']
     if cfg['firmware'] == 'uefi':
-        code, vars_template = ovmf_files()
+        code, vars_template = secboot_files() if secure else ovmf_files()
         if not code:
-            raise ValueError('UEFI firmware (ovmf) is missing.')
+            raise ValueError('Secure Boot firmware is missing; reinstall ovmf.' if secure else 'UEFI firmware (ovmf) is missing.')
+        if secure:
+            cmd += ['-global', 'driver=cfi.pflash01,property=secure,value=on']
         if vars_template:
             cmd += ['-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                     '-drive', f"if=pflash,format=raw,file={folder / 'efivars.fd'}"]
@@ -494,8 +539,38 @@ def build_command(cfg, folder, sockdir, net_args):
             cmd += ['-drive', f"if=pflash,format=raw,file={folder / 'efivars.fd'}"]
     iso = iso_path(cfg.get('iso'))
     if iso:
-        cmd += ['-drive', f'file={iso},media=cdrom,readonly=on,if=ide,index=2', '-boot', 'order=cd,menu=on']
+        cmd += ['-drive', f'file={iso},media=cdrom,readonly=on,if=none,id=cd0',
+                '-device', 'ide-cd,drive=cd0,bus=ide.2,bootindex=0', '-boot', 'menu=on']
     return cmd, kvm
+
+
+def start_tpm(folder, sockdir):
+    """Per-VM software TPM 2.0. Its state stays in the VM folder (BitLocker, Windows Hello)."""
+    if not Path(SWTPM).exists():
+        raise ValueError('swtpm is not installed. Re-run the installer with the vm component.')
+    user = pwd.getpwnam(VM_USER)
+    state, sock = folder / 'tpm', sockdir / 'tpm'
+    # swtpm drops to valvm: let it pass through (not list or read) the root-owned folders
+    # above its own state and socket folders. Disks stay 0600 root.
+    for path in (folder.parent, folder, sockdir.parent, sockdir):
+        trusted(path)
+        os.chmod(path, 0o711)
+    for path in (state, sock):
+        path.mkdir(mode=0o700, exist_ok=True)
+        os.chown(path, user.pw_uid, user.pw_gid)
+    proc = subprocess.Popen([SWTPM, 'socket', '--tpm2', '--tpmstate', f'dir={state},mode=0600',
+                             '--ctrl', f"type=unixio,path={sock / 'swtpm.sock'},mode=0600",
+                             '--log', f"file={sock / 'swtpm.log'},level=1", '--terminate', '--runas', VM_USER],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True, env={'PATH': '/usr/bin:/bin'})
+    for _ in range(50):
+        if (sock / 'swtpm.sock').exists() or proc.poll() is not None:
+            break
+        time.sleep(0.1)
+    if proc.poll() is not None or not (sock / 'swtpm.sock').exists():
+        proc.kill()
+        raise ValueError('The virtual TPM (swtpm) did not start.')
+    return proc
 
 
 def start(name):
@@ -510,7 +585,23 @@ def start(name):
         sockdir = SOCKETS / name
         shutil.rmtree(sockdir, ignore_errors=True)
         sockdir.mkdir(mode=0o700, parents=True)
-        net_args, cleanup = net_up(cfg, sockdir)
+        net_args, net_cleanup = net_up(cfg, sockdir)
+        tpm = None
+        try:
+            if cfg.get('tpm'):
+                tpm = start_tpm(folder, sockdir)
+        except Exception:
+            net_cleanup()
+            raise
+
+        def cleanup():
+            if tpm and tpm.poll() is None:
+                tpm.terminate()
+                try:
+                    tpm.wait(5)
+                except subprocess.TimeoutExpired:
+                    tpm.kill()
+            net_cleanup()
         try:
             cmd, kvm = build_command(cfg, folder, sockdir, net_args)
             logf = open(sockdir / 'qemu.log', 'ab')
@@ -588,7 +679,7 @@ def create(data):
     try:
         run(QEMU_IMG, 'create', '-q', '-f', 'qcow2', str(folder / 'disk.qcow2'), f"{cfg['disk_gb']}G", timeout=60)
         if cfg['firmware'] == 'uefi':
-            code, vars_template = ovmf_files()
+            code, vars_template = secboot_files() if cfg.get('secure_boot') else ovmf_files()
             shutil.copyfile(vars_template or code, folder / 'efivars.fd')
         save(cfg, folder)
     except Exception:
@@ -625,6 +716,7 @@ def listing():
         state = 'running' if entry else 'stopped'
         item = {'name': name, 'storage': kind, 'state': state, 'cpus': cfg['cpus'], 'memory': cfg['memory'],
                 'disk_gb': cfg['disk_gb'], 'firmware': cfg.get('firmware', 'bios'), 'iso': cfg.get('iso', ''),
+                'os': cfg.get('os', 'linux'), 'secure_boot': bool(cfg.get('secure_boot')), 'tpm': bool(cfg.get('tpm')),
                 'autostart': cfg.get('autostart', False), 'network': cfg.get('network', {}),
                 'error': ERRORS.get(name, '')}
         try:
@@ -667,7 +759,7 @@ def write_status():
     """Public summary for the unprivileged dashboard: names, state and sizes only."""
     try:
         vms = [{k: v for k, v in vm.items() if k in ('name', 'state', 'storage', 'cpus', 'memory', 'started',
-                                                    'cpu', 'rss', 'accel', 'autostart')}
+                                                    'cpu', 'rss', 'accel', 'autostart', 'os')}
                | {'network': {'mode': vm['network'].get('mode'), 'ip': vm['network'].get('ip', ''),
                               'forwards': vm['network'].get('forwards', [])}}
                for vm in listing()]
