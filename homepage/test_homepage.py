@@ -34,6 +34,15 @@ class HomepageTests(unittest.TestCase):
             self.assertIn(value,page)
         self.assertEqual(c.post('/power/reboot').status_code,404)
 
+    def test_sidebar_navigation(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        page=c.get('/').content
+        for item in (b'id="sidebarToggle"',b'aria-controls="sidebarNav"',
+                     b'aria-expanded="true"',b'valkyrie.sidebar.collapsed',
+                     b'id="sidebarNav"',b'aria-label="Overview"',
+                     b'aria-label="Deployment logs"',b'aria-label="Docker install"'):
+            self.assertIn(item,page)
+
     def assertContainsPage(self,response):
         self.assertEqual(response.status_code,200)
         self.assertIn(b'/api/services/',response.content)

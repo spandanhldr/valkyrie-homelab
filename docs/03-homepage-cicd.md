@@ -8,6 +8,14 @@ The homepage is a lightweight Django application served by Waitress at port 80. 
 
 At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px action icons, 32px desktop navigation rows and 24px page headings. The overview and deployment logs are compact and aligned to the content area, with responsive cards and larger mobile navigation targets. Browser zoom and display scaling can change physical pixel sizes. These visual updates are delivered through the normal homepage CI/CD process; refresh the browser after the new release is active. The separate HTTPS installer and power confirmation pages use the same header height after the installer is updated using its guide.
 
+### Collapsible navigation
+
+1. Open [http://valkyrie.local/](http://valkyrie.local/) in your browser.
+2. Click the double-left chevron at the top of the sidebar to switch to a compact 48 CSS-pixel icon-only rail. The desktop dashboard uses the freed width automatically.
+3. Hover over an icon for its label, or use Tab and Enter to navigate. Overview, Deployment logs and Docker install work in either state; the active overview or deployment view stays highlighted.
+4. Click the double-right chevron to expand the sidebar again. The same state applies to the overview and deployment views and is saved locally in the current browser. On narrow screens, the navigation remains horizontal and the toggle switches between labels and icons.
+5. After a new GitHub release publishes, allow approximately two minutes for the server to poll, then refresh the browser. No installer rerun or server reboot is required. Clearing the site's local browser storage resets the preference to expanded. If the browser blocks local storage, the toggle still works for the current page but cannot remember the preference across reloads.
+
 ## 1. Prepare the private GitHub repository
 
 On your desktop/laptop, follow [the checkout and file transfer instructions](02-docker-portainer.md#2-obtain-the-reviewed-installation-files) if you have not done so.
