@@ -35,3 +35,39 @@ class HomepageTests(unittest.TestCase):
             t=path.stat().st_mtime_ns
             d.write_json(path,{'hello':1})
             self.assertEqual(path.stat().st_mtime_ns,t)
+
+
+class DeploymentTests(unittest.TestCase):
+    def test_history(self):
+        from unittest.mock import patch
+        from homepage import deployments as d
+        from zipfile import ZipFile
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            a,b='1'*40,'2'*40
+            meta=json.dumps({'source':'c'*40,'actor':'tester'})
+            with ZipFile(base/'current.zip','w') as z:
+                z.comment=a.encode()
+                z.writestr('release.json',meta)
+            (base/'release.json').write_text(meta)
+            log=base/'launcher.log'
+            with patch.multiple(d,LOG=log,STORE=base,APP=base):
+                self.assertEqual(d.history()['active'],a)
+                log.write_text(f'Healthy homepage {a}\nSaved on USB {a}\n'
+                               f'Rejecting release {b} secret-data\n'
+                               f'Healthy homepage {a}\nWARNING: secret-data')
+                c=Client(HTTP_HOST='valkyrie.local')
+                r=c.get('/api/deployments/')
+                self.assertEqual(r.status_code,200)
+                self.assertNotIn(b'secret-data',r.content)
+                rows=r.json()['records']
+                self.assertEqual([x['status'] for x in rows],['active','rejected'])
+                self.assertEqual(rows[0]['actor'],'tester')
+                self.assertTrue(rows[0]['saved'])
+                self.assertEqual(c.get('/api/deployments/',REMOTE_ADDR='203.0.113.5').status_code,403)
+                self.assertEqual(c.post('/api/deployments/').status_code,405)
+
+    def test_favicon(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        self.assertIn(b'/favicon.ico?v=2', c.get('/').content)
+        self.assertEqual(c.get('/favicon.ico?v=2')['Content-Type'],'image/svg+xml')

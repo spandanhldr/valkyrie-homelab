@@ -23,3 +23,11 @@ def services(request):
     response = JsonResponse(snapshot())
     response['Cache-Control'] = 'no-store'
     return response
+
+
+@require_safe
+def deployments(request):
+    from .deployments import history
+    response = JsonResponse(history())
+    response['Cache-Control'] = 'no-store'
+    return response
