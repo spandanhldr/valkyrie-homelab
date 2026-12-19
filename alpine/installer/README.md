@@ -150,7 +150,7 @@ doas sh "$work/alpine/installer/setup.sh"
 
 The setup installs OpenSSL and Linux PAM, copies the installer to `/etc/valkyrie-install`, creates a PAM service for bubun, generates a self-signed TLS certificate if one does not exist, registers the OpenRC service, saves the package cache/configuration to USB and restarts the service. An existing certificate is retained, and the former installer token (if present) is removed. Existing Docker project directories are left in place.
 
-Setup also installs ttyd and provisions the separate browser SSH terminal service using a newly generated certificate. It also installs Nginx with a dedicated read-only HTTPS dashboard gateway on port 443. Expected output includes three started service statuses and two distinct SHA256 certificate fingerprints (the gateway reuses the installer certificate). See sections 12 and 13 for usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
+Setup also installs ttyd and tmux and provisions the separate browser SSH terminal service using its own certificate. The first authenticated terminal connection creates the named tmux session valkyrie-web; later authenticated connections attach to it. It also installs Nginx with a dedicated read-only HTTPS dashboard gateway on port 443. Expected output includes three started service statuses and two distinct SHA256 certificate fingerprints (the gateway reuses the installer certificate). See sections 12 and 13 for usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
 
 ## 3. Alternative installation from your computer
 
@@ -643,7 +643,7 @@ If the installer update succeeded but the terminal setup failed, inspect the err
 doas sh "$work/alpine/installer/terminal-setup.sh"
 ```
 
-For the alternate SCP installation route, use `doas sh /tmp/valkyrie-installer-src/terminal-setup.sh`. The first command assumes the work variable from section 2 is still set. The terminal setup requires the community repository's ttyd package, the host's ED25519 SSH public key and a running sshd service. It creates the dedicated system account valterm with no admin groups.
+For the alternate SCP installation route, use `doas sh /tmp/valkyrie-installer-src/terminal-setup.sh`. The first command assumes the work variable from section 2 is still set. The terminal setup installs ttyd and tmux, requires the host's ED25519 SSH public key and a running sshd service, and persists the installed packages and connector on USB. Finish or save commands running in a pre-upgrade plain SSH terminal before rerunning the terminal setup, because the service restart disconnects its current clients. It creates the dedicated system account valterm with no admin groups.
 
 ### 12.2 Verify the two HTTPS endpoints before password entry
 
@@ -686,9 +686,45 @@ Expect `status: started` and a log owned by `valterm:valterm` with permissions `
 2. Verify the terminal certificate. A real browser terminal prompts for the SSH password of bubun. Authenticate with your existing server login password.
 3. Run `whoami` and `hostname`. Expect bubun and valkyrie.
 4. Use normal Alpine commands. For a command that requires elevated privileges, run it with doas and enter your password as usual.
-5. Type `exit` when finished and close the panel (or the direct terminal tab). Closing disconnects the SSH session; minimizing preserves it.
+5. You are automatically attached to the named tmux session **valkyrie-web** after password authentication. To keep it running, press Ctrl+B, release, then D, or simply close the panel. Reopen the terminal and authenticate again to resume. Do not type exit in the last shell if you intend to keep the session.
 
-The terminal is ttyd running as the unprivileged valterm account, connecting to a pinned local SSH host on 127.0.0.1 using the fixed bubun username. SSH performs login authentication. SSH escape commands, agent forwarding and port forwarding are disabled for this connection. Browser terminal write access is enabled for the SSH session, cross-origin WebSockets are checked, and the terminal is limited to two concurrent clients. There is no separate terminal password or browser-side SSH private key. Keep port 9445 private to your trusted LAN. Password login must be allowed by sshd for bubun on loopback; if you configured key-only SSH, the terminal will not authenticate until you deliberately configure an appropriate local authentication policy.
+The terminal is ttyd running as the unprivileged valterm account, connecting to a pinned local SSH host on 127.0.0.1 using the fixed bubun username. SSH performs login authentication before executing the fixed remote command `exec /usr/bin/tmux new-session -A -s valkyrie-web` as bubun. The tmux server is owned by bubun, not the web-terminal service; every new browser connection still authenticates. SSH escape commands, agent forwarding and port forwarding are disabled for this connection. Browser terminal write access is enabled for the SSH session, cross-origin WebSockets are checked, and the terminal is limited to two concurrent clients. There is no separate terminal password or browser-side SSH private key. Keep port 9445 private to your trusted LAN. Password login must be allowed by sshd for bubun on loopback; if you configured key-only SSH, the terminal will not authenticate until you deliberately configure an appropriate local authentication policy.
+
+
+#### Reconnectable shell sessions with tmux
+
+The named tmux session keeps its shell, working directory, windows, panes, bounded scrollback and running commands alive when the browser refreshes, the web terminal disconnects, the network is briefly lost or the panel is closed. Assuming the tmux server and OS are still running, even restarting ttyd does not deliberately end the tmux session. Multiple authenticated terminal connections share the same session, so avoid typing simultaneously.
+
+| Task | Default tmux keys or command |
+| --- | --- |
+| Detach and leave programs running | Ctrl+B, then D |
+| Create another shell window | Ctrl+B, then C |
+| Switch windows | Ctrl+B, then N (next) or P (previous) |
+| Split vertically / horizontally | Ctrl+B, then % / " |
+| View scrollback | Ctrl+B, then [; press Q to leave copy mode |
+| Resume from regular SSH as bubun | `tmux attach-session -t valkyrie-web` |
+| List sessions | `tmux list-sessions` |
+| End the current shell/window | `exit` (exiting the last pane ends the session) |
+
+For a safe live test, open the web terminal, authenticate and run:
+
+```sh
+pwd
+echo "Valkyrie tmux reconnect test"
+sleep 300
+```
+
+While sleep is running, close the terminal panel, reopen it and sign in again. Expect the same tmux session, output and running command (if fewer than 300 seconds have elapsed). Press Ctrl+C to stop the test. From a separate SSH login as bubun, use `tmux list-sessions` to confirm valkyrie-web.
+
+To upgrade only the browser terminal on an existing installation, obtain a fresh reviewed checkout as in section 2.2, then run:
+
+```sh
+doas sh "$work/alpine/installer/terminal-setup.sh"
+```
+
+Expect the ttyd service to be started and `tmux -V` to print its installed version. No Docker restart is required. Reconnect to the browser terminal. The script caches the APK and commits the connector configuration to USB, so tmux is available after reboot.
+
+**Session lifetime:** tmux sessions and running processes are in RAM. A host reboot, power-off, or termination of the tmux server ends them; the next connection starts a new session. The setup does not save shell output or process memory to the USB. Store important files on persistent storage and use OpenRC or Docker restart/restore policies for services that must recover after a reboot. Do not leave sensitive commands or privileged shells running unattended in the shared session.
 
 ### 12.4 Reboot or power off the server
 
@@ -739,7 +775,7 @@ doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep valkyrie-https
 
 Expect status started, three listeners and successful nginx configuration validation. The archive must include the HTTPS gateway configuration, init script and runlevel entry. The gateway and installer have the same certificate; ttyd uses its separate certificate.
 
-On your client, verify the two SHA256 fingerprints using section 4.2 and section 12.2 and establish browser trust for both certificates before entering your password. Self-signed certificates may block an iframe until trust is established. Do not ignore a certificate mismatch or disable TLS verification. Use the direct URLs in sections 4 and 12 for verification; they also remain available when an embedded panel fails. After trusting the verified certificates, open https://valkyrie.local/ (or https://192.168.1.100/), click Docker install, select a file and storage, then click Install. The existing server-side password prompt and live output remain unchanged. Choose Terminal to open a real SSH session. Switch between Overview and Deployment logs while the terminal remains open; use minimize or maximize without disconnecting, and close to disconnect.
+On your client, verify the two SHA256 fingerprints using section 4.2 and section 12.2 and establish browser trust for both certificates before entering your password. Self-signed certificates may block an iframe until trust is established. Do not ignore a certificate mismatch or disable TLS verification. Use the direct URLs in sections 4 and 12 for verification; they also remain available when an embedded panel fails. After trusting the verified certificates, open https://valkyrie.local/ (or https://192.168.1.100/), click Docker install, select a file and storage, then click Install. The existing server-side password prompt and live output remain unchanged. Choose Terminal to open a real SSH session. Switch between Overview and Deployment logs while the terminal remains open; use minimize or maximize without disconnecting. Closing disconnects the SSH client, while the tmux session continues running. Sign in again to reattach.
 
 ### 13.3 Design and troubleshooting
 

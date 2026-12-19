@@ -48,7 +48,7 @@ class HomepageTests(unittest.TestCase):
         page=c.get('/').content
         for item in (b'href="#docker"',b'id="dockerView"',b'id="dockerFrame"',
                      b'id="terminalPanel"',b'id="terminalFrame"',b'id="terminalClose"',
-                     b'id="terminalMinimize"',b'id="terminalExpand"',b'adminOrigin(9444)',
+                     b'id="terminalMinimize"',b'id="terminalExpand"',b'tmux keeps running',b'adminOrigin(9444)',
                      b'adminOrigin(9445)',b'secureDashboard',b'sandbox="allow-scripts allow-same-origin allow-forms"'):
             self.assertIn(item,page)
         self.assertNotIn(b'id="terminalButton" href="https://',page)

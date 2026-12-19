@@ -120,12 +120,12 @@ body{padding-top:40px}
 <iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="SSH terminal" hidden>
-<div class="terminal-toolbar"><strong>Terminal · SSH</strong><span class="terminal-hint">Sign in as bubun on the verified HTTPS terminal</span>
+<div class="terminal-toolbar"><strong>Terminal · SSH</strong><span class="terminal-hint">Sign in as bubun · reconnect to tmux after disconnecting</span>
 <div class="terminal-actions">
 <a id="terminalDirect" href="https://valkyrie.local:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
 <button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
-<button type="button" id="terminalClose" title="Close terminal" aria-label="Close terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+<button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
 <iframe id="terminalFrame" title="Valkyrie SSH terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
 </section><script>

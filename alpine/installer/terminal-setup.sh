@@ -10,7 +10,8 @@ id bubun >/dev/null
 rc-service sshd status
 test -s /etc/ssh/ssh_host_ed25519_key.pub
 umask 022
-apk add ttyd openssl openssh-client-default
+apk add ttyd tmux openssl openssh-client-default
+test -x /usr/bin/tmux
 if ! id valterm >/dev/null 2>&1; then
     addgroup -S valterm
     adduser -S -D -H -G valterm -s /sbin/nologin valterm
