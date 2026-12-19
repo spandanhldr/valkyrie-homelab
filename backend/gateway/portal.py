@@ -24,15 +24,16 @@ LIFETIME = 24 * 3600
 IDLE = 8 * 3600
 TICKET_LIFETIME = 30
 PROOF_RE = re.compile(r"[A-Za-z0-9_-]{43}")
-DASHBOARD = {"dashboard": "/", "api/services/": "/api/services/", "api/deployments/": "/api/deployments/",
-             "api/logos/": "/api/logos/"}
-# Written by the homepage launcher (root only). Proves an app edit came through a signed-in session.
-EDIT_TOKEN_FILE = "/run/valkyrie-home/edit-token"
-APP_EDIT_LIMIT = 400 * 1024
+# Django serves pages only. Every data call goes to the Backend API.
+DASHBOARD = {"dashboard": "/"}
 API_ENABLED = Path("/etc/valkyrie-api/enabled")
 API_SOCKET = "/run/valkyrie-api/api.sock"
-API_ROUTES = {"api/v1/overview": "/v1/overview", "api/v1/metrics": "/v1/metrics",
-              "api/v1/docker/containers": "/v1/docker/containers", "api/v1/health": "/v1/health"}
+# /__valkyrie/api/v1/<path> -> Backend API /v1/<path>. The API keeps its own exact routes;
+# the gateway only checks the session, the per-tab proof and the origin, and streams.
+API_PATH = re.compile(r"v1(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,127}){1,8}")
+API_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
+API_REQUEST_HEADERS = ("Content-Type", "Content-Length", "X-Valkyrie-Name", "X-Valkyrie-Path")
+API_RESPONSE_HEADERS = ("Content-Type", "Content-Length", "Content-Disposition", "Last-Modified")
 HERE = Path(__file__).resolve().parent
 LOGIN = (HERE / "portal-login.html").read_text()
 TERMINAL_LOGIN = (HERE / "portal-terminal.html").read_text()
@@ -73,15 +74,15 @@ async def authenticate(password):
 
 class Gateway:
     def __init__(self, check=authenticate, dashboard="http://127.0.0.1:80",
-                 terminal_socket="/run/valkyrie-terminal/ttyd.sock", edit_token_file=EDIT_TOKEN_FILE,
+                 terminal_socket="/run/valkyrie-terminal/ttyd.sock",
                  api_enabled=API_ENABLED, api_socket=API_SOCKET):
         self.check = check
         self.api_enabled = Path(api_enabled)
         self.api_socket = api_socket
-        self.edit_token_file = edit_token_file
         self.dashboard = dashboard
         self.terminal_socket = terminal_socket
         self.terminal_base = "http://localhost"
+        self.api_base = "http://localhost"
         self.sessions = {}
         self.attempts = deque()
         self.auth_lock = asyncio.Lock()
@@ -143,9 +144,11 @@ class Gateway:
         self.tty = aiohttp.ClientSession(
             connector=aiohttp.UnixConnector(path=self.terminal_socket),
             timeout=timeout, cookie_jar=aiohttp.DummyCookieJar(), trust_env=False)
+        # Uploads and downloads can be large and slow: no total limit, but a read deadline.
         self.api = aiohttp.ClientSession(
             connector=aiohttp.UnixConnector(path=self.api_socket),
-            timeout=timeout, cookie_jar=aiohttp.DummyCookieJar(), trust_env=False)
+            timeout=aiohttp.ClientTimeout(total=None, connect=3, sock_read=600),
+            cookie_jar=aiohttp.DummyCookieJar(), trust_env=False, auto_decompress=False)
         task = asyncio.create_task(self.reap())
         try:
             yield
@@ -169,21 +172,30 @@ class Gateway:
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, AttributeError):
             return False
 
-    async def proxy_api(self, request, target):
+    async def proxy_api(self, request, sub):
+        """Stream one signed-in request to the Backend API and its reply back."""
         if not self.api_enabled.is_file():
+            return web.json_response({"ok": False, "error": "The Backend API is not installed. "
+                "Run alpine/install.sh and select the api component."}, status=503)
+        if not API_PATH.fullmatch(sub) or request.method not in API_METHODS or len(request.query_string) > 2048:
             raise web.HTTPNotFound()
+        if request.method not in ("GET", "HEAD") and request.headers.get("Origin") != ORIGIN:
+            raise web.HTTPForbidden()
+        headers = {h: request.headers[h] for h in API_REQUEST_HEADERS if h in request.headers}
+        target = self.api_base + "/" + sub + ("?" + request.query_string if request.query_string else "")
+        body = request.content if request.method not in ("GET", "HEAD") else None
         try:
-            async with self.api.get("http://localhost" + target, allow_redirects=False) as response:
-                if response.status not in (200, 503):
-                    raise web.HTTPBadGateway()
-                body = bytearray()
+            async with self.api.request(request.method, target, data=body, headers=headers,
+                                        allow_redirects=False) as response:
+                out = web.StreamResponse(status=response.status, headers={
+                    h: response.headers[h] for h in API_RESPONSE_HEADERS if h in response.headers})
+                await out.prepare(request)
                 async for chunk in response.content.iter_chunked(65536):
-                    body.extend(chunk)
-                    if len(body) > 1024 * 1024:
-                        raise web.HTTPBadGateway()
-                return web.Response(body=bytes(body), status=response.status, content_type="application/json")
+                    await out.write(chunk)
+                await out.write_eof()
+                return out
         except (aiohttp.ClientError, asyncio.TimeoutError):
-            raise web.HTTPServiceUnavailable(text="Backend API unavailable. Check OpenRC.")
+            raise web.HTTPServiceUnavailable(text="Backend API unavailable. Check `doas rc-service valkyrie-api status`.")
 
     def login_page(self):
         return web.Response(text=LOGIN, content_type="text/html",
@@ -279,56 +291,6 @@ class Gateway:
         record["terminal_proofs"].append(digest(proof))
         record["idle"] = min(record["expires"],now()+IDLE)
         return web.json_response({"proof":proof})
-
-    def edit_token(self):
-        try:
-            with open(self.edit_token_file) as f:
-                token = f.read(200).strip()
-            return token if PROOF_RE.fullmatch(token) else ""
-        except OSError:
-            return ""
-
-    async def edit_app(self, request):
-        """Card edits (name, logo, port, hidden) for the dashboard's Apps section."""
-        if request.method != "POST" or request.headers.get("Origin") != ORIGIN \
-                or request.content_type != "application/json":
-            raise web.HTTPForbidden()
-        token = self.edit_token()
-        if not token:
-            return web.json_response({"error": "Update the homepage launcher to enable editing (see alpine/README.md)."}, status=503)
-        if (request.content_length or 0) > APP_EDIT_LIMIT:
-            raise web.HTTPRequestEntityTooLarge(APP_EDIT_LIMIT, request.content_length)
-        body = await request.content.read(APP_EDIT_LIMIT + 1)
-        if len(body) > APP_EDIT_LIMIT:
-            raise web.HTTPRequestEntityTooLarge(APP_EDIT_LIMIT, len(body))
-        try:
-            async with self.http.post(self.dashboard + "/api/apps/", data=body, allow_redirects=False,
-                    headers={"Host": "valkyrie.local", "Content-Type": "application/json", "X-Valkyrie-Edit": token}) as response:
-                if response.status not in (200, 400, 403, 415, 500):
-                    raise web.HTTPBadGateway()
-                return web.Response(body=await response.content.read(65536), status=response.status,
-                                    content_type="application/json")
-        except (aiohttp.ClientError, asyncio.TimeoutError):
-            raise web.HTTPBadGateway()
-
-    async def icon_search(self, request):
-        query = request.query.get("q", "")
-        if len(query) > 40 or not re.fullmatch(r"[A-Za-z0-9 _.-]*", query):
-            raise web.HTTPBadRequest()
-        token = self.edit_token()
-        if not token:
-            return web.json_response({"error": "Update the homepage launcher to enable editing (see alpine/README.md)."}, status=503)
-        try:
-            async with self.http.get(self.dashboard + "/api/icons/", params={"q": query}, allow_redirects=False,
-                    headers={"Host": "valkyrie.local", "X-Valkyrie-Edit": token}) as response:
-                if response.status not in (200, 403):
-                    raise web.HTTPBadGateway()
-                body = await response.content.read(4 * 1024 * 1024 + 1)
-                if len(body) > 4 * 1024 * 1024:
-                    raise web.HTTPBadGateway()
-                return web.Response(body=body, status=response.status, content_type="application/json")
-        except (aiohttp.ClientError, asyncio.TimeoutError):
-            raise web.HTTPBadGateway()
 
     async def proxy_get(self, request, path, terminal=False):
         client = self.tty if terminal else self.http
@@ -434,10 +396,10 @@ class Gateway:
                 return await self.logout(request)
             if action=="terminal-ticket":
                 return await self.ticket(request)
-            if action=="api/apps/":
+            if action.startswith("api/v1/"):
                 if not self.lookup(request):
                     raise web.HTTPUnauthorized()
-                return await self.edit_app(request)
+                return await self.proxy_api(request, action[len("api/"):])
         if request.method not in ("GET","HEAD"):
             raise web.HTTPMethodNotAllowed(request.method,["GET","HEAD"])
         key=self.lookup(request,terminal=terminal,websocket=terminal and action=="ws")
@@ -453,12 +415,8 @@ class Gateway:
         else:
             if action=="session":
                 return web.json_response({"username":ACCOUNT})
-            if action in API_ROUTES and request.method == "GET":
-                return await self.proxy_api(request, API_ROUTES[action])
             if action in DASHBOARD:
                 return await self.proxy_get(request,DASHBOARD[action])
-            if action=="api/icons/" and request.method=="GET":
-                return await self.icon_search(request)
         raise web.HTTPNotFound()
 
     def app(self):

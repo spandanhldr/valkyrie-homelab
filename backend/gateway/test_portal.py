@@ -25,22 +25,27 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             if req.path=="/token": return web.json_response({"token":""})
             return web.Response(text="<!doctype html><html><head><title>private terminal</title></head><body>ttyd</body></html>",content_type="text/html")
         async def check(password): return password==b"test-password"
-        self.edits=[]
-        async def fake_edit(req):
-            self.edits.append((req.headers.get("X-Valkyrie-Edit"),await req.read()))
-            return web.json_response({"ok":True})
-        async def fake_icons(req):
-            self.edits.append((req.headers.get("X-Valkyrie-Edit"),req.query.get("q")))
-            return web.json_response({"icons":[]})
-        home=web.Application();home.router.add_post("/api/apps/",fake_edit);home.router.add_get("/api/icons/",fake_icons)
+        self.api_seen=[]
+        async def fake_api(req):
+            body=await req.read()
+            self.api_seen.append((req.method,req.path_qs,dict(req.headers),body))
+            if req.path=="/v1/big":
+                resp=web.StreamResponse(headers={"Content-Type":"application/octet-stream","Content-Disposition":"attachment","Set-Cookie":"x=1"})
+                await resp.prepare(req)
+                for _ in range(40): await resp.write(b"x"*65536)
+                return resp
+            return web.json_response({"ok":True,"path":req.path,"len":len(body)},status=201 if req.method=="POST" else 200)
+        home=web.Application()
         home.router.add_get("/{path:.*}",fake_home)
+        api=web.Application(client_max_size=64*1024*1024);api.router.add_route("*","/{path:.*}",fake_api)
+        self.apisrv=TestServer(api);await self.apisrv.start_server()
         self.home=TestServer(home);await self.home.start_server()
         tty=web.Application();tty.router.add_get("/{path:.*}",fake_tty)
         self.tty=TestServer(tty);await self.tty.start_server()
-        import tempfile,os
+        import tempfile
         self.tokdir=tempfile.TemporaryDirectory()
-        self.tokfile=os.path.join(self.tokdir.name,"edit-token")
-        self.gateway=portal.Gateway(check,str(self.home.make_url("/")).rstrip("/"),edit_token_file=self.tokfile, api_enabled=self.tokdir.name+"/enabled")
+        self.gateway=portal.Gateway(check,str(self.home.make_url("/")).rstrip("/"),api_enabled=self.tokdir.name+"/enabled")
+        self.gateway.api_base=str(self.apisrv.make_url("/")).rstrip("/")
         self.server=TestServer(self.gateway.app())
         # Test environment forbids AF_UNIX. The substitution is test-only;
         # production always uses the private Unix socket connector.
@@ -49,7 +54,7 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             await self.server.start_server()
         self.client=ClientSession()
     async def asyncTearDown(self):
-        await self.client.close();await self.server.close();await self.home.close();await self.tty.close();self.tokdir.cleanup()
+        await self.client.close();await self.server.close();await self.home.close();await self.tty.close();await self.apisrv.close();self.tokdir.cleanup()
     async def req(self,path,method="GET",host=portal.HOST,cookie=None,proof=None,origin=None,**kw):
         headers={"Host":host,**kw.pop("headers",{})}
         if cookie: headers["Cookie"]=portal.COOKIE+"="+cookie
@@ -90,7 +95,7 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         cookie, proof = await self.login()
         await self.status(401, P+"api/v1/overview")
         await self.status(401, P+"api/v1/overview", cookie=cookie)
-        await self.status(404, P+"api/v1/overview", cookie=cookie, proof=proof)
+        self.assertIn("api component", await self.status(503, P+"api/v1/overview", cookie=cookie, proof=proof))
         await self.status(404, P+"internal/verify", cookie=cookie, proof=proof)
         from pathlib import Path
         Path(self.gateway.api_enabled).touch()
@@ -100,7 +105,7 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
                               data={"username":"bubun","password":"test-password"})
         with patch.object(self.gateway, "proxy_api", side_effect=web.HTTPServiceUnavailable()) as proxy:
             await self.status(503, P+"api/v1/overview", cookie=cookie, proof=proof)
-            self.assertEqual(proxy.call_args.args[1], "/v1/overview")
+            self.assertEqual(proxy.call_args.args[1], "v1/overview")
 
     async def test_cookie_theft_and_proof_split(self):
         cookie,proof=await self.login()
@@ -110,7 +115,7 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         # A different HTTPS app could obtain a path-matching cookie. It can't
         # read the 443-origin proof, even if it spoofs the Origin server-side.
         await self.status(401,P+"dashboard",cookie=cookie)
-        await self.status(401,P+"api/services/",cookie=cookie,proof="x"*43)
+        await self.status(401,P+"api/v1/overview",cookie=cookie,proof="x"*43)
         await self.status(401,P+"dashboard",proof=proof)
         await self.status(401,P+"terminal-ticket","POST",cookie=cookie,origin=portal.ORIGIN)
         await self.status(401,P+"logout","POST",cookie=cookie,origin=portal.ORIGIN)
@@ -118,7 +123,6 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         await self.status(200,P+"dashboard",cookie=cookie,proof=proof)
         self.assertNotIn("Cookie",self.upstream_headers[-1])
         self.assertNotIn("X-Valkyrie-Proof",self.upstream_headers[-1])
-        await self.status(200,P+"api/services/",cookie=cookie,proof=proof)
         await self.status(401,P+"terminal/document",host=portal.HOST+":9445",cookie=cookie,proof=proof)
     async def test_exchange_ticket_bound_single_use_and_expiry(self):
         cookie,proof=await self.login()
@@ -175,24 +179,32 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("event.origin!==terminalOrigin",body)
             self.assertIn("event.source!==parent",body)
             self.assertNotIn("Access-Control-Allow-Origin",r.headers)
-    async def test_app_edits_need_session_proof_origin_and_launcher_token(self):
-        body=b'{"key":"c:jellyfin","title":"Movies"}'
-        json_hdr={"Content-Type":"application/json"}
-        await self.status(401,P+"api/apps/","POST",origin=portal.ORIGIN,data=body,headers=json_hdr)
+    async def test_api_proxy_streams_and_checks_origin(self):
         cookie,proof=await self.login()
-        await self.status(401,P+"api/apps/","POST",cookie=cookie,origin=portal.ORIGIN,data=body,headers=json_hdr)
-        await self.status(403,P+"api/apps/","POST",cookie=cookie,proof=proof,origin="https://evil.example",data=body,headers=json_hdr)
-        await self.status(403,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=body)
-        await self.status(503,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=body,headers=json_hdr)
-        token="T"*43
-        with open(self.tokfile,"w") as f: f.write(token)
-        await self.status(200,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=body,headers=json_hdr)
-        self.assertEqual(self.edits[-1],(token,body))
-        await self.status(413,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=b"x"*(portal.APP_EDIT_LIMIT+10),headers=json_hdr)
-        await self.status(200,P+"api/icons/?q=jelly",cookie=cookie,proof=proof)
-        self.assertEqual(self.edits[-1],(token,"jelly"))
-        await self.status(400,P+"api/icons/?q=%3Cscript%3E",cookie=cookie,proof=proof)
-        await self.status(401,P+"api/icons/?q=jelly",cookie=cookie)
+        from pathlib import Path
+        Path(self.gateway.api_enabled).touch()
+        body=await self.status(200,P+"api/v1/overview?x=1",cookie=cookie,proof=proof,headers={"X-Evil":"1","Authorization":"x"})
+        method,path,headers,_=self.api_seen[-1]
+        self.assertEqual((method,path),("GET","/v1/overview?x=1"))
+        for h in ("Cookie","X-Valkyrie-Proof","X-Evil","Authorization"):
+            self.assertNotIn(h,headers)
+        # Writes need the dashboard origin as well as session and proof.
+        await self.status(401,P+"api/v1/apps","POST",cookie=cookie,origin=portal.ORIGIN,json={})
+        await self.status(403,P+"api/v1/apps","POST",cookie=cookie,proof=proof,origin="https://valkyrie.local:9443",json={})
+        await self.status(403,P+"api/v1/apps","POST",cookie=cookie,proof=proof,json={})
+        big=b"y"*(5*1024*1024)  # far above the gateway's own 8 KB form limit: streamed, not buffered
+        await self.status(201,P+"api/v1/files/upload","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=big,
+                          headers={"Content-Type":"application/octet-stream","X-Valkyrie-Name":"a.bin"})
+        self.assertEqual(len(self.api_seen[-1][3]),len(big))
+        self.assertEqual(self.api_seen[-1][2]["X-Valkyrie-Name"],"a.bin")
+        async with await self.req(P+"api/v1/big",cookie=cookie,proof=proof) as r:
+            self.assertEqual(len(await r.read()),40*65536)
+            self.assertEqual(r.headers["Content-Disposition"],"attachment")
+            self.assertNotIn("x=1",r.headers.getall("Set-Cookie",[]))
+        for bad in ("api/v1/../internal/verify","api/v1/a//b","api/v2/x","api/v1/%2e%2e/x","api/v1/.hidden","api/v1"):
+            async with await self.req(P+bad,cookie=cookie,proof=proof) as r:
+                self.assertIn(r.status,(401,404),bad)
+        await self.status(404,P+"api/v1/x","OPTIONS",cookie=cookie,proof=proof,origin=portal.ORIGIN)
 
 if __name__=="__main__": unittest.main()
 

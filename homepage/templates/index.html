@@ -357,7 +357,7 @@ async function loadLogos(){
   const missing=items.some(x=>x.logo&&!logos[x.logo]);
   if(!missing||Date.now()-logoFetch<15000)return;
   logoFetch=Date.now();
-  try{const r=await authFetch('api/logos/');if(r.ok){Object.assign(logos,(await r.json()).logos||{});render();}}catch(e){}
+  try{const r=await authFetch('api/v1/apps/logos');if(r.ok){Object.assign(logos,(await r.json()).logos||{});render();}}catch(e){}
 }
 function render(){
   const q=$('search').value.trim().toLowerCase(),f=$('filter').value,grid=$('grid');grid.replaceChildren();
@@ -405,7 +405,7 @@ async function edSearch(q){
   if(!q.trim()){lib.replaceChildren();$('edLibHint').textContent='Type a name to search the logo library.';return;}
   $('edLibHint').textContent='Searching…';
   try{
-    const r=await authFetch('api/icons/?q='+encodeURIComponent(q.replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,40)));
+    const r=await authFetch('api/v1/apps/icons?q='+encodeURIComponent(q.replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,40)));
     const data=await r.json();if(seq!==searchSeq)return;
     if(!r.ok)throw Error(data.error||'Search failed');
     lib.replaceChildren();
@@ -444,7 +444,7 @@ function openEditor(x){
 async function saveApp(body){
   $('edSave').disabled=true;$('edErr').textContent='Saving…';
   try{
-    const r=await authFetch('api/apps/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r=await authFetch('api/v1/apps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     let data={};try{data=await r.json();}catch(e){}
     if(r.status===401){location.replace('/');return;}
     if(r.status===404||r.status===405)throw Error('The secure console is too old to save edits. On the server rerun alpine/install.sh and choose homepage.');
@@ -552,7 +552,7 @@ function renderContainers(info){
   const panel=$('ctPanel');panel.hidden=!info;if(!info)return;
   const note=$('ctNote'),grid=$('ctGrid'),more=$('ctMore');
   if(!info.available){grid.replaceChildren();more.hidden=true;note.hidden=false;$('ctCount').textContent='';
-    note.textContent='Container details need the updated launcher: run the installer and answer y to “homepage: Update its files”.';return;}
+    note.textContent='Docker is not answering. Check `doas rc-service docker status` on the server.';return;}
   const all=[...info.containers].sort((a,b)=>(a.state!=='running')-(b.state!=='running')||a.name.localeCompare(b.name));
   const running=all.filter(c=>c.state==='running'),stopped=all.length-running.length;
   $('ctCount').textContent=running.length+' running · '+all.length+' total';
@@ -570,7 +570,7 @@ function renderContainers(info){
       card.append(m);}
     const tags=element('div','vmtags');tags.append(element('span',null,shortImage(c.image)));
     if(c.project&&c.project!==c.name)tags.append(element('span',null,c.project));
-    for(const p of c.ports){if(p.proto==='tcp'&&run){const a=element('a',null,':'+p.host);a.href=`http://${location.hostname}:${p.host}/`;a.target='_blank';a.rel='noopener noreferrer';a.title=`Port ${p.host} → ${p.guest} in the container`;tags.append(a);}
+    for(const p of c.ports){if(p.proto==='tcp'&&run&&!p.local){const a=element('a',null,':'+p.host);a.href=`http://${location.hostname}:${p.host}/`;a.target='_blank';a.rel='noopener noreferrer';a.title=`Port ${p.host} → ${p.guest} in the container`;tags.append(a);}
       else tags.append(element('span',null,':'+p.host+'/'+p.proto));}
     const s=c.status.replace(/^Up /,'up ').replace(/\s*\((healthy|unhealthy|health: starting)\)/i,'');
     if(s)tags.append(element('span',null,s));
@@ -602,22 +602,17 @@ function renderSystem(sys){
   renderGpu(sys.gpu||[]);
   $('uptime').textContent=duration(sys.uptime);
 }
-// Upgrade independently of the trusted host services. Older installations keep the legacy feed.
-async function backendOverview(){
- if(!secureDashboard)return null;
- try{const r=await authFetch('api/v1/overview');if(!r.ok)return null;return await r.json();}catch(e){return null;}
+// Every number on the overview comes from the Backend API (FastAPI → Go agent).
+function apiMissing(r,data){
+  return r.status===503&&/api component/i.test(data?.error||'');
 }
-function mergeInventory(live,legacy){
- if(!live||!live.available||!Array.isArray(live.containers))return legacy;
- const old=new Map((legacy?.containers||[]).map(c=>[c.name,c]));
- return {available:true,containers:live.containers.map(c=>{
-   const prev=old.get(c.name),same=prev&&prev.image===c.image&&prev.state===c.state;
-   return {...c,cpu:same?prev.cpu:null,mem:same?prev.mem:null,mem_limit:same?prev.mem_limit:null};
- })};
-}
-async function update(){if(fetching)return;fetching=true;try{const [r,backend]=await Promise.all([authFetch('api/services/'),backendOverview()]);if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.apps||[];editable=!!data.editable&&secureDashboard;
+async function update(){if(fetching)return;fetching=true;try{
+const r=await authFetch('api/v1/overview');if(r.status===401){location.replace('/');return;}
+let data={};try{data=await r.json();}catch(e){}
+if(!r.ok)throw Error(apiMissing(r,data)?data.error:(data.error||'The Backend API did not answer. Check `doas rc-service valkyrie-api status`.'));
+items=data.apps||[];editable=!!data.editable&&secureDashboard;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(backend?.system||data.system||null);renderVms(data.vms);renderContainers(mergeInventory(backend?.docker,data.containers));render();loadLogos();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.docker);render();loadLogos();}catch(e){$('error').textContent=e.message||'Unable to refresh dashboard.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){
@@ -654,7 +649,7 @@ async function getLogs(){
   if(loadingLogs||$('logs').hidden)return;
   loadingLogs=true;$('reloadLogs').disabled=true;
   try{
-    const r=await authFetch('api/deployments/');
+    const r=await authFetch('api/v1/deployments');
     if(r.status===401){location.replace('/');return;}
     if(!r.ok)throw Error();
     const data=await r.json();records=data.records;

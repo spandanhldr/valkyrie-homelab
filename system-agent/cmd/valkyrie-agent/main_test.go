@@ -1,104 +1,93 @@
 package main
 
 import (
-    "context"
-    "encoding/json"
-    "errors"
-    "net"
-    "net/http"
-    "net/http/httptest"
-    "strings"
-    "testing"
+	"context"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"valkyrie.local/system-agent/internal/auth"
+	"valkyrie.local/system-agent/internal/deploy"
+	"valkyrie.local/system-agent/internal/docker"
+	"valkyrie.local/system-agent/internal/peer"
+	"valkyrie.local/system-agent/internal/power"
+	"valkyrie.local/system-agent/internal/rpc"
 )
 
-func TestNoGenericCommandsOrForwarding(t *testing.T) {
-    h := handler(&verifier{check: func(context.Context, []byte) bool { t.Fatal("Unexpected PAM call"); return false }}, nil, nil)
-    for _, req := range []struct{ method, path string }{
-        {"POST","/v1/health"},{"POST","/v1/docker/containers"},{"GET","/v1/docker/containers?all=0"},
-        {"POST","/v1/exec"},{"POST","/v1/system/reboot"},{"GET","/internal/verify"},{"GET","/containers/json"},
-    } {
-        w:=httptest.NewRecorder()
-        h.ServeHTTP(w,httptest.NewRequest(req.method,req.path,nil))
-        if w.Code!=404 { t.Fatalf("%s %s: got %d",req.method,req.path,w.Code) }
-    }
+const apiUID = 1234
+
+func agent(t *testing.T, pam func([]byte) bool, ran *[]string) *rpc.Server {
+	a := &Agent{Auth: &auth.Verifier{Check: func(_ context.Context, p []byte) bool { return pam(p) }},
+		Docker: docker.New(), History: deploy.Paths{},
+		Power: &power.Controller{Run: func(_ context.Context, action string) error { *ran = append(*ran, action); return nil }}}
+	s := rpc.New(apiUID)
+	a.Routes(s)
+	return s
 }
 
-func TestPAMLimits(t *testing.T) {
-    calls:=0
-    h:=handler(&verifier{check:func(_ context.Context,p []byte)bool{calls++;return string(p)=="test"}},nil,nil)
-    for _,p:=range []string{"", "bad\n",strings.Repeat("x",513)} {
-        w:=httptest.NewRecorder()
-        h.ServeHTTP(w,httptest.NewRequest("POST","/internal/verify",strings.NewReader(p)))
-        if strings.Contains(w.Body.String(),`"ok":true`){ t.Fatal("Invalid password allowed") }
-    }
-    for i:=0;i<6;i++{
-        w:=httptest.NewRecorder()
-        h.ServeHTTP(w,httptest.NewRequest("POST","/internal/verify",strings.NewReader("test")))
-        if strings.Contains(w.Body.String(),`"ok":true`)!=(i<5){t.Fatal("Rate limit failed")}
-    }
-    if calls!=5{t.Fatalf("Unexpected PAM calls: %d",calls)}
+func call(s *rpc.Server, uid int, method, path, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	if uid >= 0 {
+		r = r.WithContext(peer.WithUID(r.Context(), uint32(uid)))
+	}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	return w
 }
 
-func TestDockerSanitization(t *testing.T) {
-    var raw []dockerContainer
-    err:=json.Unmarshal([]byte(`[{"Names":["/hello"],"Image":"nginx","State":"running","Status":"Up","Labels":{"com.docker.compose.project":"example","secret":"do-not-leak"},"Mounts":[{"Source":"/secret"}],"Command":"do-not-leak","Ports":[{"PrivatePort":80,"PublicPort":8080,"Type":"tcp"},{"PrivatePort":80,"PublicPort":8080,"Type":"tcp"},{"PrivatePort":0,"PublicPort":8080,"Type":"tcp"}]}]`), &raw)
-    if err!=nil{t.Fatal(err)}
-    out:=sanitize(raw)
-    body,_:=json.Marshal(out)
-    if len(out)!=1||out[0].Name!="hello"||out[0].Project!="example"||len(out[0].Ports)!=1||strings.Contains(string(body),"secret")||strings.Contains(string(body),"do-not-leak"){t.Fatalf("Bad inventory: %s",body)}
+func TestNoGenericOperations(t *testing.T) {
+	s := agent(t, func([]byte) bool { t.Fatal("unexpected PAM"); return false }, &[]string{})
+	for _, c := range []struct{ m, p string }{{"POST", "/v1/exec"}, {"GET", "/containers/json"}, {"POST", "/v1/docker/containers"},
+		{"GET", "/v1/docker/containers?all=0"}, {"GET", "/internal/verify"}, {"POST", "/internal/power"}} {
+		if w := call(s, apiUID, c.m, c.p, ""); w.Code != 404 && w.Code != 405 {
+			t.Errorf("%s %s: %d", c.m, c.p, w.Code)
+		}
+	}
+	if w := call(s, 999, "GET", "/v1/health", ""); w.Code != 403 {
+		t.Errorf("stranger: %d", w.Code)
+	}
 }
 
-func TestInventoryFixedRequest(t *testing.T) {
-    s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-        if r.Method!="GET"||r.URL.RequestURI()!="/containers/json?all=1"{t.Errorf("Unexpected request %s %s",r.Method,r.URL)}
-        w.Write([]byte("[]"))
-    }))
-    defer s.Close()
-    // Redirect the fixed Docker transport in this test only.
-    c:=&http.Client{Transport:rewriteTransport{s.URL}}
-    if _,err:=inventory(context.Background(),c);err!=nil{t.Fatal(err)}
-}
-type rewriteTransport struct{ base string }
-func (t rewriteTransport) RoundTrip(r *http.Request)(*http.Response,error){
-    req,err:=http.NewRequestWithContext(r.Context(),r.Method,t.base+r.URL.RequestURI(),nil)
-    if err!=nil{return nil,err}
-    return http.DefaultTransport.RoundTrip(req)
+func TestPowerNeedsPassword(t *testing.T) {
+	ran := []string{}
+	s := agent(t, func(p []byte) bool { return string(p) == "right" }, &ran)
+	for _, c := range []struct {
+		uid  int
+		body string
+		want int
+	}{
+		{0, `{"action":"reboot","password":"right"}`, 403},          // root uses SSH, not this route
+		{apiUID, `{"action":"reboot","password":"wrong"}`, 403},
+		{apiUID, `{"action":"reboot;sh","password":"right"}`, 400},
+		{apiUID, `{"action":"reboot","password":"right","extra":1}`, 400},
+		{apiUID, `{"action":"poweroff","password":"right"}`, 202},
+		{apiUID, `{"action":"reboot","password":"right"}`, 409}, // already pending
+	} {
+		if w := call(s, c.uid, "POST", "/v1/power", c.body); w.Code != c.want {
+			t.Errorf("%s: got %d want %d (%s)", c.body, w.Code, c.want, w.Body)
+		}
+	}
+	if len(ran) != 1 || ran[0] != "poweroff" {
+		t.Fatalf("ran %v", ran)
+	}
 }
 
-
-func TestRootOnlyPower(t *testing.T) {
-    calls := 0
-    fail := true
-    p := &powerController{run:func(_ context.Context, action string) error {
-        calls++
-        if action != "poweroff" && action != "reboot" { t.Fatal("Invalid action executed") }
-        if fail { return errors.New("simulated failure") }
-        return nil
-    }}
-    h := handler(nil,nil,p)
-    request := func(method,path,body string, peer *peerConn, status int) {
-        r := httptest.NewRequest(method,path,strings.NewReader(body))
-        r.Header.Set("X-UID","0")
-        if peer != nil { r = r.WithContext(connectionContext(r.Context(),peer)) }
-        w := httptest.NewRecorder()
-        h.ServeHTTP(w,r)
-        if w.Code != status { t.Fatalf("%s %s: got %d, want %d",method,path,w.Code,status) }
-    }
-    c1,c2 := net.Pipe()
-    defer c1.Close()
-    defer c2.Close()
-    root := &peerConn{Conn:c1,uid:0}
-    api := &peerConn{Conn:c1,uid:1234}
-    request("GET","/internal/power/health","",nil,403)
-    request("POST","/internal/power","reboot",api,403)
-    request("POST","/internal/power","poweroff",nil,403)
-    request("GET","/internal/power/health","",root,200)
-    request("POST","/internal/power","reboot;sh",root,400)
-    request("POST","/internal/power","anything",root,400)
-    if calls != 0 { t.Fatal("Health or unauthorized action executed") }
-    request("POST","/internal/power","reboot",root,500)
-    fail = false
-    request("POST","/internal/power","poweroff",root,202)
-    request("POST","/internal/power","reboot",root,409)
-    if calls != 2 { t.Fatalf("Unexpected runner calls: %d",calls) }
+func TestVerifyLimits(t *testing.T) {
+	calls := 0
+	s := agent(t, func(p []byte) bool { calls++; return string(p) == "test" }, &[]string{})
+	for _, p := range []string{"", "bad\n", strings.Repeat("x", 513)} {
+		if strings.Contains(call(s, apiUID, "POST", "/internal/verify", p).Body.String(), `"ok":true`) {
+			t.Fatal("invalid password allowed")
+		}
+	}
+	for i := 0; i < 6; i++ {
+		ok := strings.Contains(call(s, apiUID, "POST", "/internal/verify", "wrong").Body.String(), `"ok":true`)
+		if ok {
+			t.Fatal("wrong password allowed")
+		}
+	}
+	if calls != 5 {
+		t.Fatalf("PAM calls %d", calls)
+	}
 }

@@ -19,11 +19,5 @@ def favicon(request):
 
 urlpatterns = [
     path("", views.index),
-    path("api/services/", views.services),
-    path("api/deployments/", views.deployments),
-    path("api/logos/", views.logos),
-    path("api/icons/", views.icons),
-    path("api/apps/", views.edit_app),
     path("favicon.ico", favicon),
 ]
-

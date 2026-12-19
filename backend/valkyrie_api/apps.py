@@ -15,7 +15,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import discovery
+from . import discovery, settings
 
 CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons'
 SLUG = re.compile(r'[a-z0-9][a-z0-9-]{0,80}')
@@ -30,7 +30,7 @@ FETCH = threading.Lock()
 
 
 def state_dir():
-    return discovery.RUNTIME
+    return settings.STATE
 
 
 def store_path():
@@ -225,12 +225,12 @@ def logo_id(uri):
     return hashlib.sha256(uri.encode()).hexdigest()[:16]
 
 
-def build(services, containers=None):
+def build(services, containers=None, vms=None):
     """Group discovered listeners into one card per container/VM/port and apply edits."""
-    names, _ = discovery.docker_names()
+    names = discovery.container_ports(containers)
     vm_ports = {}
-    for vm in (discovery.vm_status() or {}).get('vms', []):
-        for f in vm['network']['forwards']:
+    for vm in (vms or {}).get('vms', []):
+        for f in (vm.get('network') or {}).get('forwards', []):
             if f.get('proto') == 'tcp' and isinstance(f.get('host'), int):
                 vm_ports[f['host']] = vm['name']
     images = {c['name']: c for c in (containers or {}).get('containers', [])} if containers else {}
