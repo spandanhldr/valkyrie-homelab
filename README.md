@@ -56,7 +56,7 @@ These are the reference server's values and appear in the examples. Your server 
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 | Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
 | Virtual machines | [Integrated view](https://valkyrie.local/#vms) or [direct](https://valkyrie.local:9446/) | QEMU/KVM manager: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
-| Files | [Integrated view](https://valkyrie.local/#files) or [direct](https://valkyrie.local:9447/) | File manager for the admin user's home folder; drag-and-drop file and folder uploads ([guide](alpine/files/README.md)) |
+| Files | [Integrated view](https://valkyrie.local/#files) or [direct](https://valkyrie.local:9447/) | Desktop-style file manager for the admin user's home: Places, icon/details/compact views, copy/cut/paste, previews and uploads ([guide](alpine/files/README.md)) |
 | Browser terminal | Dashboard bottom panel or [direct](https://valkyrie.local:9445/) | Shared console login; private ttyd Unix socket and reconnectable tmux |
 | Reboot / power off | [Reboot](https://valkyrie.local:9444/power/reboot) / [Power off](https://valkyrie.local:9444/power/poweroff) | Confirm each action with the current Alpine administrator password |
 
@@ -89,7 +89,7 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
 | [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
 | [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
-| [alpine/files/](alpine/files/README.md) | Browser file manager (runs as the admin user) |
+| [alpine/files/](alpine/files/README.md) | Desktop-style file manager (runs as the admin user; manual trusted-service updates) |
 | [alpine/vm/](alpine/vm/README.md) | Virtual machine manager (QEMU/KVM), VT-x/IOMMU setup and Ethernet bridge helper |
 | [alpine/install.sh](alpine/install.sh) | Guided/unattended installer that runs the component scripts below in order with your values |
 | [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |

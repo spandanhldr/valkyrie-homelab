@@ -57,6 +57,44 @@ class PathTests(unittest.TestCase):
         fmd.delete('', ['archive'])
         self.assertFalse((self.home / 'archive').exists())
 
+    def test_copy_files_and_folders(self):
+        fmd.mkdir('', 'archive')
+        fmd.copy_items('', ['docs'], 'archive')
+        self.assertEqual((self.home / 'archive/docs/a.txt').read_text(), 'a')
+        self.assertTrue((self.home / 'docs/a.txt').is_file())
+        fmd.copy_items('docs', ['a.txt'], 'archive')
+        self.assertEqual((self.home / 'archive/a.txt').read_text(), 'a')
+        with self.assertRaises(ValueError):
+            fmd.copy_items('docs', ['a.txt'], 'archive')
+
+    def test_copy_rejects_unsafe_sources_and_destinations(self):
+        fmd.mkdir('', 'archive')
+        for source, names, dest in [('', ['docs'], 'docs'), ('', ['out'], 'archive'),
+                                    ('', ['inside'], 'archive'), ('docs', ['a.txt'], '../'),
+                                    ('docs', ['a.txt'], 'out'), ('inside', ['a.txt'], 'archive')]:
+            with self.assertRaises((ValueError, OSError), msg=(source, names, dest)):
+                fmd.copy_items(source, names, dest)
+        os.symlink('/etc/passwd', self.home / 'docs/link')
+        with self.assertRaises(ValueError):
+            fmd.copy_items('', ['docs'], 'archive')
+        self.assertEqual(list((self.home / 'archive').iterdir()), [])
+        os.mkfifo(self.home / 'pipe')
+        with self.assertRaises(ValueError):
+            fmd.copy_items('', ['pipe'], 'archive')
+
+    def test_copy_space_and_collision_preflight(self):
+        fmd.mkdir('', 'archive')
+        (self.home / 'docs/b.txt').write_text('b')
+        (self.home / 'archive/b.txt').write_text('original')
+        with self.assertRaises(ValueError):
+            fmd.copy_items('docs', ['a.txt', 'b.txt'], 'archive')
+        self.assertFalse((self.home / 'archive/a.txt').exists())
+        self.assertEqual((self.home / 'archive/b.txt').read_text(), 'original')
+        with patch.object(fmd, 'RESERVE', 10**20), self.assertRaises(ValueError):
+            fmd.copy_items('docs', ['a.txt'], 'archive')
+        self.assertFalse((self.home / 'archive/a.txt').exists())
+
+
 
 if __name__ == '__main__':
     unittest.main()

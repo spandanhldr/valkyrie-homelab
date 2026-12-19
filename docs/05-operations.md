@@ -179,7 +179,7 @@ If the deployment tab reports an unavailable launcher log, follow [the permissio
 
 ### File manager
 
-See the [file manager troubleshooting table](../alpine/files/README.md#troubleshooting). Quick checks: `doas rc-service valkyrie-files status`, `doas tail /var/log/valkyrie-files.log`. Remember the home folder is RAM: its files do not survive a reboot.
+For the desktop-style file manager, install or update the trusted `files` component over SSH using the [file manager installation steps](../alpine/files/README.md#install-or-update); a homepage CI/CD deployment alone is not enough. See the [file manager troubleshooting table](../alpine/files/README.md#troubleshooting). Quick checks: `doas rc-service valkyrie-files status`, `doas tail /var/log/valkyrie-files.log`. Remember the home folder is RAM: its files do not survive a reboot.
 
 ### Virtual machines
 

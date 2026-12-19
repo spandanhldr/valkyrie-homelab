@@ -277,8 +277,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <iframe id="vmFrame" title="Virtual machine manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section>
 <section id="filesView" class="frameview" hidden>
-<header><div><h2>Files</h2><p class="muted">Your home folder on the server, with the same permissions as an SFTP login. Drag files or folders onto the list to upload.</p></div><div class="actions"><a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer">Open directly</a></div></header>
-<p class="frame-help">If the panel stays empty, install the <code>files</code> component with the installer and check <code>doas rc-service valkyrie-files status</code>.</p>
+<header style="margin-bottom:10px"><h2>Files</h2><div class="actions"><a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer" title="Open the standalone file manager if the embedded view is unavailable">Open directly</a></div></header>
 <iframe id="filesFrame" title="File manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>

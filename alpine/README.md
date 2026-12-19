@@ -109,7 +109,7 @@ On your PC or phone (same network):
 | `https://<hostname>.local:9443/` | Portainer. **Create its admin account within 5 minutes** of installation, otherwise run `doas rc-service portainer-usb restart` and try again. |
 | `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the Compose installer guide](installer/README.md#5-install-your-first-docker-application)). |
 | `https://<hostname>.local/#vms` | Create and run virtual machines from ISO files with a browser console (see [the VM guide](vm/README.md)). |
-| `https://<hostname>.local/#files` | Browse your home folder and drag-and-drop files and folders to upload (see [the file manager guide](files/README.md)). |
+| `https://<hostname>.local/#files` | Desktop-style home folder browser with Places, multiple views, copy/cut/paste and drag-and-drop uploads (see [the file manager guide](files/README.md)). |
 
 The browser warns that the certificate is self-signed. Compare the SHA-256 fingerprint it shows with the one printed by the installer before you type a password. If `<hostname>.local` does not open (some Windows/Android setups lack mDNS), use `https://<server-ip>/`.
 

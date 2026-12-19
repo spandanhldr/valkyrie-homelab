@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 import zipfile
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote
@@ -215,13 +216,119 @@ def move(rel, names, dest):
     folder, target = resolve(rel), resolve(dest)
     if not target.is_dir():
         raise ValueError('Destination is not a folder')
-    for name in names:
+    plans = []
+    for name in dict.fromkeys(names):
         src, dst = child(folder, name), child(target, name)
+        if not os.path.lexists(src):
+            raise ValueError(f'Not found: {name}')
         if src == target or Path(os.path.realpath(target)).is_relative_to(os.path.realpath(src)):
             raise ValueError(f'Cannot move "{name}" into itself.')
         if os.path.lexists(dst):
             raise ValueError(f'"{name}" already exists in the destination.')
+        plans.append((src, dst))
+    for src, dst in plans:
         shutil.move(str(src), str(dst))
+
+
+@contextmanager
+def directory_fd(rel):
+    """Open each home-relative directory without following symbolic links."""
+    fd = os.open(home(), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for component in parts(rel):
+            nxt = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def copy_items(rel, names, dest):
+    """Copy ordinary files/folders, never overwrite or follow links, preserve free space."""
+    names = list(dict.fromkeys(name_ok(n) for n in names))
+    source_parts, dest_parts = parts(rel), parts(dest)
+    if any(dest_parts[:len(source_parts) + 1] == source_parts + [n] for n in names):
+        raise ValueError('Cannot copy a folder into itself.')
+    remaining = 20000
+
+    def check_space(fd, size):
+        st = os.fstatvfs(fd)
+        if size + RESERVE > st.f_bavail * st.f_frsize:
+            raise ValueError('Not enough space; keeping 256 MB free for the server.')
+
+    def inspect(fd, name, depth=0):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 64:
+            raise ValueError('Copy is limited to 20,000 items and 64 folder levels per operation.')
+        st = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if stat.S_ISREG(st.st_mode):
+            return st.st_size
+        if not stat.S_ISDIR(st.st_mode):
+            raise ValueError('Copy supports ordinary files and folders only (no symbolic links or special files).')
+        sub = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        try:
+            return sum(inspect(sub, n, depth + 1) for n in os.listdir(sub))
+        finally:
+            os.close(sub)
+
+    def copy_one(src, dst, name, depth=0):
+        if depth > 64:
+            raise ValueError('Folder nesting is too deep.')
+        st = os.stat(name, dir_fd=src, follow_symlinks=False)
+        if stat.S_ISDIR(st.st_mode):
+            a = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=src)
+            try:
+                os.mkdir(name, 0o700, dir_fd=dst)
+                try:
+                    b = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dst)
+                    try:
+                        for n in os.listdir(a):
+                            copy_one(a, b, n, depth + 1)
+                    finally:
+                        os.close(b)
+                except Exception:
+                    shutil.rmtree(name, dir_fd=dst)
+                    raise
+            finally:
+                os.close(a)
+        elif stat.S_ISREG(st.st_mode):
+            a = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=src)
+            with os.fdopen(a, 'rb') as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    raise ValueError('Source is not an ordinary file.')
+                b = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dst)
+                try:
+                    with os.fdopen(b, 'wb') as target:
+                        while chunk := source.read(1 << 20):
+                            check_space(dst, len(chunk))
+                            target.write(chunk)
+                        os.fchmod(target.fileno(), 0o600 | (stat.S_IMODE(st.st_mode) & 0o100))
+                except Exception:
+                    os.unlink(name, dir_fd=dst)
+                    raise
+        else:
+            raise ValueError('Copy does not follow symbolic links or special files.')
+
+    with directory_fd(rel) as src, directory_fd(dest) as dst:
+        existing = set(os.listdir(dst))
+        for name in names:
+            if name in existing:
+                raise ValueError(f'"{name}" already exists in the destination.')
+        check_space(dst, sum(inspect(src, name) for name in names))
+        completed = []
+        try:
+            for name in names:
+                copy_one(src, dst, name)
+                completed.append(name)
+        except Exception:
+            for name in reversed(completed):
+                if stat.S_ISDIR(os.stat(name, dir_fd=dst, follow_symlinks=False).st_mode):
+                    shutil.rmtree(name, dir_fd=dst)
+                else:
+                    os.unlink(name, dir_fd=dst)
+            raise
 
 
 def exists(rel, names):
@@ -433,6 +540,8 @@ class Handler(BaseHTTPRequestHandler):
             return delete(data.get('path', ''), names)
         if path == '/api/move':
             return move(data.get('path', ''), names, data.get('dest', ''))
+        if path == '/api/copy':
+            return copy_items(data.get('path', ''), names, data.get('dest', ''))
         if path == '/api/exists':
             return {'existing': exists(data.get('path', ''), names)}
         if path == '/api/preview':
