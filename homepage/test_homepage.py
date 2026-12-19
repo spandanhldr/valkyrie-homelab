@@ -108,7 +108,8 @@ class HomepageTests(unittest.TestCase):
             self.assertEqual(set(mount),{'mount','fstype','used','total','percent'})
         page=c.get('/').content
         for item in (b'id="resources"',b'id="cpuRing"',b'id="ramRing"',b'id="diskRing"',
-                     b'id="netSpark"',b'renderSystem(data.system'):
+                     b'id="netSpark"',b'renderSystem(backend?.system||data.system',
+                     b"authFetch('api/v1/overview')",b'mergeInventory(backend?.docker,data.containers)'):
             self.assertIn(item,page)
         self.assertEqual(c.get('/api/services/',REMOTE_ADDR='203.0.113.5').status_code,403)
 
@@ -354,3 +355,4 @@ class AppsTests(unittest.TestCase):
                        content_type='application/json', HTTP_X_VALKYRIE_EDIT='secret-token')
             self.assertEqual(r.status_code, 400)
         self.assertEqual(self.apps.load_custom(), {'c:jellyfin': {'title': 'Movies', 'icon_mode': 'auto'}})
+
