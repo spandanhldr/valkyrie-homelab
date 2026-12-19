@@ -1,74 +1,93 @@
-# Valkyrie homelab
+# Valkyrie Homelab
 
-Private monorepo for spandanhldr/valkyrie-homelab, branch master.
-Use this setup in place of the earlier standalone installer. No Docker or SSD is needed to run the homepage. The local launcher stays installed separately from downloaded code.
+A self-hosted home server built on **diskless Alpine Linux**, Docker Engine, Portainer and a lightweight Django dashboard. Valkyrie boots from a USB drive, runs its operating system in RAM and keeps persistent services and configuration on selected storage.
 
-## 1. Publish once from Windows
+The project is a private monorepo with separate deployment workflows for independent applications. This guide reproduces the existing Valkyrie setup on a fresh x86-64 Alpine installation, without requiring an internal system disk or a paid server OS.
 
-Extract the ZIP, open PowerShell inside the folder containing this README, and use Git and GitHub CLI. If needed install them with winget install --id Git.Git -e and winget install --id GitHub.cli -e and reopen PowerShell. Configure your Git name and email first if this is your first commit on this PC.
+> [!IMPORTANT]
+> The supplied host scripts target Alpine Linux with OpenRC and the diskless boot layout described below. A conventional Debian, Ubuntu or other Linux installation can run Docker and Django, but requires different service installation and persistence steps. Do not run the Alpine setup scripts on those distributions.
 
-```powershell
-gh auth login
-gh auth setup-git
-gh api user --jq .login
-git init -b master
-git add .
-git status --short
-git commit -m "Add Valkyrie homepage and Alpine deployment"
-gh repo create spandanhldr/valkyrie-homelab --private --source=. --remote=origin --push
-gh repo view --json visibility,defaultBranchRef
-gh run list --workflow homepage.yml
+## Start here
+
+| Guide | What you will accomplish |
+| --- | --- |
+| [01 · Install Alpine Linux](docs/01-alpine-install.md) | Prepare the boot USB, connect Wi-Fi or Ethernet, configure SSH, admin access, mDNS and persistent settings. |
+| [02 · Install Docker and Portainer](docs/02-docker-portainer.md) | Start Docker automatically, install USB-backed Portainer and verify container management. |
+| [03 · Install the homepage and CI/CD](docs/03-homepage-cicd.md) | Connect the private GitHub repository, deploy Django on port 80, enable deployment logs and update from master. |
+| [04 · Install and use the Docker installer](docs/04-docker-installer.md) | Upload Compose files, choose RAM, USB or SSD, authenticate using the Alpine password and restore projects at boot. |
+| [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
+
+Follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
+
+## Reference environment
+
+| Setting | Valkyrie configuration |
+| --- | --- |
+| OS | Alpine Linux Extended, x86-64, diskless mode (existing host uses Alpine 3.25.1) |
+| Boot drive | 16 GB USB with a writable FAT filesystem, mounted at `/media/usb` |
+| Storage | Optional internal NVMe SSD for durable application data |
+| Hostname | `valkyrie` |
+| Local administrator | `bubun` with `doas` access |
+| LAN address | `192.168.1.100` via router DHCP reservation |
+| Timezone | `Asia/Kolkata` |
+| Repository | `spandanhldr/valkyrie-homelab` (private) |
+| Source branch | `master` |
+| Published homepage branch | `deploy/homepage` |
+
+The examples intentionally use this hostname, account and IP. To reproduce the setup on another machine, use those values on an isolated LAN where the IP is free. If you use another address, account or repository, review the hardcoded values in the Alpine scripts, installer, dashboard links and deployment workflow before installation.
+
+## Services
+
+| Service | Address | Where it runs |
+| --- | --- | --- |
+| SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
+| Homepage | [http://valkyrie.local/](http://valkyrie.local/) | Django + Waitress on TCP 80 |
+| Deployment logs | [http://valkyrie.local/#deployments](http://valkyrie.local/#deployments) | Homepage sidebar |
+| Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
+| Docker install | [https://valkyrie.local:9444/](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
+
+Use the reserved IP address if the client cannot resolve `valkyrie.local`. Access is intended for a trusted local network. Do not forward these ports from the Internet.
+
+## How it works
+
+```mermaid
+flowchart TD
+  USB["Boot USB · Alpine, APK cache, saved releases"] --> OS["Alpine Linux · RAM"]
+  OS --> Docker["Docker Engine"]
+  OS --> Host["OpenRC homepage launcher"]
+  Git["GitHub master"] --> CI["GitHub Actions · test + publish"]
+  CI --> Published["deploy/homepage"]
+  Published --> Host
+  Host --> Web["Django · port 80"]
+  Docker --> Portainer["Portainer · port 9443"]
+  Docker --> Installer["Compose installer · port 9444"]
+  Installer --> Storage["RAM / USB / mounted SSD"]
 ```
 
-Use the spandanhldr account and select HTTPS for Git. If this repo name is taken, stop and edit the two references in alpine/host.py and alpine/setup.sh before publishing under another name. Verify PRIVATE and master. Ensure Actions is enabled and repository policy permits the publish job's contents write permission. Wait for Homepage to pass. A green result means GitHub published a tested tree. Only the server log confirms it went live.
+The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces.
 
-## 2. Connect valkyrie once
+## Repository map
 
-Transfer only the trusted alpine folder from that extracted repo using PowerShell. Use an unused target directory.
+| Path | Responsibility |
+| --- | --- |
+| [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
+| [homepage/config.json](homepage/config.json) | Configured app links, categories, scan interval and excluded ports |
+| [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |
+| [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
+| [alpine/installer/](alpine/installer/) | HTTPS Compose uploader, PAM authentication and project restore |
+| [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage test and publication pipeline |
+| [projects/](projects/) | Future independent applications |
+| [docs/](docs/) | Setup, administration and recovery wiki |
 
-```powershell
-scp -O -r .\alpine bubun@valkyrie.local:/tmp/valkyrie-setup
-ssh bubun@valkyrie.local
-```
+## Before you change anything
 
-On Alpine, review the scripts and run the first command. Leave this session open. The installer assumes the existing Alpine diskless setup with /media/usb/valkyrie.apkovl.tar.gz and APK community repository. The ssh client needs outbound TCP 22 to github.com. No inbound port forwarding is needed.
+- Start with a backup of the boot USB and important application data.
+- Read the relevant guide and understand which files are RAM-backed and which are persistent.
+- Keep credentials, private keys, Compose secrets, backups and runtime data out of Git.
+- Update the README index and the appropriate guide in the same change whenever behavior, commands, paths, ports, dependencies, authentication or persistence changes. See [repository maintenance instructions](AGENTS.md).
 
-```sh
-doas sh /tmp/valkyrie-setup/setup.sh
-```
+## Verification
 
-Copy the printed public line starting ssh-ed25519 to https://github.com/spandanhldr/valkyrie-homelab/settings/keys under Add deploy key. Name it valkyrie-readonly. Leave Allow write access unchecked. Do not share the private file. The server pins GitHub's ED25519 host key. If it changes, compare against GitHub's published fingerprints before any replacement. Do not reboot between these two commands.
+After completing the guides, test SSH, the homepage, Portainer, the deployment log and a small Compose project. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
-```sh
-doas sh /tmp/valkyrie-setup/setup.sh enable
-doas tail -f /var/log/valkyrie-home.log
-```
-
-Wait for Saved on USB and open http://valkyrie.local or http://192.168.1.100 if the address is unchanged. Ctrl+C exits tail only. Verify after a reboot with doas rc-service valkyrie-home status and check the log for Healthy homepage. If GitHub is offline the last saved version works. The USB must remain mounted. If another process owns port 80, the installer stops. It refuses to replace an older standalone installation.
-
-## 3. Deploy changes
-
-Edit homepage/config.json to change the title, links and excluded ports. The default dashboard port is 80. Keep it at 80. Remove a visible service by adding its port to exclude_ports. An active service removed only from links may be rediscovered. The default file is version controlled. A local override is optional and replaces the entire Git configuration. To use one, copy /run/valkyrie-home/app/config.json to /etc/valkyrie-host/local.json on the server, restart valkyrie-home once, then edit that local file for hot reloads. Run doas lbu commit after edits to persist them. Remove the override and restart to return to Git management.
-
-```powershell
-git add homepage
-git commit -m "Update homepage"
-git push origin master
-```
-
-The workflow runs on homepage changes, workflow changes, and manual dispatch on master. The test job has no repository write permission. The publish job writes deploy/homepage with only the tested homepage tree. Do not edit that branch manually. A push to any other folder alone does not redeploy the homepage. Add independent workflows for future projects. The alpine folder contains trusted local infrastructure and is deliberately updated manually. Runtime dependency changes in requirements.txt require corresponding Alpine APK updates on the server. Waitress 3.0.2 source and license are included. The launcher stays on port 80, passes the bound socket to valhome, and supplies local Docker names without putting valhome in the docker group.
-
-The local launcher checks about every two minutes. A deployment briefly restarts the web process, checks / and /api/services/, then saves the working release to /media/usb/valkyrie-home/current.zip alongside previous.zip. Discovery cache is saved there when changed. If the health check fails, it tries the prior release and skips that bad SHA until service restart or a new commit. To roll back a healthy but unwanted change, revert the commit on master and push. To pause pulls immediately, run doas touch /etc/valkyrie-host/paused. Remove that marker to resume. Run doas lbu commit to persist the pause or resume across reboots. To disable startup, stop valkyrie-home, remove it from the default runlevel and lbu include list for that runlevel link, then commit. Revoke the deploy key in GitHub if retiring the server.
-
-## Local access and security
-
-Only use this unauthenticated HTTP dashboard on a trusted LAN. Private IPv4 and loopback clients are accepted. Do not publish it to the internet. Status indicates a local HTTP response, including authentication errors. Existing LAN firewall settings still apply. GitHub does not connect to the mini PC or receive SSH credentials for your server. A read-only deploy key grants read access to this whole repository. Keep secrets, private keys, database files, and backups out of Git. Restrict write access to the repository and protect both branches where available. Anyone able to publish to deploy/homepage can change the app that runs as valhome. This is a dedicated account, not a VM or sandbox.
-
-The USB stays writable for cached releases. Alpine's lbu commit saves all pending system changes and the read-only GitHub private key in the existing boot archive. Treat that USB and archive as sensitive. FAT volumes can be readable to other local users. Use only on your trusted single-admin server. Remove the deploy key from GitHub if the drive or a backup goes missing. Keep backups of the boot USB. The installer does not format disks or change Portainer.
-
-## Troubleshooting
-
-- Check doas tail -n 60 /var/log/valkyrie-home.log and doas rc-service valkyrie-home status.
-- If the first deploy key step finishes but enable cannot fetch, verify the public key is saved, the first workflow is green, and deploy/homepage exists. Rerun the enable command.
-- A failure of GitHub access does not overwrite cached releases. Once connected again, the next poll retries.
-- Tests in homepage run with python -m unittest -v after installing requirements.txt. GitHub-hosted Actions use your account's private Actions allowance.
+The documentation reflects the existing Alpine host configuration and repository implementation. The full clean-install sequence still requires a practical test on a spare USB or VM before treating it as a disaster-recovery rehearsal.

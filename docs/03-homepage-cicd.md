@@ -1,0 +1,163 @@
+# 03 · Django homepage, GitHub CI/CD and deployment logs
+
+[Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Docker installer](04-docker-installer.md)
+
+The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. Port 9444 is reserved for the installer link and will not appear as a duplicate service card.
+
+## 1. Prepare the private GitHub repository
+
+On your desktop/laptop, follow [the checkout and file transfer instructions](02-docker-portainer.md#2-obtain-the-reviewed-installation-files) if you have not done so.
+
+This guide uses the existing private repository `spandanhldr/valkyrie-homelab` on branch `master`. If reproducing it with a different GitHub repository, copy the trusted source and create a new private repository. Update the repository references in `alpine/host.py`, `alpine/setup.sh`, the homepage's GitHub links, and the commands in these guides, then push to master. Do not copy any secret from the server into the new repository.
+
+Open [repository settings](https://github.com/spandanhldr/valkyrie-homelab/settings/actions) and ensure GitHub Actions is enabled and repository policy permits the publish job's contents-write permission. The workflow itself grants only necessary permissions.
+
+In the GitHub [Actions tab](https://github.com/spandanhldr/valkyrie-homelab/actions/workflows/homepage.yml), select the Homepage workflow, choose **Run workflow** on master if no successful run exists, and wait for both test and publish steps to pass. Confirm that the branch `deploy/homepage` exists. Never manually edit the publication branch.
+
+## 2. Install the trusted local launcher
+
+In the Alpine SSH session, with `/tmp/valkyrie-setup` containing the reviewed alpine folder:
+
+```sh
+doas sh /tmp/valkyrie-setup/setup.sh
+```
+
+This first invocation installs dependencies, creates the unprivileged `valhome` service account, and generates an SSH deploy key. It prints only the public key. No private key should be uploaded to GitHub.
+
+On the desktop/laptop, open [Deploy keys](https://github.com/spandanhldr/valkyrie-homelab/settings/keys), select **Add deploy key**, name it `valkyrie-readonly`, and paste the public line printed by the installer. Leave **Allow write access** unchecked.
+
+The server only needs outbound SSH access to GitHub. No GitHub runner or inbound port forwarding is required. The launcher pins GitHub's ED25519 host key, which can be checked against [GitHub's official SSH fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+
+Do not reboot between the first and second setup commands. Return to the Alpine SSH session:
+
+```sh
+doas sh /tmp/valkyrie-setup/setup.sh enable
+doas tail -f /var/log/valkyrie-home.log
+```
+
+Wait for `Healthy homepage` and `Saved on USB`. Press Ctrl+C to exit the log viewer; the service remains running.
+
+Verify:
+
+```sh
+doas rc-service valkyrie-home status
+wget -qO- http://127.0.0.1/api/services/
+ls -lh /media/usb/valkyrie-home/
+```
+
+The API should return JSON with discovered/configured services and a scan time. Use IPv4 loopback for local checks because the homepage listener binds IPv4. Open [http://valkyrie.local/](http://valkyrie.local/) from your client. If the app is unavailable, see [troubleshooting](05-operations.md#homepage-does-not-start).
+
+The homepage can run without Docker. Docker name metadata will simply be unavailable.
+
+## 3. Enable readable deployment history
+
+The dashboard reads allowlisted events from the launcher log and metadata from the USB release archives. On Alpine, OpenRC may make the log root-readable only. The sidebar then shows "Launcher log unavailable. Showing USB records only."
+
+On Valkyrie, grant the service account read access to this specific file:
+
+```sh
+doas apk add acl
+doas setfacl -m u:valhome:r-- /var/log/valkyrie-home.log
+doas -u valhome head -n 2 /var/log/valkyrie-home.log
+```
+
+To keep this after reboot, add the following hook to the installed service **once**. Check the file first with `doas cat /etc/init.d/valkyrie-home`. If it already has a start_post function, merge the command inside that function rather than adding another.
+
+```sh
+doas tee -a /etc/init.d/valkyrie-home >/dev/null <<'SERVICE'
+
+start_post() {
+    setfacl -m u:valhome:r-- /var/log/valkyrie-home.log
+}
+SERVICE
+doas lbu include /etc/init.d/valkyrie-home
+doas apk cache sync
+doas lbu commit
+doas rc-service valkyrie-home restart
+doas -u valhome head -n 2 /var/log/valkyrie-home.log
+```
+
+The service file is now customized. The fresh-install script deliberately refuses to overwrite modified service files on an existing host. Preserve this hook during any manual host updates.
+
+Open [Deployment logs](http://valkyrie.local/#deployments). The current release may show a USB save time and GitHub actor. Older logs may lack timestamps or actor metadata. The full raw log is not exposed by the web API, and RAM-backed launcher logs do not persist across reboot; the last two USB archives provide limited durable history.
+
+## 4. Change homepage links
+
+Edit [homepage/config.json](../homepage/config.json) locally or in the GitHub editor. The file defines the title, scan interval, dashboard port, local IP selection, exclusions and links. Keep dashboard_port at 80.
+
+Example link:
+
+```json
+{
+  "name": "Jellyfin",
+  "port": 8096,
+  "scheme": "http",
+  "category": "Media",
+  "icon": "JF"
+}
+```
+
+Configured apps can appear offline until installed. An active service deleted from the links list can be rediscovered. To hide it from the overview, also add its TCP port to `exclude_ports`. Port 9444 is always excluded by the discovery code.
+
+A server-specific override is supported. It replaces the complete Git-managed JSON file, and is useful for settings that should remain unique to this server:
+
+```sh
+doas cp /run/valkyrie-home/app/config.json /etc/valkyrie-host/local.json
+doas vi /etc/valkyrie-host/local.json
+doas lbu include /etc/valkyrie-host/local.json
+doas lbu commit
+doas rc-service valkyrie-home restart
+```
+
+Only copy the file on the first creation of an override. The scan reloads valid changes to that file after startup. Invalid JSON keeps the prior valid settings and reports an error. To return to Git management, back up and remove the override, remove its lbu inclusion, commit and restart the service.
+
+## 5. Publish code changes automatically
+
+On your development computer, inside the cloned repo:
+
+```sh
+git switch master
+git pull --ff-only origin master
+# Make and review changes to the homepage and the relevant documentation.
+git status --short
+git add homepage README.md docs
+git diff --cached
+git commit -m "Update homepage and documentation"
+git push origin master
+```
+
+The Homepage workflow runs for changes to `homepage/**` or its workflow file, or via manual dispatch. It compiles Python, runs Django checks and unit tests, then writes the tested homepage tree plus source commit and GitHub actor metadata to `deploy/homepage`.
+
+The installed Alpine launcher polls approximately every 120 seconds, starts the new homepage, checks HTTP endpoints and saves the release to USB if healthy. A bad release is rejected and the previous cached version is tried. Only the server log and deployment page confirm activation on Valkyrie. A green GitHub run confirms publication.
+
+Local tests on a development machine with Python 3.12 and a virtual environment:
+
+```sh
+cd homepage
+python -m venv .venv
+```
+
+Activate the environment using `source .venv/bin/activate` on Linux/macOS or `.\.venv\Scripts\Activate.ps1` in PowerShell, then run:
+
+```sh
+python -m pip install -r requirements.txt
+python -m compileall -q .
+python -m django check --settings=homepage.settings
+python -m unittest -v
+```
+
+Do not commit the virtual environment. For host runtime dependencies, update the corresponding Alpine packages and cache as required.
+
+### Which changes auto-deploy?
+
+| Path | Behavior |
+| --- | --- |
+| `homepage/` | Tests and publishes via GitHub Actions |
+| `.github/workflows/homepage.yml` | Runs the Homepage workflow |
+| `alpine/` | Trusted host code. Requires manual review and local installation |
+| `README.md`, `docs/` | Documentation only; no restart or deployment required |
+| `projects/` | Independent project workflows when implemented |
+
+The local privileged host launcher is intentionally not replaced by published homepage code. Do not change the workflow to execute unreviewed root-level infrastructure from the deployment branch.
+
+Continue to [04 · Docker installer](04-docker-installer.md).
