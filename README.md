@@ -51,7 +51,7 @@ These are the reference server's values and appear in the examples. Your server 
 | SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
 | Homepage | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | PAM login, HTTPS gateway 443; Django on loopback 80 |
 | Live host resources | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage, GPU (when available) and network cards above Apps; VMs and Containers are below Apps ([details](docs/03-homepage-cicd.md#live-host-resources)) |
-| Apps | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Cards built from running containers with automatic logos; rename, change logo, port/path or hide from the dashboard ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
+| Apps | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Compact auto-discovered web app cards with automatic logos; use the card edit button to rename, change logo, port/path or hide ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
 | Deployment logs | [https://valkyrie.local/#deployments](https://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 | Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |

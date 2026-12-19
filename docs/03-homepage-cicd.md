@@ -133,6 +133,8 @@ Open [Deployment logs](http://valkyrie.local/#deployments). The current release 
 
 Apps are detected, not configured: start a container that publishes a web port and its card appears within about 30 seconds, with the Compose project as its category and a logo matched from the image name (for example `lscr.io/linuxserver/jellyfin` gets the Jellyfin logo), like CasaOS. Logos come from the open-source [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) collection (Apache-2.0). The **server** downloads them from `cdn.jsdelivr.net` and caches them in RAM; your browser never contacts the CDN. Without internet access, cards show initials.
 
+The compact Apps section shows cards without an explanatory footer. Docker availability is still reported by the services API, and the Containers panel provides container status.
+
 On the signed-in HTTPS dashboard, hover a card (on a phone, tap the ✎ button) to edit:
 
 | Setting | What it does |

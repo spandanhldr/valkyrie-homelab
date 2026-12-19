@@ -62,6 +62,13 @@ class HomepageTests(unittest.TestCase):
         positions = [page.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
 
+    def test_apps_has_no_metadata_footer(self):
+        page = Client(HTTP_HOST='valkyrie.local').get('/').content
+        self.assertNotIn(b'Docker metadata:', page)
+        self.assertNotIn(b'Apps are detected from running containers and open ports', page)
+        self.assertNotIn(b"$('docker')", page)
+        self.assertIn(b'id="error"', page)
+
     def test_system_metrics(self):
         c=Client(HTTP_HOST='valkyrie.local')
         c.get('/api/services/')
