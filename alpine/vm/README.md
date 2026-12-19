@@ -69,7 +69,7 @@ If the server ever fails to boot after this, put the USB stick in another comput
 
 VMs on the SSD survive reboots; VMs in RAM do not. The VM manager uses `/mnt/ssd` when a Linux filesystem (`ext4`, `xfs` or `btrfs`) is mounted there, the same rule as the Docker installer. Follow [Make an existing SSD available](../installer/README.md#63-make-an-existing-ssd-available). Disks and ISOs then go to `/mnt/ssd/valkyrie-vms/`.
 
-Without an SSD you can still create **RAM** VMs to try things out. Their disk counts against free memory, so keep them small (a few GiB).
+Without an SSD you can still create **RAM** VMs to try things out. RAM storage is a separate RAM disk capped at **half of the server's memory** (the rest stays with the host, which also runs from RAM); it only uses memory for what is actually stored. An ISO plus a VM disk must fit in that half, so RAM is fine for small Linux test VMs but not for Windows, which needs a 32–64 GB disk: use the SSD for Windows.
 
 ## Create your first VM
 
@@ -143,7 +143,7 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 | `/etc/init.d/valkyrie-vm` | OpenRC service | Yes |
 | `/mnt/ssd/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI) | Yes (SSD) |
 | `/mnt/ssd/valkyrie-vms/iso/` | Installer ISOs | Yes (SSD) |
-| `/run/valkyrie-vms/ram/` | RAM VMs and RAM ISOs | **No** |
+| `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
 | `/run/valkyrie-vms/sock/<vm>/` | QMP/VNC sockets, `qemu.log`, routed-mode `dhcp.log` | No |
 | `/var/log/valkyrie-vm.log` | Manager log | No (RAM) |
 
@@ -158,6 +158,7 @@ Unit tests (development machine): `cd alpine/vm && python3 -m unittest test_vmd`
 | Sidebar page empty | `doas rc-service valkyrie-vm status`, `doas tail /var/log/valkyrie-vm.log`. If you installed the console before the VM manager existed, re-run the installer with `vm`; it refreshes the console so the dashboard may embed port 9446. |
 | Certificate warning on 9446 | Same certificate as port 9444. Open `https://<hostname>.local:9446/` once and compare the fingerprint the installer printed. |
 | "Not enough free RAM" | Stop another VM, lower this VM's memory, or stop containers. The host OS lives in RAM too. |
+| "Not enough space in RAM storage" when uploading an ISO | RAM storage holds at most half of the server memory, shared by RAM ISOs and RAM VM disks. Delete RAM ISOs/VMs you no longer need, or mount the SSD and upload there. |
 | VM is very slow / card says *Emulated* | VT-x/AMD-V is off. See [above](#cpu-virtualization-vt-x--amd-v-and-iommu). |
 | "QEMU stopped: …" | The last lines of `/run/valkyrie-vms/sock/<vm>/qemu.log` are shown. A missing ISO: Edit → Boot ISO: None. A taken host port: change the forward. |
 | Console says disconnected | The VM stopped, or the 30-second console ticket expired; press **Console** again. Only one console per click. |

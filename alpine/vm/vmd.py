@@ -36,7 +36,12 @@ INSTALLER = Path('/etc/valkyrie-install')        # certificate, LAN IP and PAM h
 RUN = Path('/run/valkyrie-vms')
 SOCKETS = RUN / 'sock'
 STATUS = RUN / 'status.json'
-STORES = {'ssd': Path('/mnt/ssd'), 'ram': RUN / 'ram'}
+# RAM VMs and ISOs live on their own RAM disk. /run itself is a small tmpfs (about 10 % of
+# memory on Alpine), far too small for installer ISOs. The cap keeps half of the memory for
+# the host, which also runs from RAM; a tmpfs only uses memory for what is stored in it.
+STORES = {'ssd': Path('/mnt/ssd'), 'ram': RUN / 'ramstore'}
+LEGACY_RAM = RUN / 'ram'
+RAM_STORE_SHARE = 0.5
 NOVNC = Path('/usr/share/novnc')
 QEMU = shutil.which('qemu-system-x86_64') or '/usr/bin/qemu-system-x86_64'
 QEMU_IMG = shutil.which('qemu-img') or '/usr/bin/qemu-img'
@@ -74,11 +79,45 @@ def trusted(path):
         raise ValueError('Expected root ownership and no group or public writes on ' + str(path))
 
 
+def mounted(path):
+    return any(line.split()[1] == str(path) for line in Path('/proc/mounts').read_text().splitlines())
+
+
+def human(n):
+    for unit in ('B', 'KiB', 'MiB', 'GiB', 'TiB'):
+        if n < 1024 or unit == 'TiB':
+            return f'{n:.1f} {unit}' if unit not in ('B', 'KiB') else f'{int(n)} {unit}'
+        n /= 1024
+
+
+def ram_store_size():
+    return max(2**30, int(meminfo().get('MemTotal', 0) * RAM_STORE_SHARE)) // 2**20 * 2**20
+
+
+def mount_ram_store():
+    """Mount the RAM disk for RAM VMs/ISOs and move over files from the old /run location."""
+    target = STORES['ram']
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not mounted(target):
+        run('mount', '-t', 'tmpfs', '-o', f'size={ram_store_size() // 2**20}m,mode=0700,nosuid,nodev,noexec',
+            'valkyrie-vm-ram', str(target))
+    os.chmod(target, 0o700)
+    if LEGACY_RAM.is_dir() and not LEGACY_RAM.is_symlink():
+        for item in list(LEGACY_RAM.iterdir()):
+            if not (target / item.name).exists():
+                shutil.move(str(item), str(target / item.name))
+        try:
+            LEGACY_RAM.rmdir()
+        except OSError:
+            log('Leftovers kept in', LEGACY_RAM)
+
+
 def store_root(kind):
     """Folder for VMs on the chosen storage, validated like the Compose installer."""
     if kind == 'ram':
         base = STORES['ram']
-        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not mounted(base):
+            raise ValueError('RAM storage is not mounted. Restart the service: doas rc-service valkyrie-vm restart')
         trusted(base)
         return base
     if kind != 'ssd':
@@ -822,8 +861,17 @@ def iso_precheck(kind, name, length):
     if not 0 < length <= 64 * 2**30:
         raise ValueError('ISO must be under 64 GiB.')
     reserve = 512 * 2**20 if kind == 'ram' else 256 * 2**20
-    if length + reserve > free_bytes(folder.parent):
-        raise ValueError(f'Not enough free space on {kind.upper()} for this ISO.')
+    free = free_bytes(folder.parent)
+    if length + reserve > free:
+        where = (f'RAM storage (capped at {human(ram_store_size())}, half of the server memory)' if kind == 'ram'
+                 else 'the SSD')
+        raise ValueError(f'Not enough space in {where}: this ISO needs {human(length)}, '
+                         f'{human(max(0, free - reserve))} is free.')
+    if kind == 'ram':
+        available = meminfo().get('MemAvailable', 0)
+        if length + 2**30 > available:
+            raise ValueError(f'Not enough free memory: this ISO needs {human(length)} plus 1 GiB for the host, '
+                             f'{human(available)} is available. Stop VMs or containers, or use the SSD.')
     if (folder / name).exists():
         raise ValueError('An ISO with this name already exists. Delete it first or rename the file.')
     return folder
@@ -1042,6 +1090,7 @@ def main():
     RUN.mkdir(mode=0o755, exist_ok=True)
     os.chmod(RUN, 0o755)
     SOCKETS.mkdir(mode=0o700, exist_ok=True)
+    mount_ram_store()
     cleanup_stale()
     ip = lan_ip()
     srv = Server((ip, PORT), Handler)
