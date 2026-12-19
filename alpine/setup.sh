@@ -9,6 +9,27 @@ archive=/media/usb/valkyrie.apkovl.tar.gz
 if [ -e /etc/valkyrie-home ] || { [ -e "$svc" ] && ! cmp -s openrc "$svc"; }; then
     echo 'Existing standalone homepage detected. No replacement performed.'; exit 1
 fi
+if [ "${1:-}" = refresh ]; then
+    # Update the trusted launcher code only. The deploy key, local.json and the
+    # private-dashboard flag stay exactly as they are.
+    [ -d "$dir" ] && [ -e "$svc" ] || { echo 'Homepage launcher not installed; run without refresh first.'; exit 1; }
+    changed=0
+    for f in host.py metadata.py known_hosts; do
+        cmp -s "$f" "$dir/$f" && continue
+        cp "$f" "$dir/$f.new" && mv "$dir/$f.new" "$dir/$f"
+        lbu include "$dir/$f"
+        changed=1
+        echo "Updated $dir/$f"
+    done
+    if [ "$changed" = 1 ]; then
+        lbu commit
+        rc-service valkyrie-home restart
+        echo 'Launcher restarted. The homepage is back within about 30 seconds.'
+    else
+        echo 'Launcher files are already up to date.'
+    fi
+    exit 0
+fi
 if [ ! -e "$svc" ] && netstat -lnt | grep -q ':80[[:space:]]'; then
     echo 'Port 80 busy'; exit 1
 fi

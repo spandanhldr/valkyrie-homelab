@@ -86,10 +86,43 @@ def listeners(config, excluded):
 
 def docker_names():
     try:
-        names, status = json.loads((RUNTIME.parent / "docker.json").read_text())
+        names, status = json.loads((RUNTIME.parent / "docker.json").read_text())[:2]
         return {int(k): v for k,v in names.items()}, status
-    except (ValueError, OSError):
+    except (ValueError, OSError, TypeError):
         return {}, "Unavailable"
+
+
+def _text(value, limit):
+    return value[:limit] if isinstance(value, str) else ''
+
+
+def _num(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+
+def container_status():
+    """Containers as reported by the trusted launcher (alpine/metadata.py).
+    None: Docker absent. {'available': False}: launcher too old to report containers."""
+    try:
+        raw = json.loads((RUNTIME.parent / "docker.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, list) or len(raw) < 2 or raw[1] == 'CLI unavailable':
+        return None
+    if len(raw) < 3 or not isinstance(raw[2], list):
+        return {'available': False, 'containers': []}
+    containers = []
+    for c in raw[2][:200]:
+        if not isinstance(c, dict) or not _text(c.get('name'), 80):
+            continue
+        ports = [{'host': p['host'], 'guest': p['guest'], 'proto': _text(p.get('proto'), 3)}
+                 for p in (c.get('ports') or [])[:12]
+                 if isinstance(p, dict) and isinstance(p.get('host'), int) and isinstance(p.get('guest'), int)]
+        containers.append({'name': _text(c['name'], 80), 'image': _text(c.get('image'), 120),
+                           'state': _text(c.get('state'), 20) or 'unknown', 'status': _text(c.get('status'), 60),
+                           'project': _text(c.get('project'), 60), 'ports': ports,
+                           'cpu': _num(c.get('cpu')), 'mem': _num(c.get('mem')), 'mem_limit': _num(c.get('mem_limit'))})
+    return {'available': True, 'containers': containers}
 
 VM_STATUS = Path('/run/valkyrie-vms/status.json')
 

@@ -139,7 +139,7 @@ See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file i
 The installer is safe to run again at any time:
 
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
-- Finished components are detected. `base` and `docker` are skipped; `portainer` and `homepage` are **never** reinstalled (their data and keys stay untouched).
+- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `homepage` the installer offers *Update its files*, which refreshes only the launcher code (`host.py`, `metadata.py`, GitHub's pinned key) and restarts it. The deploy key and settings stay untouched.
 - **Add a component later**: run it again and answer `y` for the new one.
 - **Update the console, VM manager or file manager** after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first.
 - **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.

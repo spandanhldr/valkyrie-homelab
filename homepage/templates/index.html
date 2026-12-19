@@ -151,6 +151,30 @@ body{padding-top:40px}
  :root.frame-mode.terminal-open .frameview{height:calc(100vh - 72px - var(--terminal-height))}
  :root.frame-mode .frameview iframe{flex:1;height:auto!important;min-height:380px}
 }
+/* Workloads: VMs and containers side by side; one panel alone spans the full width. */
+.workloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;margin:16px 0 6px}
+.wpanel{background:#0f1723;border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.whead{display:flex;align-items:center;gap:9px}.whead h3{margin:0;font-size:15px;letter-spacing:-.01em}
+.wicon{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex:none}.wicon svg{width:15px;height:15px}
+.wicon.vm{background:#2a2242;color:#d6c3ff}.wicon.ct{background:#14324a;color:#8fd0ff}
+.wlink{margin-left:auto;color:var(--accent);text-decoration:none;font-size:12px}.wlink:hover{text-decoration:underline}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.wnote{margin:0;color:var(--muted);font-size:12.5px;padding:14px;border:1px dashed var(--line);border-radius:10px;text-align:center}
+.wnote a{color:var(--accent);text-decoration:none}
+.wmore{align-self:flex-start;background:transparent;border:1px dashed var(--line);color:var(--muted);font-size:12px;min-height:28px;padding:4px 10px}
+.wmore:hover{color:#e7edf7;border-color:var(--accent)}
+.ctc:hover{border-color:var(--line);background:var(--panel)}.ctc .vmi{background:#14324a;color:#8fd0ff}.ctc.on::before{background:linear-gradient(90deg,#73c8fa,#69d3a0)}
+.ctc .vmm .b i{background:#73c8fa}.ctc.off{opacity:.78}
+.vms.bad{color:#ff8f86}.vms.bad i{background:#ff8f86}.vms.warn{color:#f4c775}.vms.warn i{background:#f4c775}
+.vmtags a{font-size:11px;padding:2px 6px;border-radius:5px;background:#143049;color:#8fd0ff;text-decoration:none}.vmtags a:hover{background:#1b4566}
+.vmtags span.ok{background:#143c34;color:#84e3b6}.vmtags span.bad{background:#492432;color:#ffb5bc}
+.apps{margin-top:16px}.apphead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.apphead h3{margin:0;font-size:15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:100px;padding:2px 9px}
+.chip b{color:#e7edf7;font-weight:650}.chip.on i{width:6px;height:6px;border-radius:50%;background:#69d3a0}
+.apphead .toolbar{margin:0 0 0 auto;flex:0 1 520px;min-width:260px}.apphead .toolbar input{min-width:120px}
+.apphead #refresh{width:32px;padding:0;display:grid;place-items:center}
+.app.offline{opacity:.6}.app.offline:hover{opacity:1}
+@media(max-width:700px){.apphead .toolbar{flex:1 1 100%;margin:0}}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
@@ -186,13 +210,22 @@ body{padding-top:40px}
 </section><section id="overview">
 <header><div><div class="eyebrow">HOME NETWORK</div><h1>{{ title }}</h1><p class="muted" id="hostname"></p></div><div class="live"><span class="dot" id="liveDot"></span><span id="scanState">Waiting for first scan</span></div></header>
 <section class="resources" id="resources" aria-label="Host resources"><article class="res" id="cpuCard"><div class="res-head"><span>CPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="cpuGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="cpuGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="cpuBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#cpuBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="cpuRing" stroke="url(#cpuGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="cpuPct">—</span><small>%</small></b></div><div class="res-meta"><span>Cores <strong id="cpuCores">—</strong></span><span>Load <strong id="cpuLoad" title="1, 5 and 15 minute load average">—</strong></span><span id="cpuTempRow" hidden>Temp <strong id="cpuTemp">—</strong></span></div></div><svg class="spark" id="cpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="ramCard"><div class="res-head"><span>MEMORY</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 17v3m4-3v3m4-3v3m4-3v3M6 10v4m4-4v4m4-4v4m4-4v4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="ramGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="ramGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="ramBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#ramBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="ramRing" stroke="url(#ramGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="ramPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="ramUsed">—</strong></span><span>Total <strong id="ramTotal">—</strong></span></div></div><svg class="spark" id="ramSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="diskCard"><div class="res-head"><span>STORAGE</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="diskGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="diskGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="diskBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#diskBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="diskRing" stroke="url(#diskGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="diskPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="diskUsed">—</strong></span><span>Total <strong id="diskTotal">—</strong></span></div></div><div class="mounts" id="diskMounts"></div></article><article class="res gpu" id="gpuCard" hidden><div class="res-head"><span>GPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h4m-4 4h4M6 18v3m4-3v3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="gpuGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="gpuGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="gpuBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#gpuBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="gpuRing" stroke="url(#gpuGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="gpuPct">—</span><small>%</small></b></div><div class="res-meta"><span class="t" id="gpuName">—</span><span id="gpuMemRow">VRAM <strong id="gpuMem">—</strong></span><span id="gpuClkRow">Clock <strong id="gpuClk">—</strong></span><span id="gpuTempRow"><span id="gpuTempLabel">Temp</span> <strong id="gpuTemp">—</strong></span></div></div><svg class="spark" id="gpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><div class="mounts" id="gpuMore"></div></article><article class="res net" id="netCard"><div class="res-head"><span>NETWORK</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-4-4m4 4 4-4M17 20V4m0 0-4 4m4-4 4 4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="net-rates"><div class="rate"><span class="arrow">↓</span><strong id="netRx">—</strong></div><div class="rate up"><span class="arrow">↑</span><strong id="netTx">—</strong></div><div class="res-meta"><span>Total ↓ <strong id="netTotalRx">—</strong></span><span>Total ↑ <strong id="netTotalTx">—</strong></span></div></div></div><svg class="spark" id="netSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/><path class="area2"/><path class="line2"/></svg></article></section><p class="uptime" id="uptime"></p>
-<section class="vmpanel" id="vmPanel" aria-label="Virtual machines" hidden>
-<div class="vmhead"><h3>Virtual machines</h3><span class="muted" id="vmCount"></span><a href="#vms" class="vmlink">Manage →</a></div>
-<div class="vmgrid" id="vmGrid"></div></section>
-<section class="stats" aria-label="Service overview"><div class="stat"><span class="muted">Online</span><strong id="online">—</strong></div><div class="stat"><span class="muted">Discovered</span><strong id="discovered">—</strong></div><div class="stat"><span class="muted">Total links</span><strong id="total">—</strong></div></section>
-<div class="toolbar"><input id="search" type="search" placeholder="Search services or ports…" aria-label="Search services"><select id="filter" aria-label="Filter services"><option value="all">All services</option><option value="online">Online only</option><option value="discovered">Discovered only</option><option value="offline">Offline / unverified</option></select><button id="refresh" type="button">Refresh view</button></div>
+<div class="workloads">
+<section class="wpanel" id="vmPanel" aria-label="Virtual machines" hidden>
+<div class="whead"><span class="wicon vm"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><h3>Virtual machines</h3><span class="muted" id="vmCount"></span><a href="#vms" class="wlink">Manage →</a></div>
+<div class="wgrid" id="vmGrid"></div></section>
+<section class="wpanel" id="ctPanel" aria-label="Containers" hidden>
+<div class="whead"><span class="wicon ct"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><h3>Containers</h3><span class="muted" id="ctCount"></span><a href="#docker" class="wlink">Manage →</a></div>
+<div class="wgrid" id="ctGrid"></div><p class="wnote" id="ctNote" hidden></p>
+<button type="button" class="wmore" id="ctMore" hidden></button></section>
+</div>
+<section class="apps" aria-label="Apps">
+<div class="apphead"><h3>Apps</h3><div class="chips"><span class="chip on"><i></i><b id="online">—</b> online</span><span class="chip"><b id="discovered">—</b> discovered</span><span class="chip"><b id="total">—</b> total</span></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Search apps or ports…" aria-label="Search apps"><select id="filter" aria-label="Filter apps"><option value="all">All apps</option><option value="online">Online only</option><option value="discovered">Discovered only</option><option value="offline">Offline / unverified</option></select><button id="refresh" type="button" title="Refresh view" aria-label="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg></button></div></div>
 <p class="error" id="error" role="status"></p><section class="grid" id="grid" aria-label="Server applications"></section>
+<button type="button" class="wmore" id="offMore" hidden></button>
 <footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
+</section>
 </section>
 <section id="dockerView" class="frameview" hidden>
 <header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://{{ host }}:9444/" rel="noreferrer">Open directly</a></div></header>
@@ -248,7 +281,7 @@ if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
+function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));const folded=f==='all'&&!q&&!showOffline?visible.filter(x=>x.status==='offline'):[];if(folded.length&&folded.length<visible.length)visible=visible.filter(x=>x.status!=='offline');else if(folded.length===visible.length)folded.length=0;$('offMore').hidden=!(f==='all'&&!q&&items.some(x=>x.status==='offline')&&items.some(x=>x.status!=='offline'));$('offMore').textContent=showOffline?'Hide offline apps':`Show ${items.filter(x=>x.status==='offline').length} offline`;for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
 
 /* Host resource animation: rings and bars use CSS transitions, numbers tween, sparklines keep 40 samples. */
 const RING=2*Math.PI*40,HIST=40,hist={cpu:[],ram:[],gpu:[],rx:[],tx:[]},shown={};
@@ -319,6 +352,40 @@ function renderVms(info){
     if(run&&v.started)tags.append(element('span',null,duration((Date.now()/1000)-v.started).replace('Up ','up ')));
     c.append(tags);return c;}));
 }
+let showStopped=false,showOffline=false;
+function shortImage(image){const name=(image||'').split('@')[0].split('/').pop();return name.length>32?name.slice(0,31)+'…':name;}
+function renderContainers(info){
+  const panel=$('ctPanel');panel.hidden=!info;if(!info)return;
+  const note=$('ctNote'),grid=$('ctGrid'),more=$('ctMore');
+  if(!info.available){grid.replaceChildren();more.hidden=true;note.hidden=false;$('ctCount').textContent='';
+    note.textContent='Container details need the updated launcher: run the installer and answer y to “homepage: Update its files”.';return;}
+  const all=[...info.containers].sort((a,b)=>(a.state!=='running')-(b.state!=='running')||a.name.localeCompare(b.name));
+  const running=all.filter(c=>c.state==='running'),stopped=all.length-running.length;
+  $('ctCount').textContent=running.length+' running · '+all.length+' total';
+  note.hidden=all.length>0;
+  if(!all.length){note.replaceChildren('No containers yet. ',Object.assign(element('a',null,'Install one from Docker install →'),{href:'#docker'}));}
+  const shown=showStopped?all:running;
+  grid.replaceChildren(...shown.map(c=>{
+    const run=c.state==='running',card=element('div','vmc ctc '+(run?'on':'off'));card.title=c.image;
+    const t=element('div','vmt'),i=element('div','vmi');i.innerHTML='<svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>';
+    const health=/unhealthy/i.test(c.status)?'bad':/restarting/i.test(c.state)?'warn':'';
+    const st=element('span','vms '+health);st.append(element('i'),health==='bad'?'unhealthy':c.state);t.append(i,element('span','vmn',c.name),st);card.append(t);
+    if(run){const m=element('div','vmm');
+      for(const [label,val,pct] of [['CPU',c.cpu==null?'—':(c.cpu<10?c.cpu.toFixed(1):Math.round(c.cpu))+'%',Math.min(100,c.cpu||0)],['Memory',bytes(c.mem),c.mem&&c.mem_limit?Math.min(100,c.mem/c.mem_limit*100):0]]){
+        const d=element('div');d.append(label+' ',element('b',null,val));const b=element('div','b'),bar=element('i');bar.style.width=pct+'%';b.append(bar);d.append(b);m.append(d);}
+      card.append(m);}
+    const tags=element('div','vmtags');tags.append(element('span',null,shortImage(c.image)));
+    if(c.project&&c.project!==c.name)tags.append(element('span',null,c.project));
+    for(const p of c.ports){if(p.proto==='tcp'&&run){const a=element('a',null,':'+p.host);a.href=`http://${location.hostname}:${p.host}/`;a.target='_blank';a.rel='noopener noreferrer';a.title=`Port ${p.host} → ${p.guest} in the container`;tags.append(a);}
+      else tags.append(element('span',null,':'+p.host+'/'+p.proto));}
+    const s=c.status.replace(/^Up /,'up ').replace(/\s*\((healthy|unhealthy|health: starting)\)/i,'');
+    if(s)tags.append(element('span',null,s));
+    if(/\(healthy\)/i.test(c.status))tags.append(element('span','ok','healthy'));
+    card.append(tags);return card;}));
+  more.hidden=!stopped;more.textContent=showStopped?'Hide stopped':`Show ${stopped} stopped`;
+}
+$('ctMore').onclick=()=>{showStopped=!showStopped;update();};
+$('offMore').onclick=()=>{showOffline=!showOffline;render();};
 function duration(s){if(s==null)return '';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return 'Up '+(d?d+'d ':'')+(d||h?h+'h ':'')+m+'m';}
 function renderSystem(sys){
   for(const id of ['cpuCard','ramCard','diskCard','gpuCard','netCard'])$(id).classList.toggle('stale',!sys);
@@ -344,7 +411,7 @@ function renderSystem(sys){
 }
 async function update(){if(fetching)return;fetching=true;try{const r=await authFetch('api/services/');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status==='online').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+$('online').textContent=items.filter(x=>x.status==='online').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.containers);render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){

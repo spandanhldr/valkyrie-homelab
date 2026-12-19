@@ -210,8 +210,8 @@ if [ "$INTERACTIVE" = 1 ]; then
     for c in $ALL_COMPONENTS; do
         if is_installed "$c"; then
             case "$c" in
-                portainer|homepage) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
-                console|vm|files) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
+                portainer) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
+                homepage|console|vm|files) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
@@ -365,6 +365,11 @@ deploy_key_works() {
 }
 
 install_homepage() {
+    if is_installed homepage; then
+        step 'Homepage launcher: updating its trusted files (deploy key and settings are kept)'
+        sh "$STAGE/setup.sh" refresh
+        return
+    fi
     step 'Homepage launcher'
     # Phase 1 installs packages, the unprivileged 'valhome' account and a read-only deploy key.
     sh "$STAGE/setup.sh"
