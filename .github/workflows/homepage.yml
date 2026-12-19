@@ -1,0 +1,52 @@
+name: Homepage
+on:
+  push:
+    branches: [master]
+    paths: ['homepage/**', '.github/workflows/homepage.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - working-directory: homepage
+        run: |
+          python -m pip install -r requirements.txt
+          python -m compileall -q .
+          python -m django check --settings=homepage.settings
+          python -m unittest -v
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    concurrency: publish-valkyrie-homepage
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish only the tested homepage tree
+        run: |
+          set -eu
+          git fetch --depth=1 origin master
+          tree=$(git rev-parse HEAD:homepage)
+          if [ "$tree" != "$(git rev-parse FETCH_HEAD:homepage)" ]; then
+            echo "Superseded by a different homepage on master"
+            exit 0
+          fi
+          git config user.name github-actions
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ref=refs/heads/deploy/homepage
+          set --
+          if git ls-remote --exit-code origin "$ref" > /dev/null; then
+            git fetch --depth=1 origin "$ref"
+            set -- -p "$(git rev-parse FETCH_HEAD)"
+          fi
+          release=$(git commit-tree "$tree" "$@" -m "Homepage from $GITHUB_SHA")
+          git push origin "$release:$ref"

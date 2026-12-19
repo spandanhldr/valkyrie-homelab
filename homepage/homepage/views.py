@@ -1,0 +1,25 @@
+from .discovery import FEED
+import json
+from pathlib import Path
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.views.decorators.http import require_safe
+
+
+
+def snapshot():
+    try:
+        return json.loads(FEED.read_text())
+    except (OSError, ValueError):
+        return dict(title='Valkyrie', services=[], docker='Checking', scanned_at=None,
+                    error='Waiting for discovery.')
+
+@require_safe
+def index(request):
+    return render(request, 'index.html', {'title':snapshot()['title']})
+
+@require_safe
+def services(request):
+    response = JsonResponse(snapshot())
+    response['Cache-Control'] = 'no-store'
+    return response

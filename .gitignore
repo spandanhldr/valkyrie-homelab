@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+*.pem
+*.key
+id_ed25519*
+discovered.json
+*.apkovl.tar.gz
+*.log
+*.db

@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+description="Valkyrie homepage and release poller"
+directory=/etc/valkyrie-host
+command=/usr/bin/python3
+command_args="-IBu /etc/valkyrie-host/host.py"
+command_background=yes
+pidfile=/run/valkyrie-home.pid
+output_log=/var/log/valkyrie-home.log
+error_log=/var/log/valkyrie-home.log
+depend() {
+    need localmount
+    after networking
+}
+start_pre() {
+    awk '$2=="/media/usb" && $3=="vfat" {ok=1} END{exit !ok}' /proc/mounts || return 1
+    mount -o remount,rw /media/usb || return 1
+    mkdir -p /media/usb/valkyrie-home
+}
