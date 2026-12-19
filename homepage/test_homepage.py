@@ -50,6 +50,7 @@ class HomepageTests(unittest.TestCase):
         positions = [sidebar.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertIn(b'class="docker-mark"', sidebar)
+        self.assertIn(b'nav a svg.docker-mark{fill:currentColor;stroke:none}', page)
         self.assertNotIn(b'M12 3v12m-5-5 5 5 5-5', sidebar)
 
     def test_integrated_admin_panels(self):
