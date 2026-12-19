@@ -625,7 +625,7 @@ Related docs: [Home](../../README.md) · [Operations and recovery](../../docs/05
 
 ## 12. Host controls: terminal, reboot and power-off
 
-The homepage's fixed top bar displays the actual Linux hostname in uppercase, with terminal, reboot and power-off icons on the right. The Compose installer uses the same navigation. The homepage itself never receives passwords, executes commands or controls power. The links open trusted HTTPS pages in separate tabs.
+The homepage's fixed 40 CSS-pixel top bar displays the actual Linux hostname in uppercase, with terminal, reboot and power-off icons on the right. The Compose installer uses the same compact navigation, and the power confirmation page uses the same header height. Existing installations receive these two HTTPS page updates when the installer setup is rerun from the reviewed source in section 2; the homepage updates automatically through CI/CD. The homepage itself never receives passwords, executes commands or controls power. The links open trusted HTTPS pages in separate tabs.
 
 ### 12.1 Enable the host buttons on an existing server
 

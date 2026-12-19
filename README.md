@@ -67,7 +67,7 @@ flowchart TD
   Installer --> Storage["RAM / USB / mounted SSD"]
 ```
 
-The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The fixed homepage header links to the HTTPS terminal and power controls. The terminal transports a local SSH login and has its own non-admin service account; the root installer verifies a fresh password before running a normal reboot or shutdown.
+The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The compact, fixed 40 CSS-pixel homepage header links to the HTTPS terminal and power controls. The terminal transports a local SSH login and has its own non-admin service account; the root installer verifies a fresh password before running a normal reboot or shutdown.
 
 ## Repository map
 

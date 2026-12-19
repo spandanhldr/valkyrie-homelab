@@ -2,7 +2,11 @@
 
 [Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Docker installer](04-docker-installer.md)
 
-The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. The fixed top bar displays the actual server hostname in uppercase and links to the browser terminal, reboot and power-off controls. Ports 9444 and 9445 are reserved for the administrative interfaces and do not appear as service cards. Install the trusted host services using [the installer README](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off); a homepage-only CI/CD deployment cannot install them.
+The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. The fixed 40 CSS-pixel top bar displays the actual server hostname in uppercase and links to the browser terminal, reboot and power-off controls. Ports 9444 and 9445 are reserved for the administrative interfaces and do not appear as service cards. Install the trusted host services using [the installer README](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off); a homepage-only CI/CD deployment cannot install them.
+
+### Dashboard density
+
+At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px action icons, 32px desktop navigation rows and 24px page headings. The overview and deployment logs are compact and aligned to the content area, with responsive cards and larger mobile navigation targets. Browser zoom and display scaling can change physical pixel sizes. These visual updates are delivered through the normal homepage CI/CD process; refresh the browser after the new release is active. The separate HTTPS installer and power confirmation pages use the same header height after the installer is updated using its guide.
 
 ## 1. Prepare the private GitHub repository
 
