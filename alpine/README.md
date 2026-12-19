@@ -74,7 +74,9 @@ From now on, everything you push to `master` in `homepage/` is tested and publis
 scp -O -r valkyrie-homelab/alpine bubun@192.168.1.100:/tmp/valkyrie-setup
 ```
 
-`-O` is needed because Alpine's SSH server has no SFTP by default. `/tmp` is in RAM, so this copy disappears on reboot; that is intended—copy it again whenever you want to re-run or update.
+`-O` is needed because a fresh Alpine SSH server has no SFTP yet. `/tmp` is in RAM, so this copy disappears on reboot; that is intended—copy it again whenever you want to re-run or update.
+
+Prefer a graphical tool? In [WinSCP](https://winscp.net/) choose protocol **SCP** for this first copy (host = server IP, port 22, your admin user). After the installer's `base` component has run, **SFTP** works too, in WinSCP, FileZilla or any SFTP client.
 
 ## Step 3 · Run the installer
 
@@ -147,7 +149,7 @@ Servers set up before this installer existed (with the individual scripts) are r
 
 | Component | Installs | Ports | Kept on the USB |
 | --- | --- | --- | --- |
-| `base` | Community package repository, Avahi + D-Bus so `<hostname>.local` works on your LAN | 5353/udp | Package list, service settings |
+| `base` | Community package repository; OpenSSH with the SFTP add-on, started at boot (your `sshd_config` is not changed); Avahi + D-Bus so `<hostname>.local` works on your LAN | 22, 5353/udp | Package list, service settings |
 | `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB/SSD storage |
 | `portainer` | Portainer CE via [portainer-usb.sh](portainer-usb.sh), database in a 512 MiB ext4 image file on the USB | 9443 | `/media/usb/portainer-usb/` |
 | `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
@@ -181,6 +183,7 @@ The component scripts are written for the reference server (`valkyrie`, `bubun`,
 | `This server's hostname is 'x', not 'y'` | Accept the current hostname, or change it as shown, reboot, and re-run. |
 | `No network interface has the address …` | Create the DHCP reservation in your router and reboot, or enter the address the server actually has. |
 | `No community repository` | `doas setup-apkrepos -c`, then re-run. |
+| WinSCP: *Cannot initialize SFTP protocol* | Run the installer's `base` component (or `doas apk add openssh-sftp-server && doas lbu commit`). If the installer warned about a missing `Subsystem sftp` line, add `Subsystem sftp /usr/lib/ssh/sftp-server` to `/etc/ssh/sshd_config`, then `doas rc-service sshd restart` and `doas lbu commit`. Meanwhile use protocol **SCP**. |
 | `Deploy key not accepted yet` | Add the printed `ssh-ed25519 …` line as a read-only deploy key in **your** repository, make sure the Homepage workflow ran once (branch `deploy/homepage` exists), then re-run. |
 | `Port 80 busy` | Another web server is running. Stop it (`doas netstat -lntp \| grep ':80 '`) and re-run. |
 | `Existing installation or incomplete setup found` (Portainer) | An earlier attempt left `/media/usb/portainer-usb` or `/etc/init.d/portainer-usb`. Inspect before deleting; see [guide 02](../docs/02-docker-portainer.md). |

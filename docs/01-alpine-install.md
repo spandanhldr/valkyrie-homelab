@@ -109,7 +109,7 @@ The result must show UID 0. Use the bubun password when prompted. Keep direct ro
 
 ## 4. Enable packages and mDNS
 
-> The [installer](../alpine/README.md)'s `base` component performs this step for you. Do it by hand only if you are not using the installer.
+> The [installer](../alpine/README.md)'s `base` component performs this step for you, and also installs the SFTP add-on for WinSCP/FileZilla (`openssh-sftp-server`). Do it by hand only if you are not using the installer.
 
 In the Alpine SSH session:
 

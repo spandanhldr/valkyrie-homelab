@@ -41,7 +41,7 @@ Usage: doas sh install.sh [--config FILE] [--yes] [--check]
   --help, -h     Show this help.
 
 Components (installed in this order):
-  base       Community repository, Avahi (hostname.local on your LAN), saved to USB
+  base       Community repository, OpenSSH with SFTP (WinSCP/FileZilla), Avahi (hostname.local), saved to USB
   docker     Docker Engine and Compose, started at boot
   portainer  Portainer CE with its database in an image file on the boot USB
   homepage   Django dashboard, auto-updated from your private GitHub fork (deploy key)
@@ -129,7 +129,8 @@ V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
 # -------------------------------------------------------------- detection ---
 is_installed() {
     case "$1" in
-        base)      [ -e /etc/runlevels/default/avahi-daemon ] && grep -Eq '^[^#].*/community$' /etc/apk/repositories ;;
+        base)      [ -e /etc/runlevels/default/avahi-daemon ] && [ -e /etc/runlevels/default/sshd ] && [ -x /usr/lib/ssh/sftp-server ] \
+                       && grep -Eq '^[^#].*/community$' /etc/apk/repositories ;;
         docker)    command -v docker >/dev/null 2>&1 && [ -e /etc/runlevels/default/docker ] ;;
         portainer) [ -e /etc/init.d/portainer-usb ] ;;
         homepage)  [ -e /etc/init.d/valkyrie-home ] && [ -e /etc/runlevels/default/valkyrie-home ] ;;
@@ -139,7 +140,7 @@ is_installed() {
 }
 describe() {
     case "$1" in
-        base)      echo 'Community repo + Avahi so other devices can open <hostname>.local' ;;
+        base)      echo 'Community repo, OpenSSH + SFTP for file transfers, Avahi for <hostname>.local' ;;
         docker)    echo 'Docker Engine and Docker Compose, started at boot' ;;
         portainer) echo 'Portainer CE on port 9443, database kept on the boot USB' ;;
         homepage)  echo 'Dashboard (port 80), auto-updated from your private GitHub fork' ;;
@@ -287,7 +288,7 @@ persist() { apk cache sync >/dev/null 2>&1 || warn 'apk cache sync failed; check
 
 # ------------------------------------------------------------- components ---
 install_base() {
-    step 'Base: community repository and Avahi (.local names)'
+    step 'Base: community repository, OpenSSH with SFTP, Avahi (.local names)'
     if ! grep -Eq '^[^#].*/community$' /etc/apk/repositories; then
         # Enable the stable community repository that matches main; never edge.
         sed -i -E '/edge/!s|^#[[:space:]]*(https?://.*/community)$|\1|' /etc/apk/repositories
@@ -295,13 +296,27 @@ install_base() {
     grep -Eq '^[^#].*/community$' /etc/apk/repositories \
         || die 'No community repository in /etc/apk/repositories. Run: doas setup-apkrepos -c   then re-run.'
     apk update
+    # SSH is how you administer the server; SFTP lets WinSCP/FileZilla copy files.
+    # Only packages and the boot runlevel change: your sshd_config is left as it is.
+    apk add openssh openssh-sftp-server
+    rc-update add sshd default
+    rc-service sshd status >/dev/null 2>&1 || rc-service sshd start
+    sftp=1
+    if ! cat /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null | grep -Eqi '^[[:space:]]*Subsystem[[:space:]]+sftp[[:space:]]'; then
+        sftp=0
+        warn 'sshd_config has no "Subsystem sftp" line; SFTP stays off until you add: Subsystem sftp /usr/lib/ssh/sftp-server'
+    fi
     apk add avahi avahi-openrc dbus dbus-openrc
     rc-update add dbus default
     rc-update add avahi-daemon default
     rc-service dbus start
     rc-service avahi-daemon start
     persist
-    ok "Avahi running. Other devices can now reach ssh $V_ADMIN@$V_HOST.local"
+    if [ "$sftp" = 1 ]; then
+        ok "SSH and SFTP ready: ssh $V_ADMIN@$V_HOST.local, or WinSCP with protocol SFTP, port 22, user $V_ADMIN"
+    else
+        ok "SSH ready: ssh $V_ADMIN@$V_HOST.local (SFTP needs the Subsystem line above; WinSCP can use protocol SCP meanwhile)"
+    fi
 }
 
 install_docker() {
