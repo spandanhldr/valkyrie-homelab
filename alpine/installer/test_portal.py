@@ -40,7 +40,7 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         import tempfile,os
         self.tokdir=tempfile.TemporaryDirectory()
         self.tokfile=os.path.join(self.tokdir.name,"edit-token")
-        self.gateway=portal.Gateway(check,str(self.home.make_url("/")).rstrip("/"),edit_token_file=self.tokfile)
+        self.gateway=portal.Gateway(check,str(self.home.make_url("/")).rstrip("/"),edit_token_file=self.tokfile, api_enabled=self.tokdir.name+"/enabled")
         self.server=TestServer(self.gateway.app())
         # Test environment forbids AF_UNIX. The substitution is test-only;
         # production always uses the private Unix socket connector.
@@ -86,6 +86,22 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         await self.status(401,P+"dashboard")
         await self.status(401,P+"api/services/")
         await self.status(401,P+"terminal/document",host=portal.HOST+":9445")
+    async def test_backend_routes_require_dashboard_proof(self):
+        cookie, proof = await self.login()
+        await self.status(401, P+"api/v1/overview")
+        await self.status(401, P+"api/v1/overview", cookie=cookie)
+        await self.status(404, P+"api/v1/overview", cookie=cookie, proof=proof)
+        await self.status(404, P+"internal/verify", cookie=cookie, proof=proof)
+        from pathlib import Path
+        Path(self.gateway.api_enabled).touch()
+        # A down configured backend cannot silently fall back to direct PAM.
+        with patch.object(self.gateway, "api", self.gateway.http):
+            await self.status(401, P+"login", "POST", origin=portal.ORIGIN,
+                              data={"username":"bubun","password":"test-password"})
+        with patch.object(self.gateway, "proxy_api", side_effect=web.HTTPServiceUnavailable()) as proxy:
+            await self.status(503, P+"api/v1/overview", cookie=cookie, proof=proof)
+            self.assertEqual(proxy.call_args.args[1], "/v1/overview")
+
     async def test_cookie_theft_and_proof_split(self):
         cookie,proof=await self.login()
         record=self.gateway.sessions[portal.digest(cookie)]
@@ -179,3 +195,4 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         await self.status(401,P+"api/icons/?q=jelly",cookie=cookie)
 
 if __name__=="__main__": unittest.main()
+

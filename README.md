@@ -62,6 +62,10 @@ These are the reference server's values and appear in the examples. Your server 
 
 The existing hostname remains `valkyrie.local` for the dashboard, terminal, installer and applications. Configure LAN DNS or a client hosts entry for it if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
 
+## Backend API and System Agent
+
+The optional [Backend API and System Agent](alpine/api/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The first migration covers login verification, resource metrics and Docker inventory; existing Compose, VM, file, terminal and power services remain in place. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD.
+
 ## How it works
 
 ```mermaid
@@ -113,3 +117,4 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 After completing the guides, test SSH, the homepage, Portainer, the deployment log, browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
 The documentation reflects the existing Alpine host configuration and repository implementation. The full clean-install sequence still requires a practical test on a spare USB or VM before treating it as a disaster-recovery rehearsal.
+

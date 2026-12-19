@@ -1,0 +1,117 @@
+# Valkyrie Backend API and System Agent
+
+[Home](../../README.md) · [Alpine installer](../README.md) · [Operations](../../docs/05-operations.md)
+
+The Django homepage remains unchanged as the frontend. This optional component introduces an independently installed FastAPI service and a Go system agent. There is no extra LAN port, new hostname, second password, or deployment key.
+
+## Architecture and current scope
+
+```mermaid
+flowchart LR
+    Browser["Browser · HTTPS 443"] --> Gateway["Existing session gateway"]
+    Gateway --> Django["Django · loopback 80"]
+    Gateway --> API["FastAPI · valapi"]
+    API --> Agent["Go agent · root"]
+    Agent --> PAM["Existing fixed-account PAM helper"]
+    Agent --> Docker["Read-only Docker inventory"]
+    API --> Metrics["Unprivileged resource metrics"]
+```
+
+The new API supplies dashboard CPU/GPU/RAM/storage/network metrics, container identity/state/ports and password verification. The gateway still owns sessions, login throttling, logout, origin proofs and WebSocket access. The agent does **not** accept arbitrary commands, arbitrary Docker requests or filesystem paths. Docker CPU/RAM statistics are still collected by the existing launcher and merged into the inventory. Existing discovery, deployment logs, app-card editing, Compose installation, reboot/power-off, terminal, VM and Files services keep their current interfaces and authentication. They have not been migrated yet.
+
+| Service | Account | Internal address |
+| --- | --- | --- |
+| `valkyrie-api` | dedicated non-login `valapi` | `/run/valkyrie-api/api.sock` (0600) |
+| `valkyrie-agent` | root | `/run/valkyrie-agent/agent.sock` (0660, root:valapi) |
+
+The parent socket directories restrict access; the Go agent also verifies Linux peer UID. The API is not in the Docker group. Only the trusted HTTPS gateway (or root on the server) can access the API socket, and the gateway forwards only fixed read-only routes to signed-in dashboard requests. The login password is sent locally in a bounded request body for PAM verification, never as a command-line argument or saved credential. Password verification is rate-limited; an enabled API outage fails closed. There is no browser-accessible internal verification endpoint.
+
+## Install on an existing Valkyrie host
+
+**On your PC:** download/extract the latest master of your private repository or use your existing clone:
+
+```sh
+git pull --ff-only origin master
+scp -r alpine bubun@valkyrie.local:/tmp/valkyrie-api-update
+```
+
+These commands assume you are in the repository root, your remote is named origin, and the host/user are valkyrie/bubun. Substitute your actual values.
+
+**On the server, through SSH (not the browser terminal):**
+
+```sh
+ssh bubun@valkyrie.local
+doas sh /tmp/valkyrie-api-update/install.sh --check
+doas sh /tmp/valkyrie-api-update/install.sh
+```
+
+Keep your current hostname, LAN IP and admin username. Answer **yes** to the new `api` component and leave the other already installed components unchanged unless you intentionally need to update them. The installer checks that the secure console is installed. It installs FastAPI, Uvicorn and psutil from the configured Alpine repositories, temporarily installs Go if needed, builds/tests the static executable locally with no remote modules, starts the services, checks the socket and saves them to USB. A restart of the session gateway signs browser users out; SSH remains available. It does not modify partitions, Docker data, certificates, the deployment key or terminal sessions.
+
+For a new server, select `api` along with the prerequisites `base docker homepage console` in the guided installer; follow the existing [fresh diskless install guide](../README.md) first. The Alpine community repository must be enabled; if the installed branch lacks one of the dependencies, stop and use a supported Alpine release. Do not add edge packages to a stable branch.
+
+## Verify after installation
+
+**On the server, over SSH:**
+
+```sh
+doas rc-service valkyrie-agent status
+doas rc-service valkyrie-api status
+doas rc-service valkyrie-portal status
+doas ls -ld /run/valkyrie-agent /run/valkyrie-api
+doas ls -l /run/valkyrie-agent/agent.sock /run/valkyrie-api/api.sock
+doas tar -tzf /media/usb/$(hostname).apkovl.tar.gz | grep -E 'valkyrie-agent/agent|valkyrie-api/backend.py|runlevels/default/valkyrie-(api|agent)'
+```
+
+Expect all three services to be started, the sockets to have the owners/modes above, and archive listings for the executable, Python backend and OpenRC runlevels. Use Python (already installed) to inspect health without installing curl:
+
+```sh
+doas python3 - <<'PY'
+import socket
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(5)
+s.connect('/run/valkyrie-api/api.sock')
+s.sendall(b'GET /v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n')
+while True:
+    data = s.recv(4096)
+    if not data:
+        break
+    print(data.decode(), end='')
+PY
+```
+
+Expect HTTP 200 and `{"version":1,"ok":true,"agent":true}`. In the browser, open your existing HTTPS homepage, sign in with the existing Linux password, and check the resource and container cards. The frontend update is published by the existing Homepage workflow; older releases continue to work, and new releases still work on older installations via the legacy dashboard feed.
+
+The authenticated browser endpoints are `/__valkyrie/api/v1/health`, `/__valkyrie/api/v1/overview`, `/__valkyrie/api/v1/metrics`, and `/__valkyrie/api/v1/docker/containers`. They require the existing session cookie **and** dashboard origin proof. Accessing these URLs directly in the browser without that proof is expected to return 401.
+
+Once health and browser login work, reboot from SSH at a convenient time and repeat the checks. The Go executable, backend source, APK package selection and runlevels survive diskless boot via lbu. The root filesystem, Unix sockets, logs and login sessions are recreated in RAM. The compiler is removed if installed solely for this build.
+
+## Troubleshooting and rollback
+
+Read logs over SSH:
+
+```sh
+doas tail -n 50 /var/log/valkyrie-agent.log
+doas tail -n 50 /var/log/valkyrie-api.log
+doas tail -n 50 /var/log/valkyrie-portal.log
+```
+
+If an API/agent failure blocks sign-in, SSH is independent. Temporarily disable the new integration; this restores the original **password-verified** gateway and legacy metrics (no authentication bypass):
+
+```sh
+doas rm -f /etc/valkyrie-api/enabled
+doas rc-service valkyrie-portal restart
+doas rc-service valkyrie-api stop
+doas rc-service valkyrie-agent stop
+doas rc-update del valkyrie-api default
+doas rc-update del valkyrie-agent default
+doas lbu exclude /etc/valkyrie-api/enabled
+doas lbu commit
+```
+
+To re-enable, repeat the guided API installation, accepting the component. Never chmod the sockets to 777 or add the API user to the Docker group. Don't expose ports or Unix sockets externally.
+
+## Development and releases
+
+`backend.py` is the FastAPI app; `metrics.py` is the existing sampling logic copied into the trusted backend; `agent/` is a standard-library-only Go module. The legacy metrics module remains in Django for compatibility. Update both metrics implementations until the legacy path is retired. The Backend and System Agent workflow runs tests and builds on GitHub but never deploys privileged code automatically. Only the homepage is deployed automatically from the homepage release branch. Review trusted source changes and use the component installer over SSH for updates.
+
+Tests use mock PAM/Docker behavior and existing gateway tests. They do not reboot the host or execute real power commands. A live Alpine install and restart must still be verified by the operator.

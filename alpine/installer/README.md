@@ -757,3 +757,8 @@ Expected: 200 for the trusted sign-in page at /; 401 for the private dashboard a
 - **Failed upgrade:** keep the SSH session open. Check the script error, review and rerun the same portal-setup.sh when fixed. The private binding should stay enabled; do not restore a wildcard dashboard or legacy unauthenticated gateway. Do not reboot until all services and the USB archive checks pass.
 
 The homepage UI deploys automatically from master through GitHub Actions. Root-level setup is manual by design. The local tests use simulated PAM and local HTTP/WebSocket servers; actual browser iframe/storage and ttyd-client integration, Alpine OpenRC, Unix-socket behavior and certificate trust must be verified on the target with the commands above.
+
+
+## Optional Backend API and System Agent
+
+The secure gateway can delegate login verification and read-only overview data to the new private API/agent pair. See [installation, verification and rollback](../api/README.md). The Compose installer and power controls remain on the existing service and retain per-operation password confirmation. The same HTTPS hostname and session-proof protections are used.

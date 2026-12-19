@@ -216,3 +216,8 @@ Do not commit the virtual environment. For host runtime dependencies, update the
 The local privileged host launcher is intentionally not replaced by published homepage code. Do not change the workflow to execute unreviewed root-level infrastructure from the deployment branch.
 
 Continue to [04 · Docker installer](04-docker-installer.md).
+
+
+### Optional backend migration
+
+The dashboard can consume the private FastAPI/Go services through its existing session gateway. The Homepage workflow publishes only UI changes; see the [Backend API and System Agent installation guide](../alpine/api/README.md) to update trusted services manually. Legacy dashboard metrics and inventory continue to work if the optional API is not installed.

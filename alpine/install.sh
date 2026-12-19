@@ -14,7 +14,7 @@ umask 022
 SRC=$(cd "$(dirname "$0")" && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
-ALL_COMPONENTS="base docker portainer homepage console vm files"
+ALL_COMPONENTS="base docker portainer homepage console vm files api"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
@@ -48,6 +48,7 @@ Components (installed in this order):
   console    HTTPS login, Compose installer, browser terminal, reboot/power-off buttons
   vm         QEMU/KVM virtual machines with browser console (port 9446); checks VT-x, offers IOMMU
   files      Browser file manager for the admin user's home folder, drag-and-drop uploads (port 9447)
+  api        Private FastAPI backend and Go agent (no new LAN ports)
 EOF
 }
 
@@ -138,6 +139,7 @@ is_installed() {
         console)   [ -e /etc/init.d/valkyrie-portal ] && [ -e /etc/init.d/valkyrie-https ] && [ -e /etc/init.d/valkyrie-install ] ;;
         vm)        [ -e /etc/init.d/valkyrie-vm ] && [ -e /etc/runlevels/default/valkyrie-vm ] ;;
         files)     [ -e /etc/init.d/valkyrie-files ] && [ -e /etc/runlevels/default/valkyrie-files ] ;;
+        api)       [ -e /etc/valkyrie-api/enabled ] && [ -e /etc/runlevels/default/valkyrie-api ] && [ -e /etc/runlevels/default/valkyrie-agent ] ;;
     esac
 }
 describe() {
@@ -149,6 +151,7 @@ describe() {
         console)   echo 'HTTPS login, Compose installer (9444), browser terminal (9445), power buttons' ;;
         vm)        echo 'Virtual machines with QEMU/KVM (9446): create from ISO, browser console, NAT/bridge/routed networking' ;;
         files)     echo 'File manager (9447): browse your home folder, drag-and-drop file and folder uploads' ;;
+        api)       echo 'Private FastAPI backend and Go agent: password verification, live metrics, Docker inventory' ;;
     esac
 }
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -211,7 +214,7 @@ if [ "$INTERACTIVE" = 1 ]; then
         if is_installed "$c"; then
             case "$c" in
                 portainer) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
-                homepage|console|vm|files) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
+                homepage|console|vm|files|api) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
@@ -237,6 +240,7 @@ selected portainer && need portainer docker
 selected console && { need console base; need console docker; need console homepage; }
 selected vm && need vm console
 selected files && need files console
+selected api && need api console
 
 say
 say "${B}Plan${N}"
@@ -429,6 +433,12 @@ install_vm() {
     ok "VM manager ready: https://$V_HOST.local/#vms"
 }
 
+install_api() {
+    step 'Backend API and System Agent'
+    sh "$STAGE/api/setup.sh"
+    ok 'Private API and agent ready. No new LAN ports.'
+}
+
 for c in $ALL_COMPONENTS; do
     if selected "$c"; then
         "install_$c"
@@ -445,6 +455,7 @@ is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
 is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
 is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
 is_installed files && say "  Files         https://$V_HOST.local/#files"
+is_installed api && say "  Backend API   private Unix sockets (via signed-in dashboard)"
 if [ -s /etc/valkyrie-install/cert.pem ]; then
     say
     say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'
@@ -454,3 +465,4 @@ fi
 say
 say "Your answers are saved in $SAVED_CONF and on the boot USB."
 say "Finally, test that everything comes back after a restart:  ${B}doas reboot${N}"
+

@@ -1,0 +1,42 @@
+name: Backend and System Agent
+on:
+  push:
+    paths: ['alpine/api/**', 'alpine/installer/portal.py', 'alpine/installer/test_portal.py', 'alpine/install.sh', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['alpine/api/**', 'alpine/installer/portal.py', 'alpine/installer/test_portal.py', 'alpine/install.sh', '.github/workflows/backend.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - working-directory: alpine/api/agent
+        env:
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        run: |
+          go test ./...
+          go vet ./...
+          go build -trimpath .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install fastapi uvicorn httpx psutil aiohttp
+      - working-directory: alpine/api
+        run: python -m unittest -v test_backend test_socket
+      - working-directory: alpine/installer
+        run: python -m unittest -v test_portal
+      - run: |
+          for script in alpine/install.sh alpine/api/setup.sh alpine/api/agent-openrc alpine/api/api-openrc; do
+            sh -n "$script"
+          done
+# CI tests source only. Only a reviewed local installer can install root infrastructure.

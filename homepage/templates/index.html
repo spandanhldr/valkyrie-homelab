@@ -602,9 +602,22 @@ function renderSystem(sys){
   renderGpu(sys.gpu||[]);
   $('uptime').textContent=duration(sys.uptime);
 }
-async function update(){if(fetching)return;fetching=true;try{const r=await authFetch('api/services/');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.apps||[];editable=!!data.editable&&secureDashboard;
+// Upgrade independently of the trusted host services. Older installations keep the legacy feed.
+async function backendOverview(){
+ if(!secureDashboard)return null;
+ try{const r=await authFetch('api/v1/overview');if(!r.ok)return null;return await r.json();}catch(e){return null;}
+}
+function mergeInventory(live,legacy){
+ if(!live||!live.available||!Array.isArray(live.containers))return legacy;
+ const old=new Map((legacy?.containers||[]).map(c=>[c.name,c]));
+ return {available:true,containers:live.containers.map(c=>{
+   const prev=old.get(c.name),same=prev&&prev.image===c.image&&prev.state===c.state;
+   return {...c,cpu:same?prev.cpu:null,mem:same?prev.mem:null,mem_limit:same?prev.mem_limit:null};
+ })};
+}
+async function update(){if(fetching)return;fetching=true;try{const [r,backend]=await Promise.all([authFetch('api/services/'),backendOverview()]);if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.apps||[];editable=!!data.editable&&secureDashboard;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.containers);render();loadLogos();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(backend?.system||data.system||null);renderVms(data.vms);renderContainers(mergeInventory(backend?.docker,data.containers));render();loadLogos();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){
@@ -758,3 +771,4 @@ $('logSearch').oninput=renderLogs;$('logFilter').onchange=renderLogs;
 $('reloadLogs').onclick=getLogs;window.addEventListener('hashchange',navigate);
 navigate();setInterval(getLogs,15000);setInterval(()=>{if(!$('overview').hidden&&!document.hidden)update();},3000);
 </script></body></html>
+

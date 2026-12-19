@@ -8,9 +8,11 @@ This folder holds everything that runs **on the server**. You only need one comm
 doas sh install.sh
 ```
 
-The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard, the secure HTTPS console, QEMU/KVM virtual machines and a browser file manager. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard, the secure HTTPS console, QEMU/KVM virtual machines a browser file manager, and the optional private Backend API and System Agent. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
 
 ## Contents
+
+- [Backend API and System Agent · install, verify and rollback](api/README.md)
 
 - [What you need first](#what-you-need-first)
 - [Step 1 · Make your own private copy of this repository](#step-1--make-your-own-private-copy-of-this-repository)
@@ -193,3 +195,8 @@ The component scripts are written for the reference server (`valkyrie`, `bubun`,
 | A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-home.log`, `/var/log/valkyrie-install.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
 
 More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-operations.md).
+
+
+## Backend API and System Agent
+
+Choose the `api` component (requires the existing secure console). Follow the [dedicated guide](api/README.md) for existing and fresh installations, verification and recovery. The component creates no new externally accessible port.

@@ -29,6 +29,10 @@ DASHBOARD = {"dashboard": "/", "api/services/": "/api/services/", "api/deploymen
 # Written by the homepage launcher (root only). Proves an app edit came through a signed-in session.
 EDIT_TOKEN_FILE = "/run/valkyrie-home/edit-token"
 APP_EDIT_LIMIT = 400 * 1024
+API_ENABLED = Path("/etc/valkyrie-api/enabled")
+API_SOCKET = "/run/valkyrie-api/api.sock"
+API_ROUTES = {"api/v1/overview": "/v1/overview", "api/v1/metrics": "/v1/metrics",
+              "api/v1/docker/containers": "/v1/docker/containers", "api/v1/health": "/v1/health"}
 HERE = Path(__file__).resolve().parent
 LOGIN = (HERE / "portal-login.html").read_text()
 TERMINAL_LOGIN = (HERE / "portal-terminal.html").read_text()
@@ -69,8 +73,11 @@ async def authenticate(password):
 
 class Gateway:
     def __init__(self, check=authenticate, dashboard="http://127.0.0.1:80",
-                 terminal_socket="/run/valkyrie-terminal/ttyd.sock", edit_token_file=EDIT_TOKEN_FILE):
+                 terminal_socket="/run/valkyrie-terminal/ttyd.sock", edit_token_file=EDIT_TOKEN_FILE,
+                 api_enabled=API_ENABLED, api_socket=API_SOCKET):
         self.check = check
+        self.api_enabled = Path(api_enabled)
+        self.api_socket = api_socket
         self.edit_token_file = edit_token_file
         self.dashboard = dashboard
         self.terminal_socket = terminal_socket
@@ -136,6 +143,9 @@ class Gateway:
         self.tty = aiohttp.ClientSession(
             connector=aiohttp.UnixConnector(path=self.terminal_socket),
             timeout=timeout, cookie_jar=aiohttp.DummyCookieJar(), trust_env=False)
+        self.api = aiohttp.ClientSession(
+            connector=aiohttp.UnixConnector(path=self.api_socket),
+            timeout=timeout, cookie_jar=aiohttp.DummyCookieJar(), trust_env=False)
         task = asyncio.create_task(self.reap())
         try:
             yield
@@ -146,6 +156,34 @@ class Gateway:
                 await self.revoke(key)
             await self.http.close()
             await self.tty.close()
+            await self.api.close()
+
+    async def verify_login(self, password):
+        if not self.api_enabled.is_file():
+            return await self.check(password)
+        # Enabled but unavailable must fail closed; never bypass the authentication agent.
+        try:
+            async with self.api.post("http://localhost/internal/verify", data=password,
+                                     allow_redirects=False) as response:
+                return response.status == 200 and (await response.json()).get("ok") is True
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, AttributeError):
+            return False
+
+    async def proxy_api(self, request, target):
+        if not self.api_enabled.is_file():
+            raise web.HTTPNotFound()
+        try:
+            async with self.api.get("http://localhost" + target, allow_redirects=False) as response:
+                if response.status not in (200, 503):
+                    raise web.HTTPBadGateway()
+                body = bytearray()
+                async for chunk in response.content.iter_chunked(65536):
+                    body.extend(chunk)
+                    if len(body) > 1024 * 1024:
+                        raise web.HTTPBadGateway()
+                return web.Response(body=bytes(body), status=response.status, content_type="application/json")
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            raise web.HTTPServiceUnavailable(text="Backend API unavailable. Check OpenRC.")
 
     def login_page(self):
         return web.Response(text=LOGIN, content_type="text/html",
@@ -171,7 +209,7 @@ class Gateway:
         if user != ACCOUNT or not 1 <= len(data) <= 512 or any(x in data for x in (b"\n",b"\r",b"\0")):
             raise web.HTTPUnauthorized()
         async with self.auth_lock:
-            valid = await self.check(data)
+            valid = await self.verify_login(data)
         del data
         if not valid:
             raise web.HTTPUnauthorized()
@@ -415,6 +453,8 @@ class Gateway:
         else:
             if action=="session":
                 return web.json_response({"username":ACCOUNT})
+            if action in API_ROUTES and request.method == "GET":
+                return await self.proxy_api(request, API_ROUTES[action])
             if action in DASHBOARD:
                 return await self.proxy_get(request,DASHBOARD[action])
             if action=="api/icons/" and request.method=="GET":
@@ -443,3 +483,4 @@ if __name__ == "__main__":
     os.chown(path,0,grp.getgrnam("nginx").gr_gid)
     os.chmod(path,0o660)
     web.run_app(Gateway().app(),sock=sock,print=None,access_log=None)
+

@@ -24,11 +24,12 @@ VALKYRIE_IP=192.168.1.100
 # read-only deploy key. Needed for the homepage and console components.
 VALKYRIE_REPO=spandanhldr/valkyrie-homelab
 
-# Any of: base docker portainer homepage console vm files (installed in that order).
+# Any of: base docker portainer homepage console vm files api (installed in that order).
 # An installed portainer is always left untouched. Listing "homepage" again refreshes only
-# the launcher code (never the deploy key); "console", "vm" or "files" refresh their files.
-VALKYRIE_COMPONENTS="base docker portainer homepage console vm files"
+# the launcher code (never the deploy key); "console", "vm", "files" or "api" refresh their files.
+VALKYRIE_COMPONENTS="base docker portainer homepage console vm files api"
 
 # vm component: add IOMMU kernel options to the boot USB (needed later for PCI passthrough).
 # ask = prompt in a terminal (unattended installs treat it as no), yes, or no.
 VALKYRIE_IOMMU=ask
+
