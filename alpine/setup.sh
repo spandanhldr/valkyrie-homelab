@@ -6,12 +6,10 @@ dir=/etc/valkyrie-host
 svc=/etc/init.d/valkyrie-home
 archive=/media/usb/valkyrie.apkovl.tar.gz
 [ "$(id -u)" = 0 ] && [ -s "$archive" ] || { echo "Use doas on valkyrie with USB mounted"; exit 1; }
-if [ -e /etc/valkyrie-home ] || { [ -e "$svc" ] && ! cmp -s openrc "$svc"; }; then
-    echo 'Existing standalone homepage detected. No replacement performed.'; exit 1
-fi
 if [ "${1:-}" = refresh ]; then
-    # Update the trusted launcher code only. The deploy key, local.json and the
-    # private-dashboard flag stay exactly as they are.
+    # Update the trusted launcher code only (checked before the fresh-install guard below:
+    # a customised service file or an old /etc/valkyrie-home must not block an update).
+    # The deploy key, local.json and the private-dashboard flag stay exactly as they are.
     [ -d "$dir" ] && [ -e "$svc" ] || { echo 'Homepage launcher not installed; run without refresh first.'; exit 1; }
     changed=0
     for f in host.py metadata.py known_hosts; do
@@ -29,6 +27,9 @@ if [ "${1:-}" = refresh ]; then
         echo 'Launcher files are already up to date.'
     fi
     exit 0
+fi
+if [ -e /etc/valkyrie-home ] || { [ -e "$svc" ] && ! cmp -s openrc "$svc"; }; then
+    echo 'Existing standalone homepage detected. No replacement performed.'; exit 1
 fi
 if [ ! -e "$svc" ] && netstat -lnt | grep -q ':80[[:space:]]'; then
     echo 'Port 80 busy'; exit 1
