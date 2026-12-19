@@ -14,7 +14,7 @@ The project is a private monorepo with separate deployment workflows for indepen
 | [01 · Install Alpine Linux](docs/01-alpine-install.md) | Prepare the boot USB, connect Wi-Fi or Ethernet, configure SSH, admin access, mDNS and persistent settings. |
 | [02 · Install Docker and Portainer](docs/02-docker-portainer.md) | Start Docker automatically, install USB-backed Portainer and verify container management. |
 | [03 · Install the homepage and CI/CD](docs/03-homepage-cicd.md) | Connect the private GitHub repository, deploy Django on port 80, enable deployment logs and update from master. |
-| [04 · Install and use the Docker installer](docs/04-docker-installer.md) | Upload Compose files, choose RAM, USB or SSD, authenticate using the Alpine password and restore projects at boot. |
+| [04 · Install and use the Docker installer](alpine/installer/README.md) | Complete installer setup and upgrades, copyable examples, password authentication, RAM/USB/SSD preparation, reboot restore, and troubleshooting. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
 Follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
@@ -74,7 +74,7 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | [homepage/config.json](homepage/config.json) | Configured app links, categories, scan interval and excluded ports |
 | [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |
 | [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
-| [alpine/installer/](alpine/installer/) | HTTPS Compose uploader, PAM authentication and project restore |
+| [alpine/installer/README.md](alpine/installer/README.md) | Complete install/usage guide for the HTTPS Compose uploader, PAM authentication and project restore |
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage test and publication pipeline |
 | [projects/](projects/) | Future independent applications |
 | [docs/](docs/) | Setup, administration and recovery wiki |
