@@ -61,11 +61,30 @@ body{padding-top:40px}
 .hosttools a svg{width:16px;height:16px}.hosttools a:hover,.hosttools a:focus-visible{border-color:#45627c;background:#203247;color:#e5f2ff;outline:none}
 .hosttools a.shutdown:hover{background:#44252c;border-color:#985663;color:#ffd0d0}.hosttools .sep{height:20px;width:1px;background:#344255;margin:0 4px}
 @media(max-width:520px){.hostbar{padding:0 10px;gap:6px}.hostbrand{font-size:14px;gap:7px}.hostbrand img{width:20px;height:20px}.hosttools{gap:1px}.hosttools a{width:40px;height:38px}.hosttools .sep{margin:0 2px}}
+/* The terminal is a separate HTTPS frame, docked across the bottom. */
+#dockerView{min-width:0}
+#dockerView iframe{display:block;width:100%;height:max(560px,calc(100vh - 140px));border:0;border-radius:10px;background:#0b111b}
+#dockerView .frame-help{margin:6px 0 10px;font-size:12px;color:var(--muted)}
+.frame-help a,#dockerView .actions a{color:var(--accent);text-decoration:none}#dockerView .actions a:hover{text-decoration:underline}
+#terminalPanel{position:fixed;inset:auto 0 0;z-index:60;height:var(--terminal-height);display:flex;flex-direction:column;background:#080e17;border-top:1px solid #45627c;box-shadow:0 -4px 16px #0005}
+:root{--terminal-height:clamp(240px,34vh,420px)}
+:root.terminal-open body{padding-bottom:var(--terminal-height)}
+:root.terminal-expanded{--terminal-height:calc(100vh - 40px)}
+:root.terminal-minimized{--terminal-height:36px}
+.terminal-toolbar{height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:#131d2a;border-bottom:1px solid var(--line)}
+.terminal-toolbar strong{font-size:13px;white-space:nowrap}
+.terminal-toolbar .terminal-hint{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.terminal-actions{display:flex;align-items:center;margin-left:auto;gap:3px;flex:none}
+.terminal-actions a,.terminal-actions button{display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:#b9cde2;text-decoration:none}
+.terminal-actions button:hover,.terminal-actions a:hover{background:#203247;color:#e7edf7}
+.terminal-actions button:focus-visible,.terminal-actions a:focus-visible{outline:2px solid var(--accent)}
+#terminalFrame{border:0;flex:1;width:100%;min-height:0;background:#080e17}
+@media(max-width:520px){.terminal-hint{display:none}:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
 <div class="hosttools" aria-label="Host actions">
-<a id="terminalButton" href="https://valkyrie.local:9445/" title="Launch terminal" aria-label="Launch terminal" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
+<a id="terminalButton" href="#overview/terminal" title="Open terminal panel" aria-label="Open terminal panel" aria-controls="terminalPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
 <a id="rebootButton" href="https://valkyrie.local:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
 <a id="poweroffButton" class="shutdown" href="https://valkyrie.local:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
 </div></div>
@@ -74,7 +93,7 @@ body{padding-top:40px}
 <nav id="sidebarNav" aria-label="Navigation">
 <a id="homeTab" aria-label="Overview" title="Overview" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="nav-label">Overview</span></a>
 <a id="logTab" aria-label="Deployment logs" title="Deployment logs" href="#deployments"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg><span class="nav-label">Deployment logs</span></a>
-<a id="installTab" aria-label="Docker install" title="Docker install" href="https://valkyrie.local:9444/" rel="noreferrer"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span class="nav-label">Docker install ↗</span></a>
+<a id="installTab" aria-label="Docker install" title="Docker install" href="#docker"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span class="nav-label">Docker install</span></a>
 </nav></aside><main>
 <section id="logs" hidden>
 <header><div><div class="eyebrow">HOMEPAGE / PRODUCTION</div><h2>Deployment logs</h2></div>
@@ -94,7 +113,22 @@ body{padding-top:40px}
 <div class="toolbar"><input id="search" type="search" placeholder="Search services or ports…" aria-label="Search services"><select id="filter" aria-label="Filter services"><option value="all">All services</option><option value="online">Online only</option><option value="discovered">Discovered only</option><option value="offline">Offline / unverified</option></select><button id="refresh" type="button">Refresh view</button></div>
 <p class="error" id="error" role="status"></p><section class="grid" id="grid" aria-label="Server applications"></section>
 <footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
-</section></main><script>
+</section>
+<section id="dockerView" hidden>
+<header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://valkyrie.local:9444/" rel="noreferrer">Open directly</a></div></header>
+<p class="frame-help">If the panel is blocked, verify the installer certificate and service using <a href="https://github.com/spandanhldr/valkyrie-homelab/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>.</p>
+<iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
+</section></main>
+<section id="terminalPanel" aria-label="SSH terminal" hidden>
+<div class="terminal-toolbar"><strong>Terminal · SSH</strong><span class="terminal-hint">Sign in as bubun on the verified HTTPS terminal</span>
+<div class="terminal-actions">
+<a id="terminalDirect" href="https://valkyrie.local:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
+<button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+<button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
+<button type="button" id="terminalClose" title="Close terminal" aria-label="Close terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</div></div>
+<iframe id="terminalFrame" title="Valkyrie SSH terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
+</section><script>
 const $=id=>document.getElementById(id);let items=[];let fetching=false;
 (function initSidebar(){
   const toggle=$('sidebarToggle'),storageKey='valkyrie.sidebar.collapsed';
@@ -114,8 +148,8 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
   });
 })();
 if(location.hostname==='192.168.1.100'){
- $('installTab').href='https://192.168.1.100:9444/';
- $('terminalButton').href='https://192.168.1.100:9445/';
+ $('dockerDirect').href='https://192.168.1.100:9444/';
+ $('terminalDirect').href='https://192.168.1.100:9445/';
  $('rebootButton').href='https://192.168.1.100:9444/power/reboot';
  $('poweroffButton').href='https://192.168.1.100:9444/power/poweroff';
 }
@@ -123,7 +157,7 @@ $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
 async function update(){if(fetching)return;fetching=true;try{const r=await fetch('/api/services/',{cache:'no-store'});if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;
-if(data.title){$('brand').textContent=data.title;document.title=location.hash==='#deployments'?'Deployment logs · '+data.title:data.title;document.querySelector('h1').textContent=data.title;}
+if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
 $('online').textContent=items.filter(x=>x.status==='online').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 function commitLink(sha,label){
@@ -168,13 +202,63 @@ async function getLogs(){
   }catch(e){$('logWarning').textContent='Could not refresh deployment logs. Displayed data may be stale.';}
   finally{loadingLogs=false;$('reloadLogs').disabled=false;}
 }
+const secureHost=location.hostname==='192.168.1.100'?'192.168.1.100':'valkyrie.local';
+const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
+const adminOrigin=port=>'https://'+secureHost+':'+port;
+function currentView(){
+  const view=location.hash.slice(1).split('/')[0];
+  return ['docker','deployments'].includes(view)?view:'overview';
+}
+let terminalOpen=false,terminalMinimized=false,terminalExpanded=false;
+function terminalState(){
+  const root=document.documentElement.classList;
+  root.toggle('terminal-open',terminalOpen);
+  root.toggle('terminal-minimized',terminalOpen&&terminalMinimized);
+  root.toggle('terminal-expanded',terminalOpen&&!terminalMinimized&&terminalExpanded);
+  $('terminalPanel').hidden=!terminalOpen;
+  // Keep a minimized SSH frame mounted and rendered; only reduce its container's height.
+  $('terminalButton').setAttribute('aria-expanded',String(terminalOpen));
+  const minLabel=terminalMinimized?'Restore terminal':'Minimize terminal';
+  const maxLabel=terminalExpanded?'Restore terminal size':'Maximize terminal';
+  $('terminalMinimize').title=minLabel;$('terminalMinimize').setAttribute('aria-label',minLabel);
+  $('terminalExpand').title=maxLabel;$('terminalExpand').setAttribute('aria-label',maxLabel);
+}
+function openTerminal(){
+  if(!secureDashboard){
+    location.assign('https://'+secureHost+'/#'+currentView()+'/terminal');
+    return;
+  }
+  if(!terminalOpen){
+    $('terminalFrame').src=adminOrigin(9445)+'/';
+    terminalOpen=true;
+  }
+  terminalMinimized=false;terminalState();
+}
+$('terminalButton').addEventListener('click',event=>{event.preventDefault();openTerminal();});
+$('terminalMinimize').onclick=()=>{terminalMinimized=!terminalMinimized;terminalState();};
+$('terminalExpand').onclick=()=>{terminalExpanded=!terminalExpanded;terminalMinimized=false;terminalState();};
+$('terminalClose').onclick=()=>{
+  terminalOpen=false;terminalMinimized=false;terminalExpanded=false;
+  $('terminalFrame').removeAttribute('src');terminalState();$('terminalButton').focus();
+};
 function navigate(){
-  const show=location.hash==='#deployments';
-  $('logs').hidden=!show;$('overview').hidden=show;
-  $(show?'logTab':'homeTab').setAttribute('aria-current','page');
-  $(show?'homeTab':'logTab').removeAttribute('aria-current');
-  document.title=(show?'Deployment logs · ':'')+$('brand').textContent;
-  if(show)getLogs();else update();
+  const view=currentView(),terminalRequested=location.hash.endsWith('/terminal');
+  if((view==='docker'||terminalRequested)&&!secureDashboard){
+    location.assign('https://'+secureHost+'/#'+view+(terminalRequested?'/terminal':''));
+    return;
+  }
+  $('logs').hidden=view!=='deployments';
+  $('overview').hidden=view!=='overview';
+  $('dockerView').hidden=view!=='docker';
+  for(const [key,id] of [['overview','homeTab'],['deployments','logTab'],['docker','installTab']]){
+    if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
+  }
+  const prefix=view==='deployments'?'Deployment logs · ':view==='docker'?'Docker install · ':'';
+  document.title=prefix+$('brand').textContent;
+  if(view==='deployments')getLogs();
+  else if(view==='overview')update();
+  else if(!$('dockerFrame').hasAttribute('src'))$('dockerFrame').src=adminOrigin(9444)+'/embedded';
+  if(terminalRequested){openTerminal();history.replaceState(null,'','#'+view);}
 }
 $('logSearch').oninput=renderLogs;$('logFilter').onchange=renderLogs;
 $('reloadLogs').onclick=getLogs;window.addEventListener('hashchange',navigate);

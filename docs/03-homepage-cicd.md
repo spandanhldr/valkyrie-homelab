@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Docker installer](04-docker-installer.md)
 
-The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. The fixed 40 CSS-pixel top bar displays the actual server hostname in uppercase and links to the browser terminal, reboot and power-off controls. Ports 9444 and 9445 are reserved for the administrative interfaces and do not appear as service cards. Install the trusted host services using [the installer README](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off); a homepage-only CI/CD deployment cannot install them. If the terminal service crashes with a stderr log permission error, follow the [terminal troubleshooting instructions](../alpine/installer/README.md#122-verify-the-two-https-endpoints-before-password-entry).
+The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. The fixed 40 CSS-pixel top bar displays the actual server hostname in uppercase and links to the browser terminal, reboot and power-off controls. Ports 443, 9444 and 9445 are reserved for the HTTPS dashboard and administrative interfaces and do not appear as service cards. Install the trusted host services using [the installer README](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off); a homepage-only CI/CD deployment cannot install them. If the terminal service crashes with a stderr log permission error, follow the [terminal troubleshooting instructions](../alpine/installer/README.md#122-verify-the-two-https-endpoints-before-password-entry).
 
 ### Dashboard density
 
@@ -10,11 +10,17 @@ At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px a
 
 ### Collapsible navigation
 
-1. Open [http://valkyrie.local/](http://valkyrie.local/) in your browser.
+1. Open [https://valkyrie.local/](https://valkyrie.local/) after setting up the [secure dashboard gateway](../alpine/installer/README.md#13-secure-integrated-dashboard), or use the HTTP overview for monitoring.
 2. Click the double-left chevron at the top of the sidebar to switch to a compact 48 CSS-pixel icon-only rail. The desktop dashboard uses the freed width automatically.
-3. Hover over an icon for its label, or use Tab and Enter to navigate. Overview, Deployment logs and Docker install work in either state; the active overview or deployment view stays highlighted.
+3. Hover over an icon for its label, or use Tab and Enter to navigate. Overview, Deployment logs and Docker install work in either state; the active view stays highlighted.
 4. Click the double-right chevron to expand the sidebar again. The same state applies to the overview and deployment views and is saved locally in the current browser. On narrow screens, the navigation remains horizontal and the toggle switches between labels and icons.
-5. After a new GitHub release publishes, allow approximately two minutes for the server to poll, then refresh the browser. No installer rerun or server reboot is required. Clearing the site's local browser storage resets the preference to expanded. If the browser blocks local storage, the toggle still works for the current page but cannot remember the preference across reloads.
+5. After a new GitHub release publishes, allow approximately two minutes for the server to poll, then refresh the browser. Regular homepage-only updates require no installer rerun or server reboot; enabling the integrated HTTPS administration views requires the one-time trusted installer update. Clearing the site's local browser storage resets the preference to expanded. If the browser blocks local storage, the toggle still works for the current page but cannot remember the preference across reloads.
+
+### Integrated Docker install and terminal
+
+After the [one-time secure dashboard installation](../alpine/installer/README.md#13-secure-integrated-dashboard), use https://valkyrie.local/. Choose Docker install in the sidebar to load the existing Compose installer in the dashboard content area. Click the terminal icon to open a docked SSH terminal below the current view. Minimize preserves the SSH session; maximize expands the panel, and close disconnects it. Switching sidebar views leaves the mounted session open. The HTTP homepage redirects the selected administration action to HTTPS in the same tab. Direct port 9444 and 9445 addresses remain available for verification and troubleshooting.
+
+The HTTPS proxy serves only dashboard GET/HEAD requests to the existing unprivileged app. The separate origins retain their original authentication. Verify both certificates as explained in the installer guide before entering the server password. Browser preferences are per origin, so the first HTTPS visit may start with an expanded sidebar.
 
 ## 1. Prepare the private GitHub repository
 

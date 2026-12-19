@@ -23,6 +23,7 @@ If hostname resolution is unavailable, use [https://192.168.1.100:9444/](https:/
 - [Troubleshooting](#10-troubleshooting)
 - [File layout and maintenance](#11-file-layout-and-maintenance)
 - [Host controls: terminal, reboot and power-off](#12-host-controls-terminal-reboot-and-power-off)
+- [Secure integrated dashboard](#13-secure-integrated-dashboard)
 
 ## 1. Prerequisites
 
@@ -38,7 +39,7 @@ This README starts with an Alpine Linux host. If you have not installed Alpine y
 | Docker | Running Docker Engine and Compose CLI plugin |
 | Python | Python 3 |
 | Optional SSD | Mounted Linux filesystem at `/mnt/ssd` |
-| Ports | TCP 9444 and 9445 free (or occupied by the existing Valkyrie services on update) |
+| Ports | TCP 443, 9444 and 9445 free (or occupied by the existing Valkyrie services on update) |
 | Local SSH | sshd running on TCP 22, with bubun password login permitted on loopback |
 
 Throughout this guide, **server terminal** means an SSH session on Valkyrie. **Client terminal** means PowerShell, Git Bash or a Linux/macOS terminal on your laptop or desktop. **Browser** means a browser on that client. Copy commands without the surrounding Markdown code fences.
@@ -70,7 +71,7 @@ doas docker compose version
 python3 --version
 mount | grep ' /media/usb '
 ls -lh /media/usb/valkyrie.apkovl.tar.gz
-doas netstat -lntp | grep -E ':(9444|9445) ' || true
+doas netstat -lntp | grep -E ':(443|9444|9445) ' || true
 ```
 
 Check that:
@@ -79,7 +80,7 @@ Check that:
 - The doas command reports UID 0.
 - Docker reports both Client and Server, and Compose prints its version.
 - Python is installed and the USB boot archive exists.
-- Ports 9444 and 9445 are unused on a fresh install. On an upgrade they may already belong to valkyrie-install and valkyrie-terminal.
+- Ports 443, 9444 and 9445 are unused on a fresh install. On an upgrade they may already belong to valkyrie-https, valkyrie-install and valkyrie-terminal.
 
 If Python is absent, install it on the server:
 
@@ -138,6 +139,7 @@ doas cat "$work/alpine/installer/openrc"
 doas cat "$work/alpine/installer/auth.py"
 doas cat "$work/alpine/installer/server.py"
 doas cat "$work/alpine/installer/index.html"
+doas cat "$work/alpine/installer/https-setup.sh" "$work/alpine/installer/https-openrc" "$work/alpine/installer/https-nginx.conf"
 ```
 
 Install or update:
@@ -148,7 +150,7 @@ doas sh "$work/alpine/installer/setup.sh"
 
 The setup installs OpenSSL and Linux PAM, copies the installer to `/etc/valkyrie-install`, creates a PAM service for bubun, generates a self-signed TLS certificate if one does not exist, registers the OpenRC service, saves the package cache/configuration to USB and restarts the service. An existing certificate is retained, and the former installer token (if present) is removed. Existing Docker project directories are left in place.
 
-Setup also installs ttyd and provisions the separate browser SSH terminal service using a newly generated certificate. Expected output includes two started service statuses and two SHA256 certificate fingerprints (one for each HTTPS interface). See section 12 for usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
+Setup also installs ttyd and provisions the separate browser SSH terminal service using a newly generated certificate. It also installs Nginx with a dedicated read-only HTTPS dashboard gateway on port 443. Expected output includes three started service statuses and two distinct SHA256 certificate fingerprints (the gateway reuses the installer certificate). See sections 12 and 13 for usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
 
 ## 3. Alternative installation from your computer
 
@@ -238,7 +240,7 @@ The request checks the actual HTTPS endpoint without sending your password.
 
 ### 4.2 Open the webpage on your computer or phone
 
-Open [Docker install](https://valkyrie.local:9444/) directly or choose **Docker install** in the homepage's left sidebar.
+Open [the secure dashboard](https://valkyrie.local/#docker) and choose **Docker install** in the left sidebar, or open [Docker install directly](https://valkyrie.local:9444/). See section 13 before using embedded administration.
 
 The generated certificate is self-signed, so the browser may report an untrusted certificate. Open the certificate information, locate its SHA256 fingerprint and compare it with the value shown by the trusted SSH session in section 4.1. Use your client OS/browser's certificate trust procedure for the verified certificate, or configure a trusted certificate. Do not enter the server password if the certificate differs, cannot be verified, or has unexpectedly changed. Do not disable certificate checking across the browser.
 
@@ -607,11 +609,15 @@ If the system installation was not saved, restore the boot USB configuration or 
 | [openrc](openrc) | Installer OpenRC service definition |
 | [power.html](power.html) | Password confirmation for power actions |
 | [terminal-setup.sh](terminal-setup.sh), [terminal-openrc](terminal-openrc), [terminal-connect.sh](terminal-connect.sh) | Separate ttyd service and fixed local SSH login |
+| [https-setup.sh](https-setup.sh), [https-openrc](https-openrc), [https-nginx.conf](https-nginx.conf) | Dedicated read-only HTTPS dashboard gateway |
 | [test_controls.py](test_controls.py) | Simulated password and host-power tests; never executes actual shutdown |
 | `/etc/valkyrie-install/` | Installed source, IP and TLS certificate/key |
 | `/etc/pam.d/valkyrie-install` | Dedicated PAM configuration |
 | `/etc/init.d/valkyrie-install` | Installed OpenRC service |
 | `/etc/valkyrie-terminal/` | Terminal certificate, private key, fixed SSH host pin and connector |
+| `/etc/valkyrie-https/nginx.conf` | HTTPS gateway configuration (boot archive) |
+| `/etc/init.d/valkyrie-https` | Gateway OpenRC service |
+| `/var/log/valkyrie-https.log` | Gateway diagnostics in RAM |
 | `/etc/init.d/valkyrie-terminal` | Browser terminal OpenRC service |
 | `/var/log/valkyrie-terminal.log` | Terminal service diagnostics |
 | `/var/log/valkyrie-install.log` | Temporary service errors |
@@ -625,7 +631,7 @@ Related docs: [Home](../../README.md) · [Operations and recovery](../../docs/05
 
 ## 12. Host controls: terminal, reboot and power-off
 
-The homepage's fixed 40 CSS-pixel top bar displays the actual Linux hostname in uppercase, with terminal, reboot and power-off icons on the right. The Compose installer uses the same compact navigation, and the power confirmation page uses the same header height. Existing installations receive these two HTTPS page updates when the installer setup is rerun from the reviewed source in section 2; the homepage updates automatically through CI/CD. The homepage itself never receives passwords, executes commands or controls power. The links open trusted HTTPS pages in separate tabs.
+The homepage's fixed 40 CSS-pixel top bar displays the actual Linux hostname in uppercase, with terminal, reboot and power-off icons on the right. The Compose installer uses the same compact navigation, and the power confirmation page uses the same header height. Existing installations receive these two HTTPS page updates when the installer setup is rerun from the reviewed source in section 2; the homepage updates automatically through CI/CD. The homepage itself never receives passwords, executes commands or controls power. On the secure dashboard, the terminal opens in a docked bottom panel and Docker install opens within the main content area. Power confirmations still open trusted standalone HTTPS pages in separate tabs.
 
 ### 12.1 Enable the host buttons on an existing server
 
@@ -676,11 +682,11 @@ Expect `status: started` and a log owned by `valterm:valterm` with permissions `
 
 ### 12.3 Open the terminal
 
-1. Open the homepage and click the rectangular terminal icon in the top bar. It opens [https://valkyrie.local:9445/](https://valkyrie.local:9445/) in a new browser tab. The IP version is https://192.168.1.100:9445/.
+1. Open the verified [secure dashboard](https://valkyrie.local/) and click the rectangular terminal icon in the top bar. The SSH terminal opens along the bottom; use its minimize, maximize or close controls. The direct terminal address [https://valkyrie.local:9445/](https://valkyrie.local:9445/) remains available for certificate verification or troubleshooting. The IP version is https://192.168.1.100:9445/.
 2. Verify the terminal certificate. A real browser terminal prompts for the SSH password of bubun. Authenticate with your existing server login password.
 3. Run `whoami` and `hostname`. Expect bubun and valkyrie.
 4. Use normal Alpine commands. For a command that requires elevated privileges, run it with doas and enter your password as usual.
-5. Type `exit` when finished and close the terminal tab.
+5. Type `exit` when finished and close the panel (or the direct terminal tab). Closing disconnects the SSH session; minimizing preserves it.
 
 The terminal is ttyd running as the unprivileged valterm account, connecting to a pinned local SSH host on 127.0.0.1 using the fixed bubun username. SSH performs login authentication. SSH escape commands, agent forwarding and port forwarding are disabled for this connection. Browser terminal write access is enabled for the SSH session, cross-origin WebSockets are checked, and the terminal is limited to two concurrent clients. There is no separate terminal password or browser-side SSH private key. Keep port 9445 private to your trusted LAN. Password login must be allowed by sshd for bubun on loopback; if you configured key-only SSH, the terminal will not authenticate until you deliberately configure an appropriate local authentication policy.
 
@@ -703,3 +709,42 @@ python -m unittest -v test_controls
 ```
 
 For live verification, use the service and certificate checks above and confirm the browser SSH login on Valkyrie. The terminal setup uses Alpine-specific packages and requires verification on the target host.
+
+## 13. Secure integrated dashboard
+
+The regular HTTP overview remains available at http://valkyrie.local/. When you choose Docker install or Terminal from HTTP, the browser navigates in the same tab to https://valkyrie.local/ (standard HTTPS port 443). Once there, both tools open inside the dashboard: Docker install occupies the main view and the independent terminal can remain docked below any view. Prefer bookmarking the HTTPS address.
+
+### 13.1 One-time setup or upgrade
+
+The automatic homepage release deliberately cannot install root infrastructure. From the server SSH terminal, obtain a fresh reviewed checkout using [section 2](#2-install-or-update-from-the-existing-server), then rerun the installer setup:
+
+```sh
+doas sh "$work/alpine/installer/setup.sh"
+```
+
+For the alternative SCP route use the setup command in section 3. This updates the trusted installer and installs the new gateway. Wait for any ongoing Compose job to finish before running setup. Existing installer and terminal certificates are retained. The gateway uses the existing installer certificate, installs the Alpine nginx package, does not enable the distribution's default nginx service, and creates its own valkyrie-https OpenRC service. If port 443 already has a service, resolve that conflict deliberately; do not stop unrelated services automatically.
+
+### 13.2 Verify the HTTPS entry point
+
+In the server SSH terminal:
+
+```sh
+doas rc-service valkyrie-https status
+doas netstat -lntp | grep -E ':(443|9444|9445) '
+doas /usr/sbin/nginx -t -c /etc/valkyrie-https/nginx.conf
+doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
+doas openssl x509 -in /etc/valkyrie-terminal/cert.pem -noout -fingerprint -sha256
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep valkyrie-https
+```
+
+Expect status started, three listeners and successful nginx configuration validation. The archive must include the HTTPS gateway configuration, init script and runlevel entry. The gateway and installer have the same certificate; ttyd uses its separate certificate.
+
+On your client, verify the two SHA256 fingerprints using section 4.2 and section 12.2 and establish browser trust for both certificates before entering your password. Self-signed certificates may block an iframe until trust is established. Do not ignore a certificate mismatch or disable TLS verification. Use the direct URLs in sections 4 and 12 for verification; they also remain available when an embedded panel fails. After trusting the verified certificates, open https://valkyrie.local/ (or https://192.168.1.100/), click Docker install, select a file and storage, then click Install. The existing server-side password prompt and live output remain unchanged. Choose Terminal to open a real SSH session. Switch between Overview and Deployment logs while the terminal remains open; use minimize or maximize without disconnecting, and close to disconnect.
+
+### 13.3 Design and troubleshooting
+
+- The gateway listens on 192.168.1.100:443 and permits clients from 192.168.1.0/24. It forwards only read-only homepage routes to 127.0.0.1:80. It does not proxy installer or terminal credentials or Docker commands. The installer and terminal retain independent HTTPS origins on ports 9444 and 9445.
+- The installer has an explicit /embedded route. Its frame policy permits only the two local HTTPS dashboard origins. Standalone installer and power confirmation responses continue to disallow framing; POST authentication and origin checks are unchanged. Normal dashboard code never reads the frame's password.
+- The original ttyd service continues to enforce SSH login and WebSocket origin checks. If the embedded SSH panel is blocked by the browser or ttyd build, verify direct HTTPS access, then inspect the browser console and terminal service log.
+- If the HTTPS gateway fails to start, run `doas tail -n 50 /var/log/valkyrie-https.log` and the nginx configuration check above. The HTTP dashboard and direct admin services are still available. The three services are persisted on the boot USB; reboot only after confirming the archive and configuration.
+- Reserve port 443 for the gateway. Do not forward 443, 9444, or 9445 to the Internet. New homepage code still deploys automatically through CI/CD; changes to the trusted gateway or installer require a reviewed manual setup.

@@ -18,7 +18,7 @@ class HomepageTests(unittest.TestCase):
         ports=[x['port'] for x in cfg['links']]
         self.assertEqual(len(ports),len(set(ports)))
         self.assertTrue(cfg['title'].strip())
-        self.assertTrue({9444,9445}.issubset(cfg['exclude_ports']))
+        self.assertTrue({443,9444,9445}.issubset(cfg['exclude_ports']))
 
     def test_lan(self):
         c=Client(HTTP_HOST='valkyrie.local')
@@ -42,6 +42,18 @@ class HomepageTests(unittest.TestCase):
                      b'id="sidebarNav"',b'aria-label="Overview"',
                      b'aria-label="Deployment logs"',b'aria-label="Docker install"'):
             self.assertIn(item,page)
+
+    def test_integrated_admin_panels(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        page=c.get('/').content
+        for item in (b'href="#docker"',b'id="dockerView"',b'id="dockerFrame"',
+                     b'id="terminalPanel"',b'id="terminalFrame"',b'id="terminalClose"',
+                     b'id="terminalMinimize"',b'id="terminalExpand"',b'adminOrigin(9444)',
+                     b'adminOrigin(9445)',b'secureDashboard',b'sandbox="allow-scripts allow-same-origin allow-forms"'):
+            self.assertIn(item,page)
+        self.assertNotIn(b'id="terminalButton" href="https://',page)
+        for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
+            self.assertEqual(c.post(path).status_code,404)
 
     def assertContainsPage(self,response):
         self.assertEqual(response.status_code,200)

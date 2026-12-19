@@ -41,11 +41,11 @@ The examples intentionally use this hostname, account and IP. To reproduce the s
 | Service | Address | Where it runs |
 | --- | --- | --- |
 | SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
-| Homepage | [http://valkyrie.local/](http://valkyrie.local/) | Django + Waitress on TCP 80 |
+| Homepage | [https://valkyrie.local/](https://valkyrie.local/) or [HTTP overview](http://valkyrie.local/) | Nginx read-only HTTPS gateway on 443; Django + Waitress on 80 |
 | Deployment logs | [http://valkyrie.local/#deployments](http://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
-| Docker install | [https://valkyrie.local:9444/](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
-| Browser terminal | [https://valkyrie.local:9445/](https://valkyrie.local:9445/) | ttyd over HTTPS with local SSH login as bubun |
+| Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
+| Browser terminal | Dashboard bottom panel or [direct](https://valkyrie.local:9445/) | ttyd over HTTPS with local SSH login as bubun |
 | Reboot / power off | [Reboot](https://valkyrie.local:9444/power/reboot) / [Power off](https://valkyrie.local:9444/power/poweroff) | Confirm each action with the current Alpine administrator password |
 
 Use the reserved IP address if the client cannot resolve `valkyrie.local`. Access is intended for a trusted local network. Do not forward these ports from the Internet.
@@ -61,13 +61,14 @@ flowchart TD
   CI --> Published["deploy/homepage"]
   Published --> Host
   Host --> Web["Django · port 80"]
+  Gateway["HTTPS dashboard · port 443"] --> Web
   Docker --> Portainer["Portainer · port 9443"]
   Docker --> Installer["Compose installer and power controls · port 9444"]
   OS --> Terminal["Browser SSH terminal · port 9445"]
   Installer --> Storage["RAM / USB / mounted SSD"]
 ```
 
-The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The compact, fixed 40 CSS-pixel homepage header links to the HTTPS terminal and power controls. The sidebar can collapse to a 48px icon-only rail on desktop, with the preference saved in the browser. See [dashboard navigation](docs/03-homepage-cicd.md#collapsible-navigation). The terminal transports a local SSH login and has its own non-admin service account; OpenRC prepares its writable RAM log on each start (see the [terminal troubleshooting instructions](alpine/installer/README.md#122-verify-the-two-https-endpoints-before-password-entry)); the root installer verifies a fresh password before running a normal reboot or shutdown.
+The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The compact, fixed 40 CSS-pixel homepage header opens the docked HTTPS terminal and links to power controls. Docker install is an internal view. The [secure dashboard setup](alpine/installer/README.md#13-secure-integrated-dashboard) adds a read-only Nginx gateway on port 443 and preserves the separate administrator and SSH origins. Automatic homepage deploys do not update trusted host infrastructure. The sidebar can collapse to a 48px icon-only rail on desktop, with the preference saved in the browser. See [dashboard navigation](docs/03-homepage-cicd.md#collapsible-navigation). The terminal transports a local SSH login and has its own non-admin service account; OpenRC prepares its writable RAM log on each start (see the [terminal troubleshooting instructions](alpine/installer/README.md#122-verify-the-two-https-endpoints-before-password-entry)); the root installer verifies a fresh password before running a normal reboot or shutdown.
 
 ## Repository map
 

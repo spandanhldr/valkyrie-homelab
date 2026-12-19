@@ -228,12 +228,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, status, body, mime='text/plain'):
+    def reply(self, status, body, mime='text/plain', *, embedded=False):
         self.send_response(status)
         self.send_header('Content-Type', mime+'; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        # Only the explicit installer panel may be framed, and only by the local HTTPS dashboard.
+        ancestors = "https://valkyrie.local https://192.168.1.100" if embedded else "'none'"
+        self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'none'; form-action 'none'")
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -243,6 +245,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200,json.dumps(available()).encode(),'application/json')
         if self.path in ('/power/reboot','/power/poweroff'):
             return self.reply(200,(ROOT/'power.html').read_bytes(),'text/html')
+        if self.path == '/embedded':
+            if self.headers.get('Host','') not in self.server.hosts:
+                return self.reply(403,b'Use the configured Valkyrie address.')
+            page = (ROOT/'index.html').read_bytes().replace(b'<html lang="en">',b'<html lang="en" class="embedded">',1)
+            return self.reply(200,page,'text/html',embedded=True)
         if self.path != '/':
             return self.reply(404,b'Unknown path')
         self.reply(200,(ROOT/'index.html').read_bytes(),'text/html')

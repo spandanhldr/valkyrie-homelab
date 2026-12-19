@@ -26,6 +26,16 @@ body{padding-top:40px}
 .hosttools a svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.hosttools a:hover,.hosttools a:focus-visible{border-color:#45627c;background:#203247;color:#e5f2ff;outline:none}
 .hosttools a.shutdown:hover{background:#44252c;border-color:#985663;color:#ffd0d0}.hosttools .sep{height:20px;width:1px;background:#344255;margin:0 4px}
 @media(max-width:520px){.hostbar{padding:0 10px;gap:6px}.hostbrand{font-size:14px;gap:7px}.hostbrand img{width:20px;height:20px}.hosttools{gap:1px}.hosttools a{width:40px;height:38px}.hosttools .sep{margin:0 2px}}
+/* Standalone administration remains available; the embedded view uses the dashboard's existing navigation. */
+.embedded body{padding-top:0;font-size:13px}
+.embedded .hostbar,.embedded h1{display:none}
+.embedded main{width:100%;margin:0;padding:8px 4px}
+.embedded section,.embedded form{padding:14px;border-radius:10px}
+.embedded label{font-size:13px}
+.embedded input,.embedded select,.embedded button{padding:7px 9px;border-radius:7px;margin-bottom:12px}
+.embedded input[type=file]{padding:12px 8px}
+.embedded pre{height:300px}
+@media(max-width:760px){.embedded pre{height:220px}}
 </style></head><body><div class="hostbar" role="banner">
 <a class="hostbrand" href="http://valkyrie.local/" aria-label="Server overview"><span>VALKYRIE</span></a>
 <div class="hosttools" aria-label="Host actions">

@@ -33,7 +33,20 @@ class PowerTests(unittest.TestCase):
             c.request(method,path,body=body,headers={'Host':self.host,
                   'Origin':origin or 'https://'+self.host})
             r=c.getresponse()
+            self.headers=dict(r.getheaders())
             return r.status,r.read()
+
+    def test_frame_policy(self):
+        status, page = self.request('GET','/embedded')
+        self.assertEqual(status,200)
+        self.assertIn(b'class="embedded"',page)
+        self.assertIn('frame-ancestors https://valkyrie.local https://192.168.1.100;',
+                      self.headers['Content-Security-Policy'])
+        self.command.assert_not_called()
+        self.verify.assert_not_called()
+        for path in ('/','/power/reboot','/power/poweroff','/storage'):
+            self.assertEqual(self.request('GET',path)[0],200)
+            self.assertIn("frame-ancestors 'none';",self.headers['Content-Security-Policy'])
 
     def test_get_no_power(self):
         status,page=self.request('GET','/power/reboot')

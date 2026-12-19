@@ -33,8 +33,8 @@ def read_config():
     config['exclude_ports'] = [int(port) for port in config['exclude_ports']]
     if any(not 1 <= port <= 65535 for port in config['exclude_ports']):
         raise ValueError('Invalid excluded port.')
-    # The installer and terminal have dedicated navigation links, including with local config overrides.
-    config['exclude_ports'] = sorted(set(config['exclude_ports']) | {9444, 9445})
+    # The HTTPS dashboard, installer and terminal are reserved, including with local config overrides.
+    config['exclude_ports'] = sorted(set(config['exclude_ports']) | {443, 9444, 9445})
     for item in config['links']:
         item.setdefault('icon','WEB')
         item.setdefault('category','Other')
