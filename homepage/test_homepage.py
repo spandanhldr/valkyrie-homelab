@@ -53,6 +53,21 @@ class HomepageTests(unittest.TestCase):
         self.assertIn(b'nav a svg.docker-mark{fill:currentColor;stroke:none}', page)
         self.assertNotIn(b'M12 3v12m-5-5 5 5 5-5', sidebar)
 
+    def test_full_window_files_workspace(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        # The standalone action stays available in the host toolbar; the Files
+        # view itself has no redundant heading or margin-producing wrapper.
+        hosttools=page.split(b'<div class="hosttools"',1)[1].split(b'<aside id="sidebar"',1)[0]
+        self.assertIn(b'id="filesDirect"',hosttools)
+        self.assertIn(b'aria-label="Open standalone file manager" hidden',hosttools)
+        files=page.split(b'<section id="filesView"',1)[1].split(b'</section>',1)[0]
+        self.assertIn(b'id="filesFrame"',files)
+        self.assertNotIn(b'<header',files)
+        self.assertIn(b"classList.toggle('files-mode',view==='files')",page)
+        self.assertIn(b":root.files-mode main{",page)
+        self.assertIn(b"max-width:none;padding:0;overflow:hidden",page)
+        self.assertIn(b":root.files-mode #filesView iframe{flex:1 1 0;min-height:0",page)
+
     def test_integrated_admin_panels(self):
         c=Client(HTTP_HOST='valkyrie.local')
         page=c.get('/').content

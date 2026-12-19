@@ -126,8 +126,7 @@ body{padding-top:40px}
 .uptime{font-size:12px;color:var(--muted);margin-top:4px}
 @media(prefers-reduced-motion:reduce){.gauge .arc,.mount i::after{transition:none}.res .pulse{animation:none}}
 #dockerView,#vmView,#filesView{min-width:0}
-#filesView iframe{display:block;width:100%;height:max(560px,calc(100vh - 140px));border:0;border-radius:10px;background:#0b111b}
-#filesView .frame-help{margin:6px 0 10px;font-size:12px;color:var(--muted)}#filesView .actions a{color:var(--accent);text-decoration:none}
+#filesView iframe{display:block;width:100%;border:0;border-radius:0;background:#0b111b}
 #vmView iframe{display:block;width:100%;height:max(560px,calc(100vh - 140px));border:0;border-radius:10px;background:#0b111b}
 #vmView .frame-help{margin:6px 0 10px;font-size:12px;color:var(--muted)}#vmView .actions a{color:var(--accent);text-decoration:none}
 .vmpanel{margin:14px 0 6px}.vmhead{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}.vmhead h3{margin:0;font-size:15px;letter-spacing:-.01em}
@@ -150,6 +149,16 @@ body{padding-top:40px}
  :root.frame-mode .frameview{display:flex;flex-direction:column;height:calc(100vh - 72px)}
  :root.frame-mode.terminal-open .frameview{height:calc(100vh - 72px - var(--terminal-height))}
  :root.frame-mode .frameview iframe{flex:1;height:auto!important;min-height:380px}
+}
+/* Files is a full-window workspace, not a dashboard card. A fixed-height flex shell
+   accounts for the host bar and existing terminal dock using body padding. */
+:root.files-mode body{display:flex;flex-direction:row;height:100vh;height:100dvh;min-height:0;overflow:hidden}
+:root.files-mode main{display:flex;flex-direction:column;flex:1 1 0;align-self:stretch;min-height:0;min-width:0;max-width:none;padding:0;overflow:hidden}
+:root.files-mode #filesView{display:flex;flex-direction:column;flex:1 1 0;min-height:0;height:auto;margin:0;padding:0;overflow:hidden}
+:root.files-mode #filesView iframe{flex:1 1 0;min-height:0;height:auto!important;min-width:0;border-radius:0}
+@media(max-width:880px){
+ :root.files-mode body{flex-direction:column}
+ :root.files-mode #sidebar{flex:none}
 }
 /* Workloads: VMs and containers side by side; one panel alone spans the full width. */
 .workloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;margin:16px 0 6px}
@@ -219,6 +228,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
 <div class="hosttools" aria-label="Host actions">
+<a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer" title="Open standalone file manager" aria-label="Open standalone file manager" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <a id="terminalButton" href="#overview/terminal" title="Open terminal panel" aria-label="Open terminal panel" aria-controls="terminalPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
 <a id="rebootButton" href="https://{{ host }}:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
 <a id="poweroffButton" class="shutdown" href="https://{{ host }}:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
@@ -276,8 +286,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <p class="frame-help">If the panel stays empty, install the <code>vm</code> component with the installer and check <code>doas rc-service valkyrie-vm status</code>.</p>
 <iframe id="vmFrame" title="Virtual machine manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section>
-<section id="filesView" class="frameview" hidden>
-<header style="margin-bottom:10px"><h2>Files</h2><div class="actions"><a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer" title="Open the standalone file manager if the embedded view is unavailable">Open directly</a></div></header>
+<section id="filesView" class="frameview" aria-label="Files" hidden>
 <iframe id="filesFrame" title="File manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>
@@ -731,6 +740,8 @@ function navigate(){
   $('vmView').hidden=view!=='vms';
   $('filesView').hidden=view!=='files';
   document.documentElement.classList.toggle('frame-mode',['docker','vms','files'].includes(view));
+  document.documentElement.classList.toggle('files-mode',view==='files');
+  $('filesDirect').hidden=view!=='files';
   for(const [key,id] of [['overview','homeTab'],['deployments','logTab'],['docker','installTab'],['vms','vmTab'],['files','filesTab']]){
     if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
