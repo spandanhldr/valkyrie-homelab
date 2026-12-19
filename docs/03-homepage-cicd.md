@@ -10,15 +10,16 @@ At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px a
 
 ### Live host resources
 
-The Overview page opens with four animated cards for **CPU**, **Memory**, **Storage** and **Network**. They refresh every 3 seconds while the tab is visible (polling pauses in background tabs). Ring gauges and storage bars glide to each new value, numbers count up or down, and the CPU, memory and network cards draw a scrolling sparkline of the last 40 samples (about two minutes). A card turns amber at 70% and red at 90%. Network shows download (blue) and upload (violet) per second plus totals since boot. Uptime appears under the cards. Animations are switched off when the operating system requests reduced motion.
+The Overview page opens with animated cards for **CPU**, **Memory**, **Storage**, **GPU** (shown only when a GPU is detected) and **Network**. They refresh every 3 seconds while the tab is visible (polling pauses in background tabs). Ring gauges and storage bars glide to each new value, numbers count up or down, and the CPU, memory, GPU and network cards draw a sparkline of the last 40 samples (about two minutes). Hover over a value for details such as the 5/15-minute load, maximum GPU clock, total VRAM or GPU power. A card turns amber at 70% and red at 90%. Network shows download (blue) and upload (violet) per second plus totals since boot. Uptime appears under the cards. Animations are switched off when the operating system requests reduced motion.
 
 How the numbers are measured (server side, `homepage/homepage/metrics.py`, using the existing `psutil` dependency):
 
 | Card | Source | Notes |
 | --- | --- | --- |
-| CPU | `psutil.cpu_percent()` since the previous request, core count, 1/5/15-minute load average | The first reading after a homepage restart may show 0%. |
+| CPU | `psutil.cpu_percent()` since the previous request, core count, load average, temperature from `coretemp`/`k10temp` | The first reading after a homepage restart may show 0%. Temperature appears only when the kernel exposes a CPU sensor. |
 | Memory | `total - available` from `psutil.virtual_memory()` | On this diskless host the RAM figure includes the RAM-backed root filesystem and Docker data. |
 | Storage | Real mounted filesystems (for example `/media/usb` and a mounted SSD), largest six | RAM filesystems (`tmpfs`, `overlay`, `squashfs` and so on) are excluded, so the RAM root does not appear here. Mounts the unprivileged homepage cannot read are skipped. With no extra disks mounted, only the boot USB is shown. |
+| GPU | Intel/AMD: world-readable files under `/sys/class/drm/card*`. NVIDIA: `nvidia-smi`, if installed in `/usr/bin` | **AMD** (`amdgpu`): busy %, clock, VRAM, temperature, power. **Intel** (`i915`): busy % estimated from RC6 sleep residency, plus clock; integrated GPUs have no dedicated VRAM, so that row is hidden. **NVIDIA**: busy %, VRAM, temperature, power, clock (the proprietary driver is rarely available on Alpine). The first GPU fills the ring; further GPUs appear as bars below it. If the driver exposes no busy figure, the ring shows clock speed as a share of the maximum. |
 | Network | Byte counters of physical interfaces, rate from the change between requests | Loopback and virtual `veth*`, `docker*`, `br-*`, `tun*`, `tap*`, `wg*` interfaces are excluded to avoid double counting container traffic. |
 
 The metrics are added as a `system` object to the existing `/api/services/` response, so the HTTPS portal allowlist and the trusted installer need **no** update; the change arrives through the normal homepage CI/CD release. Only aggregate numbers and mount paths are returned—no process names, IP addresses or device serials. To check on the server:

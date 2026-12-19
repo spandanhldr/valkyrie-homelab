@@ -91,20 +91,25 @@ body{padding-top:40px}
 @media(max-width:520px){.hosttools #accountButton{width:34px}}
 
 /* Animated host resource panel (CPU, RAM, storage, network). */
-.resources{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px;margin:18px 0 4px}
-.res{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 10px;display:flex;flex-direction:column;gap:8px;--c:#69d3a0;transition:border-color .4s}
+.resources{display:grid;grid-template-columns:repeat(auto-fit,minmax(208px,1fr));gap:10px;margin:18px 0 4px}
+.res{position:relative;overflow:hidden;min-height:196px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 10px;display:flex;flex-direction:column;gap:8px;--c:#69d3a0;transition:border-color .4s}
 .res::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 0% 0%,color-mix(in srgb,var(--c) 14%,transparent),transparent 60%);opacity:.9;transition:background .6s;pointer-events:none}
-.res.warn{--c:#f4c775}.res.crit{--c:#ff8f86;border-color:#6b3a40}.res.net{--c:#73c8fa}
+.res.warn{--c:#f4c775}.res.gpu{--c:#b58cff}.res.gpu.warn{--c:#f4c775}.res.gpu.crit{--c:#ff8f86}.res.crit{--c:#ff8f86;border-color:#6b3a40}.res.net{--c:#73c8fa}
 .res-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:750;letter-spacing:.14em;color:var(--muted);position:relative}
 .res-head svg{color:var(--c);transition:color .6s}
 .res-body{display:flex;align-items:center;gap:14px;position:relative;min-height:84px}
-.gauge{position:relative;width:84px;height:84px;flex:none}
-.gauge svg{width:84px;height:84px;transform:rotate(-90deg);fill:none;stroke-width:8;stroke-linecap:round}
-.gauge .track{stroke:#1f2c3c}.gauge .bar{stroke:var(--c);stroke-dasharray:226.19;stroke-dashoffset:226.19;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),stroke .6s;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c) 55%,transparent))}
+.gauge{position:relative;width:88px;height:88px;flex:none}
+.gauge svg{width:88px;height:88px;overflow:visible;fill:none;stroke-linecap:round}
+.gauge .ticks{stroke:#ffffff17;stroke-width:3;stroke-linecap:butt;stroke-dasharray:.6 3.59}
+.gauge .track{stroke:#1c2838;stroke-width:7}
+.gauge .arc{stroke-width:7;stroke-dasharray:251.33;stroke-dashoffset:251.33;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),opacity .4s}
+.gauge .glow{stroke:var(--c);stroke-width:9;opacity:.45;transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1),stroke .6s,opacity .4s}
+.gauge .zero .arc{opacity:0}
+.gauge stop.a{stop-color:var(--c);transition:stop-color .6s}.gauge stop.b{stop-color:color-mix(in srgb,var(--c) 55%,#fff);transition:stop-color .6s}
 .gauge b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:19px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .gauge b small{font-size:11px;color:var(--muted);margin-left:1px}
-.res-meta{display:grid;gap:3px;font-size:12px;color:var(--muted);min-width:0}
-.res-meta strong{color:#e7edf7;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.res-meta{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0;flex:1}.res-meta>span{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;min-width:0}.res-meta>span.t{display:block;color:#cfdbe9;font-weight:600}
+.res-meta .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.res-meta strong{color:#e7edf7;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
 .spark{width:100%;height:34px;display:block;margin-top:auto;position:relative;overflow:visible;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .spark .line{stroke:var(--c);transition:stroke .6s}.spark .area{fill:color-mix(in srgb,var(--c) 18%,transparent);stroke:none}
 .spark .line2{stroke:#cdb7ff}.spark .area2{fill:#cdb7ff22;stroke:none}
@@ -119,7 +124,7 @@ body{padding-top:40px}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .res.stale{opacity:.6}.res.stale .pulse{animation:none;background:#8c9aab}
 .uptime{font-size:12px;color:var(--muted);margin-top:4px}
-@media(prefers-reduced-motion:reduce){.gauge .bar,.mount i::after{transition:none}.res .pulse{animation:none}}
+@media(prefers-reduced-motion:reduce){.gauge .arc,.mount i::after{transition:none}.res .pulse{animation:none}}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
@@ -152,7 +157,7 @@ body{padding-top:40px}
 <p class="muted" style="margin-top:12px">Each row shows the last recorded state of a release. Older logs may lack a timestamp or author. Build failures appear in GitHub Actions.</p>
 </section><section id="overview">
 <header><div><div class="eyebrow">HOME NETWORK</div><h1>{{ title }}</h1><p class="muted" id="hostname"></p></div><div class="live"><span class="dot" id="liveDot"></span><span id="scanState">Waiting for first scan</span></div></header>
-<section class="resources" id="resources" aria-label="Host resources"><article class="res" id="cpuCard"><div class="res-head"><span>CPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="36"/><circle class="bar" id="cpuRing" cx="42" cy="42" r="36"/></svg><b><span id="cpuPct">—</span><small>%</small></b></div><div class="res-meta"><span>Cores <strong id="cpuCores">—</strong></span><span>Load <strong id="cpuLoad">—</strong></span></div></div><svg class="spark" id="cpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="ramCard"><div class="res-head"><span>MEMORY</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 17v3m4-3v3m4-3v3m4-3v3M6 10v4m4-4v4m4-4v4m4-4v4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="36"/><circle class="bar" id="ramRing" cx="42" cy="42" r="36"/></svg><b><span id="ramPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="ramUsed">—</strong></span><span>Total <strong id="ramTotal">—</strong></span></div></div><svg class="spark" id="ramSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="diskCard"><div class="res-head"><span>STORAGE</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="36"/><circle class="bar" id="diskRing" cx="42" cy="42" r="36"/></svg><b><span id="diskPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="diskUsed">—</strong></span><span>Total <strong id="diskTotal">—</strong></span></div></div><div class="mounts" id="diskMounts"></div></article><article class="res net" id="netCard"><div class="res-head"><span>NETWORK</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-4-4m4 4 4-4M17 20V4m0 0-4 4m4-4 4 4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="net-rates"><div class="rate"><span class="arrow">↓</span><strong id="netRx">—</strong></div><div class="rate up"><span class="arrow">↑</span><strong id="netTx">—</strong></div><div class="res-meta"><span>Since boot <strong id="netTotal">—</strong></span></div></div></div><svg class="spark" id="netSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/><path class="area2"/><path class="line2"/></svg></article></section><p class="uptime" id="uptime"></p>
+<section class="resources" id="resources" aria-label="Host resources"><article class="res" id="cpuCard"><div class="res-head"><span>CPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="cpuGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="cpuGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="cpuBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#cpuBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="cpuRing" stroke="url(#cpuGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="cpuPct">—</span><small>%</small></b></div><div class="res-meta"><span>Cores <strong id="cpuCores">—</strong></span><span>Load <strong id="cpuLoad" title="1, 5 and 15 minute load average">—</strong></span><span id="cpuTempRow" hidden>Temp <strong id="cpuTemp">—</strong></span></div></div><svg class="spark" id="cpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="ramCard"><div class="res-head"><span>MEMORY</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 17v3m4-3v3m4-3v3m4-3v3M6 10v4m4-4v4m4-4v4m4-4v4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="ramGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="ramGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="ramBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#ramBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="ramRing" stroke="url(#ramGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="ramPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="ramUsed">—</strong></span><span>Total <strong id="ramTotal">—</strong></span></div></div><svg class="spark" id="ramSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="diskCard"><div class="res-head"><span>STORAGE</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="diskGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="diskGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="diskBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#diskBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="diskRing" stroke="url(#diskGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="diskPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="diskUsed">—</strong></span><span>Total <strong id="diskTotal">—</strong></span></div></div><div class="mounts" id="diskMounts"></div></article><article class="res gpu" id="gpuCard" hidden><div class="res-head"><span>GPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h4m-4 4h4M6 18v3m4-3v3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="gpuGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="gpuGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="gpuBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#gpuBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="gpuRing" stroke="url(#gpuGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="gpuPct">—</span><small>%</small></b></div><div class="res-meta"><span class="t" id="gpuName">—</span><span id="gpuMemRow">VRAM <strong id="gpuMem">—</strong></span><span id="gpuClkRow">Clock <strong id="gpuClk">—</strong></span><span id="gpuTempRow"><span id="gpuTempLabel">Temp</span> <strong id="gpuTemp">—</strong></span></div></div><svg class="spark" id="gpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><div class="mounts" id="gpuMore"></div></article><article class="res net" id="netCard"><div class="res-head"><span>NETWORK</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-4-4m4 4 4-4M17 20V4m0 0-4 4m4-4 4 4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="net-rates"><div class="rate"><span class="arrow">↓</span><strong id="netRx">—</strong></div><div class="rate up"><span class="arrow">↑</span><strong id="netTx">—</strong></div><div class="res-meta"><span>Total ↓ <strong id="netTotalRx">—</strong></span><span>Total ↑ <strong id="netTotalTx">—</strong></span></div></div></div><svg class="spark" id="netSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/><path class="area2"/><path class="line2"/></svg></article></section><p class="uptime" id="uptime"></p>
 <section class="stats" aria-label="Service overview"><div class="stat"><span class="muted">Online</span><strong id="online">—</strong></div><div class="stat"><span class="muted">Discovered</span><strong id="discovered">—</strong></div><div class="stat"><span class="muted">Total links</span><strong id="total">—</strong></div></section>
 <div class="toolbar"><input id="search" type="search" placeholder="Search services or ports…" aria-label="Search services"><select id="filter" aria-label="Filter services"><option value="all">All services</option><option value="online">Online only</option><option value="discovered">Discovered only</option><option value="offline">Offline / unverified</option></select><button id="refresh" type="button">Refresh view</button></div>
 <p class="error" id="error" role="status"></p><section class="grid" id="grid" aria-label="Server applications"></section>
@@ -203,7 +208,7 @@ function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.clas
 function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
 
 /* Host resource animation: rings and bars use CSS transitions, numbers tween, sparklines keep 40 samples. */
-const RING=2*Math.PI*36,HIST=40,hist={cpu:[],ram:[],rx:[],tx:[]},shown={};
+const RING=2*Math.PI*40,HIST=40,hist={cpu:[],ram:[],gpu:[],rx:[],tx:[]},shown={};
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function bytes(n,rate){if(n==null||isNaN(n))return '—';const u=['B','KB','MB','GB','TB','PB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return (n>=100||i===0?Math.round(n):n.toFixed(1))+' '+u[i]+(rate?'/s':'');}
 function level(card,p){card.classList.toggle('warn',p>=70&&p<90);card.classList.toggle('crit',p>=90);}
@@ -213,11 +218,18 @@ function tween(id,to,fmt){
   const start=performance.now(),dur=900;
   (function step(t){const k=Math.min(1,(t-start)/dur),e=1-Math.pow(1-k,3);el.textContent=fmt(from+(to-from)*e);if(k<1&&shown[id]===to)requestAnimationFrame(step);})(start);
 }
-function ring(key,p){$(key+'Ring').style.strokeDashoffset=RING*(1-Math.max(0,Math.min(100,p))/100);tween(key+'Pct',p,v=>Math.round(v));}
+function ring(key,p){
+  const v=Math.max(0,Math.min(100,p||0)),g=$(key+'Gauge');
+  g.classList.toggle('zero',v<0.5);
+  for(const arc of g.querySelectorAll('.arc'))arc.style.strokeDashoffset=RING*(1-v/100);
+  tween(key+'Pct',v,x=>Math.round(x));
+}
+function row(id,show){$(id).hidden=!show;}
 function push(arr,v){arr.push(v);if(arr.length>HIST)arr.shift();}
 function paths(values,max){
   if(!values.length)return ['',''];
-  const pts=values.map((v,i)=>[(HIST-values.length+i)*200/(HIST-1),33-31*Math.min(1,v/(max||1))]);
+  if(values.length===1)values=[values[0],values[0]];
+  const n=values.length-1,pts=values.map((v,i)=>[i*200/n,33-31*Math.min(1,v/(max||1))]);
   const line='M'+pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L');
   return [line,line+` L${pts.at(-1)[0].toFixed(1)} 34 L${pts[0][0].toFixed(1)} 34 Z`];
 }
@@ -226,12 +238,29 @@ function spark(id,series,max){
   const [l,a]=paths(series[0],max);a1.setAttribute('d',l);a2.setAttribute('d',a);
   if(series[1]){const [l2,ar2]=paths(series[1],max);svg.querySelector('.line2').setAttribute('d',l2);svg.querySelector('.area2').setAttribute('d',ar2);}
 }
+
+function renderGpu(list){
+  const card=$('gpuCard');card.hidden=!list.length;if(!list.length)return;
+  const g=list[0],util=g.util!=null?g.util:(g.freq&&g.freq_max?100*g.freq/g.freq_max:0);
+  ring('gpu',util);level(card,util);push(hist.gpu,util);spark('gpuSpark',[hist.gpu],100);
+  $('gpuName').textContent=g.name;$('gpuName').title=g.name+(g.driver?' · driver '+g.driver:'');
+  row('gpuMemRow',g.vram_total>0);if(g.vram_total>0){$('gpuMem').textContent=bytes(g.vram_used);$('gpuMem').title='of '+bytes(g.vram_total);}
+  row('gpuClkRow',g.freq!=null);if(g.freq!=null)$('gpuClk').textContent=Math.round(g.freq)+' MHz';$('gpuClk').title=g.freq_max?'Max '+Math.round(g.freq_max)+' MHz':'';
+  const extra=g.temp!=null?Math.round(g.temp)+' °C':g.power!=null?g.power.toFixed(1)+' W':'';$('gpuTemp').title=g.power!=null?g.power.toFixed(1)+' W':'';
+  row('gpuTempRow',!!extra);$('gpuTemp').textContent=extra;$('gpuTempLabel').textContent=g.temp!=null?'Temp':'Power';
+  $('gpuGauge').title=g.util!=null?'GPU busy':'GPU clock (busy % not exposed by this driver)';
+  const more=$('gpuMore');more.replaceChildren(...list.slice(1).map(x=>{
+    const r=element('div','mount'),bar=element('i'),u=x.util??0;r.title=x.name;
+    r.append(element('span',null,x.name),element('span',null,x.util!=null?Math.round(x.util)+'%':'—'),bar);
+    requestAnimationFrame(()=>bar.style.setProperty('--w',u+'%'));return r;}));
+}
 function duration(s){if(s==null)return '';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return 'Up '+(d?d+'d ':'')+(d||h?h+'h ':'')+m+'m';}
 function renderSystem(sys){
-  for(const id of ['cpuCard','ramCard','diskCard','netCard'])$(id).classList.toggle('stale',!sys);
+  for(const id of ['cpuCard','ramCard','diskCard','gpuCard','netCard'])$(id).classList.toggle('stale',!sys);
   if(!sys)return;
   if(sys.cpu){const c=sys.cpu;ring('cpu',c.percent);level($('cpuCard'),c.percent);push(hist.cpu,c.percent);spark('cpuSpark',[hist.cpu],100);
-    $('cpuCores').textContent=c.cores;$('cpuLoad').textContent=c.load.map(x=>x.toFixed(2)).join(' · ');}
+    $('cpuCores').textContent=c.cores;$('cpuLoad').textContent=c.load[0].toFixed(2);$('cpuLoad').title='Load average 1 / 5 / 15 min: '+c.load.map(x=>x.toFixed(2)).join(' / ');
+    row('cpuTempRow',c.temp!=null);if(c.temp!=null)$('cpuTemp').textContent=Math.round(c.temp)+' °C';}
   if(sys.memory){const m=sys.memory;ring('ram',m.percent);level($('ramCard'),m.percent);push(hist.ram,m.percent);spark('ramSpark',[hist.ram],100);
     $('ramUsed').textContent=bytes(m.used);$('ramTotal').textContent=bytes(m.total);}
   if(sys.storage){const s=sys.storage,list=$('diskMounts');ring('disk',s.percent);level($('diskCard'),s.percent);
@@ -243,8 +272,9 @@ function renderSystem(sys){
     requestAnimationFrame(()=>rows.forEach(([,bar,p])=>bar.style.setProperty('--w',p+'%')));}
   if(sys.network){const n=sys.network;push(hist.rx,n.rx_rate);push(hist.tx,n.tx_rate);
     tween('netRx',n.rx_rate,v=>bytes(v,true));tween('netTx',n.tx_rate,v=>bytes(v,true));
-    $('netTotal').textContent='↓ '+bytes(n.rx_total)+' · ↑ '+bytes(n.tx_total);
+    $('netTotalRx').textContent=bytes(n.rx_total);$('netTotalTx').textContent=bytes(n.tx_total);$('netTotalRx').title=$('netTotalTx').title='Since boot';
     spark('netSpark',[hist.rx,hist.tx],Math.max(1024,...hist.rx,...hist.tx)*1.15);}
+  renderGpu(sys.gpu||[]);
   $('uptime').textContent=duration(sys.uptime);
 }
 async function update(){if(fetching)return;fetching=true;try{const r=await authFetch('api/services/');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;

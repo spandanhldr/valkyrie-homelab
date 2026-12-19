@@ -173,7 +173,7 @@ The launcher needs port 80 free, a writable `/media/usb`, a valid archive or acc
 
 A cached release should allow startup without GitHub. A local config override can affect health checks if malformed or if it specifies an IP not assigned to the server. Check that configuration before attempting recovery.
 
-If the resource cards on the Overview stay dimmed or show `—`, the homepage could not read that metric; check `wget -qO- http://127.0.0.1/api/services/` for a `null` section and the launcher log for errors. A missing SSD in the Storage card usually means it is not mounted. See [Live host resources](03-homepage-cicd.md#live-host-resources).
+If the resource cards on the Overview stay dimmed or show `—`, the homepage could not read that metric; check `wget -qO- http://127.0.0.1/api/services/` for a `null` section and the launcher log for errors. A missing SSD in the Storage card usually means it is not mounted. If the GPU card is missing, check `ls /sys/class/drm/` shows a `card0` and `cat /sys/class/drm/card0/device/uevent` names a driver (`i915`, `xe` or `amdgpu`); without a loaded GPU driver there is nothing to monitor. Install firmware with `doas apk add linux-firmware-i915` or `linux-firmware-amdgpu`, then `doas lbu commit` and reboot. See [Live host resources](03-homepage-cicd.md#live-host-resources).
 
 If the deployment tab reports an unavailable launcher log, follow [the permission fix](03-homepage-cicd.md#3-enable-readable-deployment-history). If an old favicon or page persists after a verified deployment, refresh with Ctrl+F5.
 
