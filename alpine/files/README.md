@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Installer](../README.md) · [Operations and recovery](../../docs/05-operations.md#file-manager)
 
-Valkyrie's desktop-style file manager is built into the dashboard sidebar (**Files**, `https://<hostname>.local/#files`). The embedded workspace fills the available window without dashboard padding. The external-arrow icon in the host toolbar opens the standalone file manager. It can also open directly at `https://<hostname>.local:9447/`. It browses the Alpine administrator's **home folder**, using the same user permissions as an SFTP login. No separate desktop environment is required.
+Valkyrie's desktop-style file manager is built into the dashboard sidebar (**Files**, `https://<hostname>.local/#files`). The embedded workspace fills the available window without dashboard padding, outer borders or rounded corners. The external-arrow icon in the host toolbar opens the standalone file manager. It can also open directly at `https://<hostname>.local:9447/`. It browses the Alpine administrator's **home folder**, using the same user permissions as an SFTP login. No separate desktop environment is required.
 
 ## Install or update
 

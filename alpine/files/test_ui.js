@@ -73,3 +73,7 @@ test('selection, filtering, copy and cut paste destinations',async()=>{
   ids.filter.value='b.txt';ids.filter.oninput();
   assert.equal(run('sel.size'),0);assert.equal(ids.delSel.disabled,true);
 });
+
+test('embedded workspace has no outer border or rounded corners',()=>{
+  assert.match(html,/\.embedded #app\{[^}]*border:0;border-radius:0\}/);
+});
