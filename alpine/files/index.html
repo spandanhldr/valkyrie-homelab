@@ -4,7 +4,7 @@
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e7edf7;background:#0b111b;font-size:13px;line-height:1.45;--muted:#9cacc1;--line:#263344;--panel:#131d2a;--accent:#73c8fa;--ok:#69d3a0;--warn:#f4c775;--bad:#ff8f86}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{padding:20px 24px;max-width:1360px}
-.embedded main{padding:0}.embedded .pagehead{display:none}
+.embedded main{padding:0;max-width:none}.embedded .pagehead{display:none}
 h1{font-size:24px;letter-spacing:-.035em;margin:0}h2{font-size:15px;margin:0}p{margin:0}.muted{color:var(--muted)}
 button,input,select{font:inherit;color:inherit;background:#0f1824;border:1px solid var(--line);border-radius:7px;padding:6px 10px;min-height:32px}
 button{cursor:pointer;background:#182536;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}button:hover{border-color:var(--accent)}
@@ -164,7 +164,8 @@ function render(){
  crumbs();const list=visible(),rows=$('rows');rows.replaceChildren();
  for(const b of document.querySelectorAll('[data-sort]'))b.querySelector('span').textContent=b.dataset.sort===sort.key?(sort.dir>0?'↑':'↓'):'';
  if(!list.length){const e=el('div','empty');e.innerHTML='<svg viewBox="0 0 24 24">'+ICON.dir+'</svg>';
-  e.append(el('div',null,data.entries.length?'Nothing matches this filter.':'This folder is empty. Drop files or folders here to upload.'));rows.append(e);}
+  const q=$('filter').value.trim(),hiddenOnly=!q&&data.entries.length&&!$('showHidden').checked;
+  e.append(el('div',null,q?'Nothing matches this filter.':hiddenOnly?`Only hidden files here (${data.entries.length}). Tick “Hidden files” to show them, or drop files or folders here to upload.`:'This folder is empty. Drop files or folders here to upload.'));rows.append(e);}
  for(const e of list)rows.append(row(e));
  const dirs=list.filter(e=>e.type==='dir').length;$('countInfo').textContent=`${dirs} folder${dirs===1?'':'s'}, ${list.length-dirs} file${list.length-dirs===1?'':'s'}`;
  const s=data.storage,used=s.total-s.free;$('space').replaceChildren(el('span',null,`${bytes(s.free)} free of ${bytes(s.total)}${s.ram?' (RAM)':''}`));

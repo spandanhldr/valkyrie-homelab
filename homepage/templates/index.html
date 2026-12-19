@@ -143,6 +143,14 @@ body{padding-top:40px}
 .vmm .b{height:4px;border-radius:4px;background:#1f2c3c;overflow:hidden;margin-top:3px}.vmm .b i{display:block;height:100%;background:#b58cff;border-radius:4px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
 .vmtags{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-start}.vmtags span{font-size:11px;padding:2px 6px;border-radius:5px;background:#1d2a3b;color:#b8c8dc}.vmtags span.slow{background:#4a3a1c;color:#f4c775}
 .app[data-group="Virtual machines"] .icon{background:#2a2242;color:#d6c3ff}
+/* Embedded tools (Docker install, VMs, Files) use the whole remaining window, so their own
+   floating panels (e.g. the upload progress) sit in the real bottom-right corner. */
+@media(min-width:881px){
+ :root.frame-mode main{max-width:none;padding-bottom:12px}
+ :root.frame-mode .frameview{display:flex;flex-direction:column;height:calc(100vh - 72px)}
+ :root.frame-mode.terminal-open .frameview{height:calc(100vh - 72px - var(--terminal-height))}
+ :root.frame-mode .frameview iframe{flex:1;height:auto!important;min-height:380px}
+}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
@@ -186,17 +194,17 @@ body{padding-top:40px}
 <p class="error" id="error" role="status"></p><section class="grid" id="grid" aria-label="Server applications"></section>
 <footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
 </section>
-<section id="dockerView" hidden>
+<section id="dockerView" class="frameview" hidden>
 <header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://{{ host }}:9444/" rel="noreferrer">Open directly</a></div></header>
 <p class="frame-help">If the panel is blocked, verify the installer certificate and service using {% if repo %}<a href="https://github.com/{{ repo }}/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>{% else %}the setup guide in <code>alpine/installer/README.md</code>{% endif %}.</p>
 <iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
 </section>
-<section id="vmView" hidden>
+<section id="vmView" class="frameview" hidden>
 <header><div><h2>Virtual machines</h2><p class="muted">Create, start and use QEMU/KVM virtual machines. Changes need the server administrator password.</p></div><div class="actions"><a id="vmDirect" href="https://{{ host }}:9446/" rel="noreferrer">Open directly</a></div></header>
 <p class="frame-help">If the panel stays empty, install the <code>vm</code> component with the installer and check <code>doas rc-service valkyrie-vm status</code>.</p>
 <iframe id="vmFrame" title="Virtual machine manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section>
-<section id="filesView" hidden>
+<section id="filesView" class="frameview" hidden>
 <header><div><h2>Files</h2><p class="muted">Your home folder on the server, with the same permissions as an SFTP login. Drag files or folders onto the list to upload.</p></div><div class="actions"><a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer">Open directly</a></div></header>
 <p class="frame-help">If the panel stays empty, install the <code>files</code> component with the installer and check <code>doas rc-service valkyrie-files status</code>.</p>
 <iframe id="filesFrame" title="File manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
@@ -471,6 +479,7 @@ function navigate(){
   $('dockerView').hidden=view!=='docker';
   $('vmView').hidden=view!=='vms';
   $('filesView').hidden=view!=='files';
+  document.documentElement.classList.toggle('frame-mode',['docker','vms','files'].includes(view));
   for(const [key,id] of [['overview','homeTab'],['deployments','logTab'],['docker','installTab'],['vms','vmTab'],['files','filesTab']]){
     if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
