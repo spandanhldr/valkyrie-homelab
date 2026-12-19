@@ -220,10 +220,9 @@ body{padding-top:40px}
 <button type="button" class="wmore" id="ctMore" hidden></button></section>
 </div>
 <section class="apps" aria-label="Apps">
-<div class="apphead"><h3>Apps</h3><div class="chips"><span class="chip on"><i></i><b id="online">—</b> online</span><span class="chip"><b id="discovered">—</b> discovered</span><span class="chip"><b id="total">—</b> total</span></div>
-<div class="toolbar"><input id="search" type="search" placeholder="Search apps or ports…" aria-label="Search apps"><select id="filter" aria-label="Filter apps"><option value="all">All apps</option><option value="online">Online only</option><option value="discovered">Discovered only</option><option value="offline">Offline / unverified</option></select><button id="refresh" type="button" title="Refresh view" aria-label="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg></button></div></div>
+<div class="apphead"><h3>Apps</h3><div class="chips"><span class="chip on"><i></i><b id="online">—</b> running</span><span class="chip"><b id="discovered">—</b> discovered</span><span class="chip" title="Links configured in homepage/config.json"><b id="total">—</b> configured</span></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Search apps or ports…" aria-label="Search apps"><select id="filter" aria-label="Filter apps"><option value="running">Running</option><option value="discovered">Discovered</option><option value="offline">Not running</option><option value="all">All, including not running</option></select><button id="refresh" type="button" title="Refresh view" aria-label="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg></button></div></div>
 <p class="error" id="error" role="status"></p><section class="grid" id="grid" aria-label="Server applications"></section>
-<button type="button" class="wmore" id="offMore" hidden></button>
 <footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
 </section>
 </section>
@@ -281,7 +280,14 @@ if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));const folded=f==='all'&&!q&&!showOffline?visible.filter(x=>x.status==='offline'):[];if(folded.length&&folded.length<visible.length)visible=visible.filter(x=>x.status!=='offline');else if(folded.length===visible.length)folded.length=0;$('offMore').hidden=!(f==='all'&&!q&&items.some(x=>x.status==='offline')&&items.some(x=>x.status!=='offline'));$('offMore').textContent=showOffline?'Hide offline apps':`Show ${items.filter(x=>x.status==='offline').length} offline`;for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
+function render(){
+  const q=$('search').value.trim().toLowerCase(),f=$('filter').value,grid=$('grid');grid.replaceChildren();
+  const running=x=>x.status!=='offline';
+  const visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='running'&&running(x))||(f==='offline'&&!running(x))||(f==='discovered'&&x.source==='discovered')));
+  for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status==='online'?'running':x.status==='unverified'?'listening':'not running'),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}
+  if(!visible.length){const stopped=items.filter(x=>!running(x)).length;
+    grid.append(element('p','empty',q?'No apps match your search.':f==='running'?(stopped?`No apps are running right now. ${stopped} configured link${stopped>1?'s are':' is'} not running; choose “Not running” to see them.`:'No apps are running right now.'):'Nothing to show for this filter.'));}
+}
 
 /* Host resource animation: rings and bars use CSS transitions, numbers tween, sparklines keep 40 samples. */
 const RING=2*Math.PI*40,HIST=40,hist={cpu:[],ram:[],gpu:[],rx:[],tx:[]},shown={};
@@ -385,7 +391,6 @@ function renderContainers(info){
   more.hidden=!stopped;more.textContent=showStopped?'Hide stopped':`Show ${stopped} stopped`;
 }
 $('ctMore').onclick=()=>{showStopped=!showStopped;update();};
-$('offMore').onclick=()=>{showOffline=!showOffline;render();};
 function duration(s){if(s==null)return '';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return 'Up '+(d?d+'d ':'')+(d||h?h+'h ':'')+m+'m';}
 function renderSystem(sys){
   for(const id of ['cpuCard','ramCard','diskCard','gpuCard','netCard'])$(id).classList.toggle('stale',!sys);
@@ -411,7 +416,7 @@ function renderSystem(sys){
 }
 async function update(){if(fetching)return;fetching=true;try{const r=await authFetch('api/services/');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status==='online').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.containers);render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+$('online').textContent=items.filter(x=>x.status!=='offline').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.filter(x=>x.source==='configured').length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.containers);render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){
