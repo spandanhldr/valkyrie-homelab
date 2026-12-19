@@ -53,7 +53,12 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .fieldset-title{font-size:12px;color:var(--muted)}.check{display:flex;align-items:center;gap:10px;font-size:13px;color:#d4deea;cursor:pointer;padding:2px 0}
 .hint{font-size:12px;color:var(--muted)}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
 .foot{display:flex;justify-content:flex-end;gap:8px}
-progress{width:100%;height:6px;accent-color:var(--vm)}
+.upcard{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:4px 0 14px}
+.upcard .vm-icon{width:36px;height:36px;grid-row:span 3}.upcard .vm-icon svg{width:18px;height:18px}
+.upname{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uppct{font-weight:700;font-variant-numeric:tabular-nums;color:#d6c3ff}
+.uptrack{grid-column:2/-1;height:6px;border-radius:6px;background:#1f2c3c;overflow:hidden;margin:4px 0}
+.uptrack i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--vm),var(--accent));transition:width .4s}
+.upstats{grid-column:2;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.upcard button{grid-column:3;grid-row:3;justify-self:end}
 #console{position:fixed;inset:0;background:#05080d;z-index:100;display:flex;flex-direction:column}
 #console[hidden]{display:none}
 #console .bar2{height:40px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#101925;border-bottom:1px solid #334256}
@@ -80,7 +85,11 @@ progress{width:100%;height:6px;accent-color:var(--vm)}
 <section><div class="section-head"><h2>Machines</h2><small id="summary"></small></div><div class="grid" id="vms"></div></section>
 <section><div class="section-head"><h2>Installation media (ISO)</h2>
 <div class="actions"><select id="isoStore" aria-label="ISO storage"></select><label class="inline" style="cursor:pointer"><span class="muted" style="font-size:12px">Upload .iso</span><input type="file" id="isoFile" accept=".iso" style="max-width:230px"></label></div></div>
-<div id="isoProgress" hidden><progress id="isoBar" max="1" value="0"></progress><small id="isoText"></small></div>
+<div class="upcard" id="isoProgress" hidden role="status">
+<div class="vm-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg></div>
+<span class="upname" id="isoName"></span><span class="uppct" id="isoPct">0%</span>
+<div class="uptrack"><i id="isoBar"></i></div>
+<span class="upstats" id="isoText">Starting…</span><button type="button" class="danger" id="isoCancel">Cancel upload</button></div>
 <table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th></th></tr></thead><tbody id="isos"></tbody></table>
 <p class="hint" style="margin-top:8px">Large ISOs can also be copied over SSH into <code>/mnt/ssd/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
 </section>
@@ -286,10 +295,19 @@ $('isoFile').onchange=async()=>{
  try{await api('/api/iso/check',{store:$('isoStore').value,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';return;}
  const x=new XMLHttpRequest();x.open('POST',`/api/iso/${$('isoStore').value}/${name}`);
  x.setRequestHeader('Authorization','Bearer '+token);
- $('isoProgress').hidden=false;$('isoFile').disabled=true;const t0=Date.now();
- x.upload.onprogress=e=>{if(e.lengthComputable){$('isoBar').value=e.loaded/e.total;const s=(Date.now()-t0)/1000;$('isoText').textContent=`${bytes(e.loaded)} of ${bytes(e.total)} · ${bytes(e.loaded/Math.max(s,1))}/s`;}};
- x.onloadend=()=>{$('isoProgress').hidden=true;$('isoFile').disabled=false;$('isoFile').value='';
-  if(x.status===200)toast('Uploaded '+name);else if(x.status===401)lock();else toast(x.responseText||'Upload failed');refresh();};
+ $('isoName').textContent=name+' → '+($('isoStore').value==='ssd'?'SSD':'RAM');$('isoPct').textContent='0%';$('isoBar').style.width='0';
+ $('isoText').textContent='Starting…';$('isoProgress').hidden=false;$('isoFile').disabled=true;$('isoStore').disabled=true;
+ const samples=[[Date.now(),0]];let cancelled=false;
+ const fmtTime=s=>s<60?Math.max(1,Math.round(s))+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h';
+ x.upload.onprogress=e=>{if(!e.lengthComputable)return;const now=Date.now();samples.push([now,e.loaded]);while(samples.length>2&&now-samples[0][0]>8000)samples.shift();
+  const [t0,b0]=samples[0],rate=(e.loaded-b0)/Math.max((now-t0)/1000,0.5),pct=e.loaded/e.total*100;
+  $('isoBar').style.width=pct+'%';$('isoPct').textContent=Math.floor(pct)+'%';
+  $('isoText').textContent=`${bytes(e.loaded)} of ${bytes(e.total)} · ${bytes(rate)}/s`+(rate>0&&pct<100?` · about ${fmtTime((e.total-e.loaded)/rate)} left`:pct>=100?' · saving…':'');};
+ const leave=ev=>{ev.preventDefault();ev.returnValue='';};window.addEventListener('beforeunload',leave);
+ $('isoCancel').onclick=()=>{if(confirm('Cancel uploading '+name+'? The partial file is deleted.')){cancelled=true;x.abort();}};
+ x.onloadend=()=>{window.removeEventListener('beforeunload',leave);$('isoProgress').hidden=true;$('isoFile').disabled=false;$('isoStore').disabled=false;$('isoFile').value='';
+  if(cancelled)toast('Upload cancelled. The partial file was removed.');
+  else if(x.status===200)toast('Uploaded '+name);else if(x.status===401)lock();else toast(x.responseText||'Upload failed. Check free space and try again.');refresh();};
  x.send(f);
 };
 
