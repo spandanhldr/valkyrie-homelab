@@ -43,9 +43,14 @@ th{background:#182435;color:#acbfd6;font-size:12px}td{background:var(--panel)}tr
 label{display:grid;gap:5px;font-size:12px;color:var(--muted)}label.inline{display:flex;align-items:center;gap:8px;color:#d4deea}
 dialog{background:#111a26;color:inherit;border:1px solid #334256;border-radius:14px;padding:0;width:min(560px,94vw);box-shadow:0 20px 60px #000a}
 dialog::backdrop{background:#04080ecc}dialog form{padding:18px;display:grid;gap:12px}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}label input,label select{width:100%;min-width:0}
-.seg{display:flex;flex-wrap:wrap;gap:6px}.seg label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:#d4deea;cursor:pointer}
-.seg label:has(input:checked){border-color:var(--accent);background:#173048}.seg input{min-height:0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}label input:not([type=radio]):not([type=checkbox]),label select{width:100%;min-width:0}
+input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
+.seg label{display:grid;grid-template-columns:16px 1fr;column-gap:10px;row-gap:2px;align-items:start;align-content:start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#0f1824;cursor:pointer;transition:border-color .15s,background .15s}
+.seg label:hover{border-color:#3a5068}.seg label:has(input:checked){border-color:var(--accent);background:#132b40}
+.seg label:has(input:disabled){opacity:.45;cursor:not-allowed}.seg input{margin-top:1px}
+.seg b{font-size:13px;font-weight:600;color:#e7edf7}.seg em{grid-column:2;font-style:normal;font-size:11.5px;line-height:1.35;color:var(--muted)}
+.fieldset-title{font-size:12px;color:var(--muted)}.check{display:flex;align-items:center;gap:10px;font-size:13px;color:#d4deea;cursor:pointer;padding:2px 0}
 .hint{font-size:12px;color:var(--muted)}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
 .foot{display:flex;justify-content:flex-end;gap:8px}
 progress{width:100%;height:6px;accent-color:var(--vm)}
@@ -54,7 +59,7 @@ progress{width:100%;height:6px;accent-color:var(--vm)}
 #console .bar2{height:40px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#101925;border-bottom:1px solid #334256}
 #console .bar2 strong{margin-right:auto}#screen{flex:1;min-height:0}
 #toast{position:fixed;right:16px;bottom:16px;background:#1b2a3b;border:1px solid #334256;border-radius:10px;padding:10px 14px;max-width:420px;z-index:120}
-@media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}}
+@media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}dialog{width:calc(100vw - 16px);max-width:none;margin:8px auto}dialog form{padding:14px;gap:10px}.seg{grid-template-columns:1fr}.fwd{grid-template-columns:78px minmax(0,1fr) minmax(0,1fr) 32px}.row{grid-template-columns:repeat(2,minmax(0,1fr))}.row:has(#f_cpus){grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style></head><body><main>
 <header><div><small style="letter-spacing:.17em;font-weight:750;color:var(--vm)">QEMU · KVM</small><h1>Virtual machines</h1></div>
 <div class="actions" id="topActions" hidden>
@@ -90,17 +95,17 @@ progress{width:100%;height:6px;accent-color:var(--vm)}
 <label>Disk (GiB)<input id="f_disk" type="number" min="1" value="20" required></label></div>
 <div class="row"><label>Boot ISO<select id="f_iso"></select></label>
 <label>Firmware<select id="f_firmware"><option value="bios">BIOS (SeaBIOS)</option><option value="uefi">UEFI (OVMF)</option></select></label></div>
-<div><small>Network</small><div class="seg" id="netModes">
-<label><input type="radio" name="net" value="nat" checked>NAT + port forwards</label>
-<label><input type="radio" name="net" value="bridge">Bridge (own LAN IP)</label>
-<label><input type="radio" name="net" value="routed">Routed LAN IP (Wi-Fi)</label>
-<label><input type="radio" name="net" value="none">No network</label></div></div>
-<div id="natBox"><div class="hint">Reach services in the VM through the server's address. Example: host 2222 → guest 22 for SSH.</div>
+<div role="radiogroup" aria-labelledby="netTitle"><span class="fieldset-title" id="netTitle">Network</span><div class="seg" id="netModes">
+<label><input type="radio" name="net" value="nat" checked><b>NAT</b><em>Private address, reach it through forwarded ports</em></label>
+<label><input type="radio" name="net" value="bridge"><b>Bridge</b><em>Own address from your router · Ethernet</em></label>
+<label><input type="radio" name="net" value="routed"><b>Routed LAN IP</b><em>Own address you choose · works on Wi-Fi</em></label>
+<label><input type="radio" name="net" value="none"><b>No network</b><em>Isolated, no connection</em></label></div></div>
+<div id="natBox"><div class="hint" style="margin-bottom:2px">Reach services in the VM through the server's address. Example: host 2222 → guest 22 for SSH.</div>
 <div id="fwds" style="display:grid;gap:6px;margin-top:6px"></div><button type="button" id="addFwd" style="margin-top:6px">Add port forward</button></div>
 <div id="bridgeBox" class="hint" hidden></div>
 <div id="routedBox" hidden><label>LAN IP for this VM<input id="f_ip" placeholder="192.168.1.150"></label>
 <div class="hint" id="routedHint"></div></div>
-<label class="inline"><input type="checkbox" id="f_autostart">Start automatically when the server boots</label>
+<label class="check"><input type="checkbox" id="f_autostart">Start automatically when the server boots</label>
 <div class="err" id="formErr" role="alert"></div>
 <div class="foot"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Create</button></div>
 </form></dialog>
