@@ -136,7 +136,7 @@ class WindowsTests(Base):
         folder, sockdir = Path('/vm/win11'), Path('/run/s/win11')
         with patch.object(vmd.os, 'access', return_value=True), \
                 patch.object(vmd, 'secboot_files', return_value=('/fw/CODE.secboot.fd', '/fw/VARS.ms.fd')), \
-                patch.object(vmd, 'sandbox_args', return_value=[]), patch.object(vmd, 'iso_path', return_value=Path('/iso/win.iso')):
+                patch.object(vmd, 'sandbox_args', return_value=[]), patch.object(vmd, 'drop_privilege_args', return_value=['-run-with', 'user=valvm']), patch.object(vmd, 'iso_path', return_value=Path('/iso/win.iso')):
             cmd, kvm = vmd.build_command(cfg, folder, sockdir, ['-netdev', 'user,id=n0', '-device', 'e1000e,netdev=n0'])
         line = ' '.join(cmd)
         for part in ('q35,accel=kvm,smm=on', 'host,hv_relaxed', 'ide-hd,drive=disk0,bus=ide.0', 'base=localtime',
@@ -152,6 +152,18 @@ class WindowsTests(Base):
             lin, _ = vmd.net_up({'network': {'mode': 'nat', 'forwards': []}, 'mac': '52:54:00:00:00:01'}, None)
         self.assertIn('e1000e,netdev=n0,mac=52:54:00:00:00:01', win)
         self.assertIn('virtio-net-pci,netdev=n0,mac=52:54:00:00:00:01', lin)
+
+
+class QemuVersionTests(unittest.TestCase):
+    def test_drop_privileges_option(self):
+        q82 = '-runas user     change to user id user just before starting the VM\n-run-with [async-teardown=on|off][,chroot=dir]\n'
+        q91 = q82.replace('[,chroot=dir]', '[,chroot=dir][user=username|uid:gid]')
+        q10 = '-run-with [async-teardown=on|off][,chroot=dir][user=username|uid:gid]\n'
+        self.assertEqual(vmd.drop_privilege_args(q82), ['-runas', 'valvm'])
+        self.assertEqual(vmd.drop_privilege_args(q91), ['-run-with', 'user=valvm'])
+        self.assertEqual(vmd.drop_privilege_args(q10), ['-run-with', 'user=valvm'])
+        with self.assertRaises(ValueError):
+            vmd.drop_privilege_args('-sandbox on\n')
 
 
 class StatusTests(unittest.TestCase):

@@ -496,9 +496,27 @@ def qmp(name, command, arguments=None, timeout=5):
         return reply['return']
 
 
+_HELP = {}
+
+
+def qemu_help():
+    if 'text' not in _HELP:
+        _HELP['text'] = run(QEMU, '-help', check=False).stdout
+    return _HELP['text']
+
+
 def sandbox_args():
-    help_text = run(QEMU, '-help', check=False).stdout
-    return ['-sandbox', 'on,obsolete=deny,spawn=deny,resourcecontrol=deny'] if '-sandbox' in help_text else []
+    return ['-sandbox', 'on,obsolete=deny,spawn=deny,resourcecontrol=deny'] if '-sandbox' in qemu_help() else []
+
+
+def drop_privilege_args(help_text=None):
+    """QEMU 9.1 deprecated -runas and 10.0 removed it in favour of -run-with user=."""
+    help_text = qemu_help() if help_text is None else help_text
+    if re.search(r'^-run-with .*user=', help_text, re.M):
+        return ['-run-with', 'user=' + VM_USER]
+    if re.search(r'^-runas ', help_text, re.M):
+        return ['-runas', VM_USER]
+    raise ValueError('This QEMU cannot drop root privileges (no -run-with user= or -runas); refusing to run VMs as root.')
 
 
 def build_command(cfg, folder, sockdir, net_args):
@@ -518,7 +536,7 @@ def build_command(cfg, folder, sockdir, net_args):
            *disk_args,
            '-qmp', f"unix:{sockdir / 'qmp.sock'},server=on,wait=off",
            '-vnc', f"unix:{sockdir / 'vnc.sock'}", '-pidfile', str(sockdir / 'qemu.pid'),
-           '-runas', VM_USER, *sandbox_args(), *net_args]
+           *drop_privilege_args(), *sandbox_args(), *net_args]
     if windows:
         cmd += ['-rtc', 'base=localtime']
         if kvm:
