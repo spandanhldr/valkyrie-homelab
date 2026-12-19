@@ -25,6 +25,10 @@ class PowerTests(unittest.TestCase):
         self.run = patch.object(app.subprocess,'run')
         self.command = self.run.start()
         self.addCleanup(self.run.stop)
+        marker = patch.object(app, 'AGENT_POWER_ENABLED')
+        self.marker = marker.start()
+        self.marker.is_file.return_value = False
+        self.addCleanup(marker.stop)
         app.POWER_PENDING = False
         app.STATE['running'] = False
 
@@ -72,6 +76,20 @@ class PowerTests(unittest.TestCase):
         self.assertEqual(self.request('POST','/power/poweroff',b'test-only\n')[0],409)
         self.command.assert_not_called()
 
+    def test_agent_power_and_fail_closed(self):
+        self.marker.is_file.return_value = True
+        with patch.object(app, 'agent_power', side_effect=OSError('unavailable')) as agent:
+            self.assertEqual(self.request('POST','/power/reboot',b'bad\n')[0],401)
+            agent.assert_not_called()
+            self.assertEqual(self.request('POST','/power/reboot',b'test-only\n')[0],500)
+            self.assertFalse(app.POWER_PENDING)
+            agent.side_effect = None
+            self.assertEqual(self.request('POST','/power/poweroff',b'test-only\n')[0],202)
+            agent.assert_called_with('poweroff')
+            self.assertEqual(agent.call_count,2)
+            self.assertEqual(self.request('POST','/power/reboot',b'test-only\n')[0],409)
+        self.command.assert_not_called()
+
     def test_poweroff_and_failed_command(self):
         self.command.side_effect=subprocess.CalledProcessError(1,['poweroff'])
         self.assertEqual(self.request('POST','/power/poweroff',b'test-only\n')[0],500)
@@ -83,3 +101,4 @@ class PowerTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+

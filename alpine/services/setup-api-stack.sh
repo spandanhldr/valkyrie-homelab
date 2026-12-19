@@ -69,12 +69,15 @@ class UnixHTTP(http.client.HTTPConnection):
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         self.sock.settimeout(2)
-        self.sock.connect('/run/valkyrie-api/api.sock')
+        self.sock.connect(self.socket_path)
 try:
-    c = UnixHTTP('localhost',timeout=2)
-    c.request('GET','/v1/health')
-    r = c.getresponse()
-    assert r.status == 200 and json.loads(r.read()).get('ok') is True
+    for path, endpoint in [('/run/valkyrie-api/api.sock','/v1/health'), ('/run/valkyrie-agent/agent.sock','/internal/power/health')]:
+        c = UnixHTTP('localhost',timeout=2)
+        c.socket_path = path
+        c.request('GET',endpoint)
+        r = c.getresponse()
+        assert r.status == 200 and json.loads(r.read()).get('ok') is True
+        c.close()
 except Exception:
     raise SystemExit(1)
 PY
@@ -86,7 +89,7 @@ done
 # Save the old gateway so the operator can recover via SSH if needed.
 install -m 0600 /etc/valkyrie-portal/portal.py "$build/portal.previous.py"
 install -m 0755 /etc/init.d/valkyrie-portal "$build/portal.previous.rc"
-install -m 0600 "$ROOT/../installer/portal.py" /etc/valkyrie-portal/portal.py
+install -m 0600 "$BACKEND/gateway/portal.py" /etc/valkyrie-portal/portal.py
 install -m 0755 "$ROOT/../installer/portal-openrc" /etc/init.d/valkyrie-portal
 touch /etc/valkyrie-api/enabled
 if ! rc-service valkyrie-portal restart || ! rc-service valkyrie-portal status; then
@@ -96,17 +99,20 @@ if ! rc-service valkyrie-portal restart || ! rc-service valkyrie-portal status; 
     rc-service valkyrie-portal restart
     echo 'Gateway upgrade failed; previous gateway restored.'; exit 1
 fi
+touch /etc/valkyrie-agent/power-enabled
+chmod 0600 /etc/valkyrie-agent/power-enabled
 rc-update add valkyrie-agent default
 rc-update add valkyrie-api default
 # The executable is required at every diskless boot. Compiler and build cache are not.
 if [ "$builddep" = 1 ]; then apk del .valkyrie-agent-build; builddep=0; fi
-for f in /etc/valkyrie-agent/agent /etc/valkyrie-api/backend.py /etc/valkyrie-api/metrics.py /etc/valkyrie-api/enabled /etc/init.d/valkyrie-agent /etc/init.d/valkyrie-api /etc/runlevels/default/valkyrie-agent /etc/runlevels/default/valkyrie-api /etc/valkyrie-portal/portal.py /etc/init.d/valkyrie-portal; do
+for f in /etc/valkyrie-agent/power-enabled /etc/valkyrie-agent/agent /etc/valkyrie-api/backend.py /etc/valkyrie-api/metrics.py /etc/valkyrie-api/enabled /etc/init.d/valkyrie-agent /etc/init.d/valkyrie-api /etc/runlevels/default/valkyrie-agent /etc/runlevels/default/valkyrie-api /etc/valkyrie-portal/portal.py /etc/init.d/valkyrie-portal; do
     lbu include "$f"
 done
 apk cache sync
 lbu commit
 saved=$(tar -tzf "$archive")
-for f in etc/valkyrie-agent/agent etc/valkyrie-api/backend.py etc/valkyrie-api/metrics.py etc/valkyrie-api/enabled etc/init.d/valkyrie-agent etc/init.d/valkyrie-api etc/runlevels/default/valkyrie-agent etc/runlevels/default/valkyrie-api; do
+for f in etc/valkyrie-agent/power-enabled etc/valkyrie-agent/agent etc/valkyrie-api/backend.py etc/valkyrie-api/metrics.py etc/valkyrie-api/enabled etc/init.d/valkyrie-agent etc/init.d/valkyrie-api etc/runlevels/default/valkyrie-agent etc/runlevels/default/valkyrie-api; do
     echo "$saved" | grep -Fxq "$f" || { echo "Boot archive missing $f. Do not reboot yet."; exit 1; }
 done
 echo "Backend API and System Agent ready. Sign in again at https://$(hostname).local/."
+

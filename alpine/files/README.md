@@ -9,8 +9,8 @@ Valkyrie's desktop-style file manager is built into the dashboard sidebar (**Fil
 | Source | Deployment |
 | --- | --- |
 | [`homepage/files-ui.html`](../../homepage/files-ui.html) — visuals and compatible browser interactions | Homepage GitHub Actions CI/CD; automatically deployed with the normal homepage bundle |
-| `alpine/files/fmd.py`, `shell.html`, `setup.sh` and OpenRC | Trusted service; reviewed manual installation over SSH |
-| `alpine/files/index.html` | Frozen, installer-owned recovery UI; not the normal frontend |
+| `backend/files/fmd.py`, `backend/files/shell.html`, `alpine/files/setup.sh` and OpenRC | Trusted service; reviewed manual installation over SSH |
+| `backend/files/index.html` | Frozen, installer-owned recovery UI; not the normal frontend |
 
 **One-time migration from the previous file manager:** follow the installer steps below once, even if the homepage release has already updated. After this migration, styling, layout, icons and compatible frontend changes no longer require running the installer. Backend routes, security changes and bridge protocol changes still do.
 
@@ -29,7 +29,8 @@ For an existing clone:
 ```sh
 cd valkyrie-homelab
 git pull --ff-only origin master
-scp -O -r alpine bubun@192.168.1.100:/tmp/valkyrie-files-update
+ssh bubun@192.168.1.100 "mkdir /tmp/valkyrie-files-update"
+scp -O -r alpine backend system-agent bubun@192.168.1.100:/tmp/valkyrie-files-update/
 ```
 
 If you have no local clone, sign in to GitHub on your PC and clone your private repository first, following [the installer guide](../README.md#step-1--make-your-own-private-copy-of-this-repository). Use a new destination directory under `/tmp` if you have already transferred files there; SCP can nest a new copy inside an existing directory.
@@ -38,7 +39,7 @@ If you have no local clone, sign in to GitHub on your PC and clone your private 
 
 ```sh
 ssh bubun@192.168.1.100
-doas sh /tmp/valkyrie-files-update/install.sh
+doas sh /tmp/valkyrie-files-update/alpine/install.sh
 ```
 
 Accept your **existing** hostname, administrator and LAN IP. Select **files**; on an existing installation, answer **y** to *files: Update its files*. Leave unrelated components unchanged unless they are missing prerequisites. Review the plan before confirming it. If the secure console has never been installed, also select the console component and its prerequisites.
@@ -133,7 +134,7 @@ On a diskless Valkyrie the home folder lives in RAM, like the rest of the operat
 On a development machine from the repository root:
 
 ```sh
-cd alpine/files
+cd backend/files
 python3 -m unittest -v test_fmd
 node --test test_ui.js test_shell.js
 cd ../../homepage
@@ -142,3 +143,4 @@ python3 -m unittest -v test_files_ui
 ```
 
 The unit tests exercise paths, copy/move safeguards, sandbox response headers, release validation and session revocation. The simulated browser tests cover the trusted message bridge (including rejection of non-file APIs), uploads, migration fallback and the released UI controller. The homepage workflow discovers `test_files_ui.py` and tests the compatible frontend before publishing. They do not replace a live browser and reboot test on the actual Alpine host.
+

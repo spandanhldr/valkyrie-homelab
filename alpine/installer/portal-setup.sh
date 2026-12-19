@@ -2,6 +2,9 @@
 # Review this trusted host upgrade before running as root from SSH, not the browser terminal.
 set -eu
 cd "$(dirname "$0")"
+sh ../services/source-layout.sh check "$(pwd)/../.." backend
+SOURCES="$(pwd)/../../backend/gateway"
+for f in portal.py portal-login.html portal-terminal.html portal-bridge.html portal-terminal-shim.js; do test -f "$SOURCES/$f" || { echo "Missing $SOURCES/$f; copy the matching backend/ beside alpine/."; exit 1; }; done
 [ "$(id -u)" = 0 ] || { echo 'Run with doas from SSH.'; exit 1; }
 archive=/media/usb/valkyrie.apkovl.tar.gz
 test -s "$archive"
@@ -24,7 +27,7 @@ mkdir -p "$dir"
 chown root:root "$dir"
 chmod 700 "$dir"
 for file in portal.py portal-login.html portal-terminal.html portal-bridge.html portal-terminal-shim.js; do
-    cp "$file" "$dir/$file"
+    cp "$SOURCES/$file" "$dir/$file"
     chown root:root "$dir/$file"
     chmod 600 "$dir/$file"
 done
@@ -109,3 +112,4 @@ done
 echo 'Verify the existing installer certificate before entering a password at https://valkyrie.local/:'
 openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
 echo 'The original homepage and terminal addresses are restored. Sign in with bubun.'
+

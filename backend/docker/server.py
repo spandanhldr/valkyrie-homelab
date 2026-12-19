@@ -1,4 +1,6 @@
 """Private Compose installer. Authenticate installation using the local Alpine account."""
+import http.client
+import socket
 import hmac
 import secrets
 import sys
@@ -36,6 +38,8 @@ AUTH_LOCK = threading.Lock()
 FAILURES = []
 SESSION = None
 POWER_PENDING = False
+AGENT_POWER_ENABLED = Path('/etc/valkyrie-agent/power-enabled')
+AGENT_SOCKET = '/run/valkyrie-agent/agent.sock'
 POWER_COMMANDS = {'reboot': '/sbin/reboot', 'poweroff': '/sbin/poweroff'}
 
 
@@ -198,17 +202,43 @@ def restore():
         update(running=False)
 
 
+class UnixPowerHTTP(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(AGENT_SOCKET)
+
+
+def agent_power(action):
+    """Call a fixed root-only endpoint; never fall back after an agent failure."""
+    conn = UnixPowerHTTP('localhost', timeout=18)
+    try:
+        conn.request('POST', '/internal/power', body=action.encode('ascii'))
+        response = conn.getresponse()
+        if response.status != 202 or json.loads(response.read(4097)).get('ok') is not True:
+            raise OSError('Agent did not confirm power action')
+    except (ValueError, AttributeError, http.client.HTTPException) as exc:
+        raise OSError('Invalid agent response') from exc
+    finally:
+        conn.close()
+
+
 def request_power(action):
     """Run only a normal OpenRC/BusyBox host power action. Never pass user text to a shell."""
     global POWER_PENDING
+    if action not in POWER_COMMANDS:
+        return 400, b'Invalid power action.'
     with LOCK:
         if STATE['running'] or POWER_PENDING:
             return 409, b'Wait for the current installation, restore or power action to finish.'
         POWER_PENDING = True
     try:
-        subprocess.run([POWER_COMMANDS[action]], stdin=subprocess.DEVNULL,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=15, check=True)
+        if AGENT_POWER_ENABLED.is_file():
+            agent_power(action)
+        else:
+            subprocess.run([POWER_COMMANDS[action]], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=15, check=True)
     except (OSError, subprocess.SubprocessError) as exc:
         print('Power action failed:', action, type(exc).__name__, file=sys.stderr, flush=True)
         with LOCK:
@@ -326,3 +356,4 @@ if __name__ == '__main__':
     update(running=True)
     threading.Thread(target=restore,daemon=True).start()
     srv.serve_forever()
+

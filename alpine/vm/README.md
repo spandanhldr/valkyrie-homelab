@@ -180,7 +180,7 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 
 Back up a VM by shutting it down and copying its folder from `/mnt/ssd/valkyrie-vms/`.
 
-Unit tests (development machine): `cd alpine/vm && python3 -m unittest test_vmd`.
+Unit tests (development machine): `cd backend/virtualization && python3 -m unittest test_vmd`.
 
 ## Troubleshooting
 
@@ -200,4 +200,5 @@ Unit tests (development machine): `cd alpine/vm && python3 -m unittest test_vmd`
 | "The virtual TPM (swtpm) did not start" | `doas apk add swtpm`, then re-run the installer with `vm`; details in `/run/valkyrie-vms/sock/<vm>/tpm/swtpm.log`. |
 | Windows setup cannot find a disk | The VM was created as *Linux / other* (virtio disk). Delete it and create it again as **Windows 10 / 11**. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
+
 

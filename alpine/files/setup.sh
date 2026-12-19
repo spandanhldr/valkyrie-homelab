@@ -3,6 +3,8 @@
 # prepared copy, as root over SSH. Requires the secure console (component "console").
 set -eu
 cd "$(dirname "$0")"
+SOURCES="$(pwd)/../../backend/files"
+for f in fmd.py index.html shell.html; do test -f "$SOURCES/$f" || { echo "Missing $SOURCES/$f; copy the matching backend/ beside alpine/."; exit 1; }; done
 umask 022
 dir=/etc/valkyrie-files
 svc=/etc/init.d/valkyrie-files
@@ -19,7 +21,7 @@ if [ -e "$svc" ]; then rc-service valkyrie-files stop || true; fi
 mkdir -p "$dir"
 chmod 700 "$dir"
 for f in fmd.py index.html shell.html; do
-    cp "$f" "$dir/$f"
+    cp "$SOURCES/$f" "$dir/$f"
     chmod 600 "$dir/$f"
 done
 cp openrc "$svc"
@@ -36,3 +38,4 @@ for path in "$dir/fmd.py" "$dir/index.html" "$dir/shell.html" "$svc" /etc/runlev
     echo "$saved" | grep -Fq "${path#/}" || die "Boot archive missing $path. Check lbu before reboot."
 done
 echo "  ✓ File manager running: https://valkyrie.local:9447/ (also in the dashboard sidebar)"
+

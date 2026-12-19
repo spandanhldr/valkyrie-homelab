@@ -86,7 +86,7 @@ Choose a new destination directory if `/tmp/valkyrie-source` already exists; adj
 └── system-agent/
 ```
 
-Use all three directories from the same reviewed GitHub revision. An older Alpine-only upload can still install the other components, but the `api` component requires the two sibling source directories and is rejected at pre-flight if they are missing. The original in-server service names and paths have not changed.
+Use all three directories from the same reviewed GitHub revision. Only `base`, `docker` and `portainer` can be installed from Alpine-only source. The `homepage`, `console`, `vm` and `files` components require the matching sibling `backend/`; `api` additionally requires `system-agent/`. Missing files are rejected at pre-flight before installation. The original in-server service names and paths have not changed.
 
 `-O` is needed because a fresh Alpine SSH server has no SFTP yet. `/tmp` is in RAM, so this copy disappears on reboot; that is intended—copy it again whenever you want to re-run or update.
 
@@ -156,7 +156,7 @@ The installer is safe to run again at any time:
 - Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `homepage` the installer offers *Update its files*, which refreshes only the launcher code (`host.py`, `metadata.py`, GitHub's pinned key) and restarts it, and updates the secure console if it is too old to save app card edits. The deploy key and settings stay untouched.
 - **Add a component later**: run it again and answer `y` for the new one.
 - **Update the console, VM manager or trusted file manager backend** after pulling and copying a newer version of the matching source directories: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first. After the one-time file service migration, compatible frontend changes in `homepage/files-ui.html` deploy automatically with the homepage; no installer is needed for those changes.
-- **Backend API and System Agent updates**: choose `api` after copying all three matching source directories. This explicitly restarts the trusted services and may sign out browser sessions. Merely moving their repository source folders does not require reinstallation on an already working host.
+- **Backend API and System Agent updates**: choose `api` after copying all three matching source directories. This explicitly restarts the trusted services and may sign out browser sessions. Merely moving source folders does not require reinstallation on an already working host. To activate agent-backed reboot/poweroff, also choose **console: Update its files**.
 - **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.
 
 Servers set up before this installer existed (with the individual scripts) are recognised as installed; running the installer on them does not change anything unless you choose to update the console.
@@ -168,7 +168,7 @@ Servers set up before this installer existed (with the individual scripts) are r
 | `base` | Community package repository; OpenSSH with the SFTP add-on, started at boot (your `sshd_config` is not changed); Avahi + D-Bus so `<hostname>.local` works on your LAN | 22, 5353/udp | Package list, service settings |
 | `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB/SSD storage |
 | `portainer` | Portainer CE via [portainer-usb.sh](portainer-usb.sh), database in a 512 MiB ext4 image file on the USB | 9443 | `/media/usb/portainer-usb/` |
-| `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
+| `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](../backend/launcher/host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
 | `console` | Self-signed TLS certificate, PAM login gateway, Compose installer, ttyd + tmux terminal, nginx, via [installer/setup.sh](installer/setup.sh) | 80→443, 443, 9444, 9445 | Certificate and service files in `/etc` |
 | `vm` | KVM module, QEMU, OVMF, noVNC, dnsmasq, `valvm` account, VM manager via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | 9446 | Service in `/etc`; VM disks on the SSD |
 | `files` | Trusted file manager backend for the admin user's home folder, running as that user, via [files/setup.sh](files/setup.sh). Guide: [files/README.md](files/README.md) | 9447 | Service and recovery UI in `/etc`; deployed frontend from homepage release; home folder is RAM |
@@ -183,12 +183,12 @@ The dashboard and console are for your **local network only**. Do not forward th
 | `services/` | API stack setup and Alpine/OpenRC wiring; application source is in the sibling `backend/` and `system-agent/` projects. |
 | `install.sh` | **Start here.** Guided/unattended installer that runs the scripts below in the right order. |
 | `valkyrie.conf.example` | Answers file for `install.sh --config`. |
-| `setup.sh`, `openrc`, `host.py`, `metadata.py`, `known_hosts` | Homepage launcher: polls your repository and runs the dashboard as an unprivileged user. `known_hosts` pins GitHub's SSH key. |
+| `setup.sh`, `openrc` | Alpine installation and service definition for the [homepage launcher](../backend/launcher/); deploy logic and pinned GitHub SSH key are in backend. |
 | `portainer-usb.sh` | Portainer installer with USB-backed data. |
-| `installer/` | Secure console: Compose installer, login gateway, terminal, power controls and nginx. Detailed usage in [installer/README.md](installer/README.md). |
-| `vm/` | Virtual machine manager (QEMU/KVM), its setup script and the Ethernet bridge helper. Guide: [vm/README.md](vm/README.md). |
-| `files/` | File manager service and its setup script. Guide: [files/README.md](files/README.md). |
-| `installer/test_*`, `vm/test_*`, `files/test_*` | Automated tests, run on a development machine; not copied to the server. |
+| `installer/` | Alpine setup and service definitions for the secure console: Compose installer, login gateway, terminal, power controls and nginx. Detailed usage in [installer/README.md](installer/README.md). |
+| `vm/` | QEMU/KVM installation, service definition and Ethernet bridge helper. VM manager source: `backend/virtualization/`. Guide: [vm/README.md](vm/README.md). |
+| `files/` | File manager setup and service definition. Source: `backend/files/`. Guide: [files/README.md](files/README.md). |
+| `services/test-source-layout.sh` | Installer source staging tests; application tests live under `backend/` and `system-agent/`. |
 
 The component scripts are written for the reference server (`valkyrie`, `bubun`, `192.168.1.100`, `spandanhldr/valkyrie-homelab`). `install.sh` copies them to a private temporary folder with your hostname, admin user, IP and repository substituted, then runs that copy; the files in this folder are never modified. Do not run the component scripts directly on a server with different values.
 
@@ -215,3 +215,4 @@ More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-oper
 ## Backend API and System Agent
 
 Choose the `api` component (requires the existing secure console). Follow the [dedicated guide](services/README.md) for existing and fresh installations, verification and recovery. The component creates no new externally accessible port.
+

@@ -5,6 +5,8 @@
 #   VALKYRIE_IOMMU=ask|yes|no   enable IOMMU kernel options on the boot USB (default: ask)
 set -eu
 cd "$(dirname "$0")"
+SOURCES="$(pwd)/../../backend/virtualization"
+for f in vmd.py index.html; do test -f "$SOURCES/$f" || { echo "Missing $SOURCES/$f; copy the matching backend/ beside alpine/."; exit 1; }; done
 umask 022
 dir=/etc/valkyrie-vm
 svc=/etc/init.d/valkyrie-vm
@@ -133,7 +135,7 @@ if [ -e "$svc" ]; then rc-service valkyrie-vm stop || true; fi
 mkdir -p "$dir"
 chmod 700 "$dir"
 for f in vmd.py index.html; do
-    cp "$f" "$dir/$f"
+    cp "$SOURCES/$f" "$dir/$f"
     chmod 600 "$dir/$f"
 done
 cp openrc "$svc"
@@ -153,3 +155,4 @@ for path in "$dir/vmd.py" "$svc" /etc/runlevels/default/valkyrie-vm; do
     echo "$saved" | grep -Fq "${path#/}" || die "Boot archive missing $path. Check lbu before reboot."
 done
 say "  ✓ VM manager running: https://valkyrie.local:9446/ (also in the dashboard sidebar)"
+

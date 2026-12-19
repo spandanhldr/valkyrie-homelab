@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+SOURCES="$(pwd)/../../backend"
+sh ../services/source-layout.sh check "$(pwd)/../.." backend
 umask 077
 dir=/etc/valkyrie-install
 svc=/etc/init.d/valkyrie-install
@@ -14,7 +16,7 @@ id bubun >/dev/null
 umask 077
 mkdir -p "$dir"
 chmod 700 "$dir"
-cp index.html server.py auth.py power.html "$dir/"
+cp "$SOURCES/docker/index.html" "$SOURCES/docker/server.py" "$SOURCES/authentication/auth.py" "$SOURCES/docker/power.html" "$dir/"
 chmod 600 "$dir/power.html" "$dir/auth.py" "$dir/index.html" "$dir/server.py"
 echo "$ip" > "$dir/ip"
 mkdir -p /etc/pam.d
@@ -42,3 +44,4 @@ openssl x509 -in "$dir/cert.pem" -noout -fingerprint -sha256
 echo "Verify this fingerprint at https://valkyrie.local:9444/ before using your bubun password."
 
 sh portal-setup.sh
+

@@ -64,7 +64,7 @@ The existing hostname remains `valkyrie.local` for the dashboard, terminal, inst
 
 ## Backend API and System Agent
 
-The optional [Backend API and System Agent](alpine/services/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The first migration covers login verification, resource metrics and Docker inventory; existing Compose, VM, file, terminal and power services remain in place. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD. The [backend](backend/README.md) and [system agent](system-agent/README.md) are independent top-level source projects with separate test/build workflows; Alpine-specific installation and OpenRC wiring live in [alpine/services/](alpine/services/README.md).
+The optional [Backend API and System Agent](alpine/services/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The migration covers login verification, resource metrics, Docker inventory and fixed reboot/power-off execution. Power operations still require fresh password verification on the trusted Compose service; only that root service can invoke the agent power endpoint. Compose deployment, VM, file and terminal operations retain their existing implementations in the backend source tree. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD. The [backend](backend/README.md) and [system agent](system-agent/README.md) are independent top-level source projects with separate test/build workflows; Alpine-specific installation and OpenRC wiring live in [alpine/services/](alpine/services/README.md).
 
 ## How it works
 
@@ -91,14 +91,14 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | Path | Responsibility |
 | --- | --- |
 | [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
-| [backend/](backend/) | Unprivileged FastAPI application, metrics, Python dependencies and tests |
+| [backend/](backend/) | Unprivileged FastAPI application, metrics, and separately installed trusted gateway, deployment, authentication, Compose, file, terminal and VM components |
 | [system-agent/](system-agent/) | Privileged Go agent, independent Go module and tests |
 | [alpine/services/](alpine/services/) | Alpine-specific installation, source staging and OpenRC definitions for the API and agent |
 | [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
 | [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
 | [homepage/files-ui.html](homepage/files-ui.html) | File manager frontend, automatically deployed with the homepage |
-| [alpine/files/](alpine/files/README.md) | Trusted file manager backend, login shell and recovery UI (manual service updates) |
-| [alpine/vm/](alpine/vm/README.md) | Virtual machine manager (QEMU/KVM), VT-x/IOMMU setup and Ethernet bridge helper |
+| [alpine/files/](alpine/files/README.md) | Alpine setup and OpenRC for the trusted file manager ([source](backend/files/)) |
+| [alpine/vm/](alpine/vm/README.md) | Alpine QEMU/KVM, VT-x/IOMMU setup and bridge helper ([manager source](backend/virtualization/)) |
 | [alpine/install.sh](alpine/install.sh) | Guided/unattended installer that runs the component scripts below in order with your values |
 | [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |
 | [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |
@@ -122,4 +122,5 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 After completing the guides, test SSH, the homepage, Portainer, the deployment log, browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
 The documentation reflects the existing Alpine host configuration and repository implementation. The full clean-install sequence still requires a practical test on a spare USB or VM before treating it as a disaster-recovery rehearsal.
+
 

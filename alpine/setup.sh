@@ -2,6 +2,8 @@
 set -eu
 umask 022
 cd "$(dirname "$0")"
+SOURCES="$(pwd)/../backend/launcher"
+for f in host.py metadata.py known_hosts; do test -f "$SOURCES/$f" || { echo "Missing $SOURCES/$f; copy the matching backend/ beside alpine/."; exit 1; }; done
 dir=/etc/valkyrie-host
 svc=/etc/init.d/valkyrie-home
 archive=/media/usb/valkyrie.apkovl.tar.gz
@@ -13,8 +15,8 @@ if [ "${1:-}" = refresh ]; then
     [ -d "$dir" ] && [ -e "$svc" ] || { echo 'Homepage launcher not installed; run without refresh first.'; exit 1; }
     changed=0
     for f in host.py metadata.py known_hosts; do
-        cmp -s "$f" "$dir/$f" && continue
-        cp "$f" "$dir/$f.new" && mv "$dir/$f.new" "$dir/$f"
+        cmp -s "$SOURCES/$f" "$dir/$f" && continue
+        cp "$SOURCES/$f" "$dir/$f.new" && mv "$dir/$f.new" "$dir/$f"
         lbu include "$dir/$f"
         changed=1
         echo "Updated $dir/$f"
@@ -39,7 +41,7 @@ if [ ! -d "$dir" ]; then
     if id valhome >/dev/null 2>&1; then echo 'Account valhome exists, inspect first'; exit 1; fi
     adduser -S -D -H -s /sbin/nologin valhome
     mkdir "$dir"
-    cp host.py known_hosts metadata.py "$dir/"
+    cp "$SOURCES/host.py" "$SOURCES/known_hosts" "$SOURCES/metadata.py" "$dir/"
     ssh-keygen -q -t ed25519 -N '' -C valkyrie-readonly -f "$dir/deploy_key"
     chmod 600 "$dir/deploy_key"
 fi
@@ -66,3 +68,4 @@ for path in "$dir"/* "$svc" /etc/runlevels/default/valkyrie-home /etc/passwd; do
 done
 rc-service valkyrie-home start
 echo 'Check /var/log/valkyrie-home.log for Saved on USB before reboot.'
+

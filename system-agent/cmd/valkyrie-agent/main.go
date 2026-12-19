@@ -40,9 +40,80 @@ func (l peerListener) Accept() (net.Conn, error) {
                 cred, _ = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
             })
         }
-        if err == nil && cred != nil && (cred.Uid == l.uid || cred.Uid == 0) { return c, nil }
+        if err == nil && cred != nil && (cred.Uid == l.uid || cred.Uid == 0) { return &peerConn{Conn:c, uid:cred.Uid}, nil }
         c.Close()
     }
+}
+
+type peerConn struct {
+    net.Conn
+    uid uint32
+}
+type peerUIDKey struct{}
+
+func connectionContext(ctx context.Context, conn net.Conn) context.Context {
+    if peer, ok := conn.(*peerConn); ok {
+        return context.WithValue(ctx, peerUIDKey{}, peer.uid)
+    }
+    return ctx
+}
+func isRootPeer(ctx context.Context) bool {
+    uid, ok := ctx.Value(peerUIDKey{}).(uint32)
+    return ok && uid == 0
+}
+
+// Only the trusted root installer can request these two fixed actions.
+type powerController struct {
+    mu sync.Mutex
+    pending bool
+    run func(context.Context, string) error
+}
+
+func runPower(ctx context.Context, action string) error {
+    var path string
+    switch action {
+    case "reboot": path = "/sbin/reboot"
+    case "poweroff": path = "/sbin/poweroff"
+    default: return errors.New("invalid power action")
+    }
+    ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+    defer cancel()
+    cmd := exec.CommandContext(ctx, path)
+    cmd.Env = []string{"PATH=/sbin:/usr/sbin:/bin:/usr/bin", "LANG=C"}
+    return cmd.Run()
+}
+
+func (p *powerController) serve(w http.ResponseWriter, r *http.Request) {
+    if !isRootPeer(r.Context()) {
+        jsonReply(w,403,map[string]bool{"ok":false}); return
+    }
+    if p == nil {
+        jsonReply(w,503,map[string]bool{"ok":false}); return
+    }
+    if r.Method == "GET" {
+        jsonReply(w,200,map[string]bool{"ok":true}); return
+    }
+    body, err := io.ReadAll(http.MaxBytesReader(w,r.Body,8))
+    action := string(body)
+    if err != nil || (action != "reboot" && action != "poweroff") {
+        jsonReply(w,400,map[string]bool{"ok":false}); return
+    }
+    p.mu.Lock()
+    if p.pending {
+        p.mu.Unlock()
+        jsonReply(w,409,map[string]bool{"ok":false}); return
+    }
+    p.pending = true
+    p.mu.Unlock()
+    if err := p.run(r.Context(),action); err != nil {
+        log.Printf("Power action failed: %s",action)
+        p.mu.Lock()
+        p.pending = false
+        p.mu.Unlock()
+        jsonReply(w,500,map[string]bool{"ok":false}); return
+    }
+    log.Printf("Power action requested: %s",action)
+    jsonReply(w,202,map[string]bool{"ok":true})
 }
 
 type binding struct {
@@ -161,7 +232,7 @@ func jsonReply(w http.ResponseWriter, status int, v any) {
     _ = json.NewEncoder(w).Encode(v)
 }
 
-func handler(v *verifier, client *http.Client) http.Handler {
+func handler(v *verifier, client *http.Client, power *powerController) http.Handler {
     // Exact allowlist; no prefix routing or user-controlled command arguments.
     return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
         if r.URL.RawQuery!="" || r.URL.RawPath!="" { http.NotFound(w,r); return }
@@ -172,6 +243,9 @@ func handler(v *verifier, client *http.Client) http.Handler {
             items,err:=inventory(r.Context(),client)
             if err!=nil { jsonReply(w,503,map[string]any{"available":false,"containers":[]container{}}); return }
             jsonReply(w,200,map[string]any{"available":true,"containers":items})
+        case (r.Method=="POST" && r.URL.Path=="/internal/power") ||
+            (r.Method=="GET" && r.URL.Path=="/internal/power/health"):
+            power.serve(w,r)
         case r.Method=="POST" && r.URL.Path=="/internal/verify":
             p,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,512))
             defer clear(p)
@@ -201,7 +275,8 @@ func main() {
     defer ln.Close()
     if err=os.Chown(socketPath,0,gid); err!=nil { log.Fatal(err) }
     if err=os.Chmod(socketPath,0660); err!=nil { log.Fatal(err) }
-    server:=&http.Server{Handler:handler(&verifier{check:pam},dockerClient()),ReadHeaderTimeout:3*time.Second,
+    server:=&http.Server{Handler:handler(&verifier{check:pam},dockerClient(),&powerController{run:runPower}),ConnContext:connectionContext,ReadHeaderTimeout:3*time.Second,
         ReadTimeout:5*time.Second,WriteTimeout:20*time.Second,IdleTimeout:5*time.Second,MaxHeaderBytes:4096}
     log.Fatal(server.Serve(peerListener{ln,uint32(uid)}))
 }
+

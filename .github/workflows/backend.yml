@@ -1,9 +1,9 @@
 name: Backend API
 on:
   push:
-    paths: ['backend/**', 'alpine/services/**', 'alpine/installer/portal.py', 'alpine/installer/test_portal.py', 'alpine/install.sh', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'alpine/**', '.github/workflows/backend.yml']
   pull_request:
-    paths: ['backend/**', 'alpine/services/**', 'alpine/installer/portal.py', 'alpine/installer/test_portal.py', 'alpine/install.sh', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'alpine/**', '.github/workflows/backend.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,14 +17,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: python -m pip install -r backend/requirements-dev.txt aiohttp
       - working-directory: backend
         run: python -m unittest discover -s tests -v
-      - working-directory: alpine/installer
-        run: python -m unittest -v test_portal
       - run: |
-          for script in alpine/install.sh alpine/services/source-layout.sh alpine/services/setup-api-stack.sh alpine/services/backend.openrc; do
-            sh -n "$script"
-          done
+          (cd backend/gateway && python -m unittest -v test_portal && node --test test_portal_client.js)
+          (cd backend/docker && python -m unittest -v test_controls)
+          (cd backend/files && python -m unittest -v test_fmd && node --test test_ui.js test_shell.js)
+          (cd backend/virtualization && python -m unittest -v test_vmd)
+          (cd backend/terminal && python -m unittest -v test_terminal_connector)
+        shell: bash
+      - run: |
+          find alpine -type f \( -name '*.sh' -o -name '*.openrc' -o -name '*-openrc' -o -name openrc \) -exec sh -c 'for f do sh -n "$f" || exit 1; done' sh {} +
           sh alpine/services/test-source-layout.sh
 # Tests only. Installation of trusted infrastructure is an explicit local operation.

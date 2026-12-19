@@ -139,12 +139,12 @@ Review the source in the private GitHub repository at the commit printed above. 
 ```sh
 doas cat "$work/alpine/installer/setup.sh"
 doas cat "$work/alpine/installer/openrc"
-doas cat "$work/alpine/installer/auth.py"
-doas cat "$work/alpine/installer/server.py"
-doas cat "$work/alpine/installer/index.html"
-doas cat "$work/alpine/installer/portal-setup.sh" "$work/alpine/installer/portal.py" "$work/alpine/installer/portal-openrc"
-doas cat "$work/alpine/installer/portal-login.html" "$work/alpine/installer/portal-terminal.html" "$work/alpine/installer/portal-bridge.html" "$work/alpine/installer/portal-terminal-shim.js"
-doas cat "$work/alpine/installer/terminal-setup.sh" "$work/alpine/installer/terminal-openrc" "$work/alpine/installer/terminal-connect.sh"
+doas cat "$work/backend/authentication/auth.py"
+doas cat "$work/backend/docker/server.py"
+doas cat "$work/backend/docker/index.html"
+doas cat "$work/alpine/installer/portal-setup.sh" "$work/backend/gateway/portal.py" "$work/alpine/installer/portal-openrc"
+doas cat "$work/backend/gateway/portal-login.html" "$work/backend/gateway/portal-terminal.html" "$work/backend/gateway/portal-bridge.html" "$work/backend/gateway/portal-terminal-shim.js"
+doas cat "$work/alpine/installer/terminal-setup.sh" "$work/alpine/installer/terminal-openrc" "$work/backend/terminal/terminal-connect.sh"
 doas cat "$work/alpine/installer/https-setup.sh" "$work/alpine/installer/https-openrc" "$work/alpine/installer/https-nginx.conf"
 ```
 
@@ -176,7 +176,7 @@ git pull --ff-only origin master
 git log -1 --oneline
 ```
 
-If you already have a local clone, open that folder and start at git switch master. Review the files under alpine/installer before transferring them. The repo is private, so an unauthenticated public download URL will not work.
+If you already have a local clone, open that folder and start at git switch master. Review alpine/installer and the corresponding backend sources before transferring them. The repo is private, so an unauthenticated public download URL will not work.
 
 ### 3.2 Copy the installer to the server
 
@@ -186,10 +186,11 @@ Still on your computer, ensure the planned destination is unused:
 ssh bubun@valkyrie.local "test ! -e /tmp/valkyrie-installer-src"
 ```
 
-If the destination already exists, choose a new unused name and change it in both commands below. Copy the entire installer directory:
+If the destination already exists, choose a new unused name and change it in both commands below. Create the destination and copy the three matching source directories:
 
 ```sh
-scp -O -r alpine/installer bubun@valkyrie.local:/tmp/valkyrie-installer-src
+ssh bubun@valkyrie.local "mkdir /tmp/valkyrie-installer-src"
+scp -O -r alpine backend system-agent bubun@valkyrie.local:/tmp/valkyrie-installer-src/
 ssh bubun@valkyrie.local
 ```
 
@@ -201,10 +202,10 @@ You are now in the **server terminal**:
 
 ```sh
 ls -l /tmp/valkyrie-installer-src
-doas sh /tmp/valkyrie-installer-src/setup.sh
+doas sh /tmp/valkyrie-installer-src/alpine/install.sh
 ```
 
-The directory listing should show setup.sh, server.py, auth.py, index.html, power.html, openrc and the terminal setup/service scripts. Expect the same service status and certificate fingerprint described in section 2. Continue to verification.
+The directory listing should show alpine, backend and system-agent as siblings. Keep the existing hostname and select the console component (and its prerequisites if missing). Answer yes to Update its files on existing installations. Expect the same service status and certificate fingerprint described in section 2. Continue to verification.
 
 ## 4. Verify and open the interface
 
@@ -609,15 +610,15 @@ If the system installation was not saved, restore the boot USB configuration or 
 | Path | Purpose |
 | --- | --- |
 | [setup.sh](setup.sh) | Installs and saves the host service |
-| [server.py](server.py) | HTTPS interface, storage validation, deployment and boot restore |
-| [auth.py](auth.py) | Password authentication via PAM |
-| [index.html](index.html) | Form, preview, password prompt and live output |
+| [server.py](../../backend/docker/server.py) | HTTPS interface, storage validation, deployment and boot restore |
+| [auth.py](../../backend/authentication/auth.py) | Password authentication via PAM |
+| [index.html](../../backend/docker/index.html) | Form, preview, password prompt and live output |
 | [openrc](openrc) | Installer OpenRC service definition |
-| [power.html](power.html) | Password confirmation for power actions |
-| [terminal-setup.sh](terminal-setup.sh), [terminal-openrc](terminal-openrc), [terminal-connect.sh](terminal-connect.sh) | Private Unix-socket ttyd service running as bubun; attaches to tmux |
-| [portal-setup.sh](portal-setup.sh), [portal.py](portal.py), [portal-openrc](portal-openrc) | Trusted PAM verification and RAM-only browser sessions; revocable terminal WebSockets |
+| [power.html](../../backend/docker/power.html) | Password confirmation for power actions |
+| [terminal-setup.sh](terminal-setup.sh), [terminal-openrc](terminal-openrc), [terminal-connect.sh](../../backend/terminal/terminal-connect.sh) | Private Unix-socket ttyd service running as bubun; attaches to tmux |
+| [portal-setup.sh](portal-setup.sh), [portal.py](../../backend/gateway/portal.py), [portal-openrc](portal-openrc) | Trusted PAM verification and RAM-only browser sessions; revocable terminal WebSockets |
 | [https-setup.sh](https-setup.sh), [https-openrc](https-openrc), [https-nginx.conf](https-nginx.conf) | Dedicated TLS reverse proxy and HTTP redirect |
-| [test_controls.py](test_controls.py) | Simulated password and host-power tests; never executes actual shutdown |
+| [test_controls.py](../../backend/docker/test_controls.py) | Simulated password and host-power tests; never executes actual shutdown |
 | `/etc/valkyrie-install/` | Installed source, IP and TLS certificate/key |
 | `/etc/pam.d/valkyrie-install` | Dedicated PAM configuration |
 | `/etc/init.d/valkyrie-install` | Installed OpenRC service |
@@ -687,7 +688,7 @@ Close and reopen the panel while the command runs. You should see the same shell
 
 ### 12.4 Reboot or power off the server
 
-The reboot and power buttons open the separate HTTPS confirmation page at the verified installer origin (9444). Confirm the desired action with the current Alpine admin password. Signing in to the dashboard does not authorize a power action. The same fresh confirmation requirement applies to each Compose installation. Test opening and cancelling the confirmation page without submitting unless a shutdown or reboot is intended.
+The reboot and power buttons open the separate HTTPS confirmation page at the verified installer origin (9444). Confirm the desired action with the current Alpine admin password. Signing in to the dashboard does not authorize a power action. The same fresh confirmation requirement applies to each Compose installation. Test opening and cancelling the confirmation page without submitting unless a shutdown or reboot is intended. With both console and API upgraded, the trusted installer invokes the Go agent through its root-only Unix socket. If that agent fails, the request fails closed. See [the API/agent guide](../services/README.md) for non-destructive health checks and rollback.
 
 ## 13. Secure integrated dashboard
 
@@ -703,7 +704,7 @@ For an existing system, SSH into Valkyrie and obtain the reviewed latest master 
 
 ```sh
 doas cat "$work/alpine/installer/portal-setup.sh"
-doas cat "$work/alpine/installer/portal.py"
+doas cat "$work/backend/gateway/portal.py"
 doas cat "$work/alpine/installer/terminal-openrc"
 doas cat "$work/alpine/installer/https-nginx.conf"
 doas sh "$work/alpine/installer/portal-setup.sh"
@@ -761,4 +762,5 @@ The homepage UI deploys automatically from master through GitHub Actions. Root-l
 
 ## Optional Backend API and System Agent
 
-The secure gateway can delegate login verification and read-only overview data to the new private API/agent pair. See [installation, verification and rollback](../services/README.md). The Compose installer and power controls remain on the existing service and retain per-operation password confirmation. The same HTTPS hostname and session-proof protections are used.
+The secure gateway can delegate login verification and read-only overview data to the new private API/agent pair. See [installation, verification and rollback](../services/README.md). The Compose installer and power confirmation remain on the existing service with per-operation password verification. With both console and API updated, the fixed power commands are executed by the Go agent; there is no public power API. The same HTTPS hostname and session-proof protections are used.
+

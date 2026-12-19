@@ -3,6 +3,8 @@ package main
 import (
     "context"
     "encoding/json"
+    "errors"
+    "net"
     "net/http"
     "net/http/httptest"
     "strings"
@@ -10,7 +12,7 @@ import (
 )
 
 func TestNoGenericCommandsOrForwarding(t *testing.T) {
-    h := handler(&verifier{check: func(context.Context, []byte) bool { t.Fatal("Unexpected PAM call"); return false }}, nil)
+    h := handler(&verifier{check: func(context.Context, []byte) bool { t.Fatal("Unexpected PAM call"); return false }}, nil, nil)
     for _, req := range []struct{ method, path string }{
         {"POST","/v1/health"},{"POST","/v1/docker/containers"},{"GET","/v1/docker/containers?all=0"},
         {"POST","/v1/exec"},{"POST","/v1/system/reboot"},{"GET","/internal/verify"},{"GET","/containers/json"},
@@ -23,7 +25,7 @@ func TestNoGenericCommandsOrForwarding(t *testing.T) {
 
 func TestPAMLimits(t *testing.T) {
     calls:=0
-    h:=handler(&verifier{check:func(_ context.Context,p []byte)bool{calls++;return string(p)=="test"}},nil)
+    h:=handler(&verifier{check:func(_ context.Context,p []byte)bool{calls++;return string(p)=="test"}},nil,nil)
     for _,p:=range []string{"", "bad\n",strings.Repeat("x",513)} {
         w:=httptest.NewRecorder()
         h.ServeHTTP(w,httptest.NewRequest("POST","/internal/verify",strings.NewReader(p)))
@@ -61,4 +63,42 @@ func (t rewriteTransport) RoundTrip(r *http.Request)(*http.Response,error){
     req,err:=http.NewRequestWithContext(r.Context(),r.Method,t.base+r.URL.RequestURI(),nil)
     if err!=nil{return nil,err}
     return http.DefaultTransport.RoundTrip(req)
+}
+
+
+func TestRootOnlyPower(t *testing.T) {
+    calls := 0
+    fail := true
+    p := &powerController{run:func(_ context.Context, action string) error {
+        calls++
+        if action != "poweroff" && action != "reboot" { t.Fatal("Invalid action executed") }
+        if fail { return errors.New("simulated failure") }
+        return nil
+    }}
+    h := handler(nil,nil,p)
+    request := func(method,path,body string, peer *peerConn, status int) {
+        r := httptest.NewRequest(method,path,strings.NewReader(body))
+        r.Header.Set("X-UID","0")
+        if peer != nil { r = r.WithContext(connectionContext(r.Context(),peer)) }
+        w := httptest.NewRecorder()
+        h.ServeHTTP(w,r)
+        if w.Code != status { t.Fatalf("%s %s: got %d, want %d",method,path,w.Code,status) }
+    }
+    c1,c2 := net.Pipe()
+    defer c1.Close()
+    defer c2.Close()
+    root := &peerConn{Conn:c1,uid:0}
+    api := &peerConn{Conn:c1,uid:1234}
+    request("GET","/internal/power/health","",nil,403)
+    request("POST","/internal/power","reboot",api,403)
+    request("POST","/internal/power","poweroff",nil,403)
+    request("GET","/internal/power/health","",root,200)
+    request("POST","/internal/power","reboot;sh",root,400)
+    request("POST","/internal/power","anything",root,400)
+    if calls != 0 { t.Fatal("Health or unauthorized action executed") }
+    request("POST","/internal/power","reboot",root,500)
+    fail = false
+    request("POST","/internal/power","poweroff",root,202)
+    request("POST","/internal/power","reboot",root,409)
+    if calls != 2 { t.Fatalf("Unexpected runner calls: %d",calls) }
 }

@@ -153,7 +153,7 @@ describe() {
         console)   echo 'HTTPS login, Compose installer (9444), browser terminal (9445), power buttons' ;;
         vm)        echo 'Virtual machines with QEMU/KVM (9446): create from ISO, browser console, NAT/bridge/routed networking' ;;
         files)     echo 'File manager (9447): browse your home folder, drag-and-drop file and folder uploads' ;;
-        api)       echo 'Private FastAPI backend and Go agent: password verification, live metrics, Docker inventory' ;;
+        api)       echo 'Private FastAPI backend and Go agent: password verification, metrics, Docker inventory, fixed power actions' ;;
     esac
 }
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -242,9 +242,15 @@ selected portainer && need portainer docker
 selected console && { need console base; need console docker; need console homepage; }
 selected vm && need vm console
 selected files && need files console
+SOURCE_SCOPE=
 if selected api; then
     need api console
-    sh "$SRC/services/source-layout.sh" check "$SOURCE_ROOT" || die 'The api component requires all three source directories. See alpine/README.md.'
+    SOURCE_SCOPE=api
+elif selected homepage || selected console || selected vm || selected files; then
+    SOURCE_SCOPE=backend
+fi
+if [ -n "$SOURCE_SCOPE" ]; then
+    sh "$SRC/services/source-layout.sh" check "$SOURCE_ROOT" "$SOURCE_SCOPE" || die 'Application source siblings are required. See alpine/README.md.'
 fi
 
 say
@@ -283,13 +289,20 @@ trap '[ -n "$STAGE_ROOT" ] && rm -rf "$STAGE_ROOT"' EXIT INT TERM
 STAGE="$STAGE_ROOT/alpine"
 mkdir "$STAGE"
 cp -R "$SRC"/. "$STAGE"/
-# The application sources remain siblings of Alpine. No host-specific
-# substitutions are applied to the independent backend or Go module.
-if selected api; then
-    sh "$STAGE/services/source-layout.sh" stage "$SOURCE_ROOT" "$STAGE_ROOT" || die 'Could not stage API sources.'
+# Application sources remain siblings of Alpine. FastAPI and Go are staged
+# unchanged; legacy templates still receive reference-host substitutions.
+if [ -n "$SOURCE_SCOPE" ]; then
+    sh "$STAGE/services/source-layout.sh" stage "$SOURCE_ROOT" "$STAGE_ROOT" "$SOURCE_SCOPE" || die 'Could not stage application sources.'
 fi
 find "$STAGE" -name 'test_*' -exec rm -f {} +
-find "$STAGE" -type f ! -name install.sh ! -name '*.md' ! -name '*.example' | while IFS= read -r f; do
+# Existing legacy services contain reference host values. Customize only the
+# Alpine integration and explicitly staged legacy modules, not FastAPI or Go.
+{
+    find "$STAGE" -type f ! -name install.sh ! -name '*.md' ! -name '*.example'
+    if [ -n "$SOURCE_SCOPE" ]; then
+        find "$STAGE_ROOT/backend" -mindepth 2 -type f
+    fi
+} | while IFS= read -r f; do
     sed -i -e "s#valkyrie\\.apkovl\\.tar\\.gz#$V_HOST.apkovl.tar.gz#g" \
            -e "s#valkyrie\\.local#$V_HOST.local#g" \
            -e "s#192\\.168\\.1\\.100#$V_IP#g" \
@@ -477,4 +490,5 @@ fi
 say
 say "Your answers are saved in $SAVED_CONF and on the boot USB."
 say "Finally, test that everything comes back after a restart:  ${B}doas reboot${N}"
+
 
