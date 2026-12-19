@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Docker installer](04-docker-installer.md)
 
-The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. Port 9444 is reserved for the installer link and will not appear as a duplicate service card.
+The homepage is a lightweight Django application served by Waitress at port 80. It lists configured local services and discovers HTTP/HTTPS listeners and Docker-published TCP ports. The left sidebar includes **Deployment logs** and **Docker install**. The fixed top bar displays the actual server hostname in uppercase and links to the browser terminal, reboot and power-off controls. Ports 9444 and 9445 are reserved for the administrative interfaces and do not appear as service cards. Install the trusted host services using [the installer README](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off); a homepage-only CI/CD deployment cannot install them.
 
 ## 1. Prepare the private GitHub repository
 
@@ -97,7 +97,7 @@ Example link:
 }
 ```
 
-Configured apps can appear offline until installed. An active service deleted from the links list can be rediscovered. To hide it from the overview, also add its TCP port to `exclude_ports`. Port 9444 is always excluded by the discovery code.
+Configured apps can appear offline until installed. An active service deleted from the links list can be rediscovered. To hide it from the overview, also add its TCP port to `exclude_ports`. Ports 9444 and 9445 are always excluded by the discovery code.
 
 A server-specific override is supported. It replaces the complete Git-managed JSON file, and is useful for settings that should remain unique to this server:
 

@@ -1,5 +1,6 @@
 from .discovery import FEED
 import json
+import socket
 from pathlib import Path
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -16,7 +17,7 @@ def snapshot():
 
 @require_safe
 def index(request):
-    return render(request, 'index.html', {'title':snapshot()['title']})
+    return render(request, 'index.html', {'title':snapshot()['title'], 'hostname':socket.gethostname().upper()})
 
 @require_safe
 def services(request):

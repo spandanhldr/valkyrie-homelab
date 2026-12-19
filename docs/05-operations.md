@@ -16,6 +16,7 @@ doas docker ps
 doas rc-service valkyrie-home status
 doas rc-service portainer-usb status
 doas rc-service valkyrie-install status
+doas rc-service valkyrie-terminal status
 ```
 
 A service can be intentionally absent if you skipped its installation guide. Check memory use and USB free space. Diskless services can run out of RAM even if the SSD has free space. Docker's data root and default containerd storage share RAM unless separately configured.
@@ -28,6 +29,7 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Homepage | `wget -qO- http://127.0.0.1/api/services/` returns JSON with scan time |
 | Portainer | Container is running and the administration page opens on 9443 |
 | Installer | HTTPS on 9444 opens, password prompt works, mounted destinations are available |
+| Terminal | HTTPS on 9445 opens, SSH login prompts for bubun password |
 | Current release | `doas tail -n 30 /var/log/valkyrie-home.log` reports Healthy homepage and Saved on USB |
 
 ### Deployment history
@@ -57,7 +59,7 @@ sync
 Check the boot archive when adding custom startup services:
 
 ```sh
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-host|valkyrie-home|valkyrie-install|portainer-usb'
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-host|valkyrie-home|valkyrie-install|valkyrie-terminal|portainer-usb'
 ```
 
 Do not include large Docker state directories in lbu. Application data and container images need separate persistence and backups.
@@ -186,6 +188,21 @@ doas cat /etc/pam.d/valkyrie-install
 The setup requires 192.168.1.100 and the bubun account. Verify the client URL and certificate. The password is the Alpine account password, distinct from Portainer's admin password or the root password. After five failures, wait one minute before trying again. If needed, inspect the PAM and Linux-PAM package configuration using the local console. Never disable authentication or switch the page to plain HTTP.
 
 If opening via IP, use `https://192.168.1.100:9444/`. Requests enforce the configured host and origin.
+
+### Terminal button or power controls do not work
+
+The new top bar can deploy before the trusted host services are installed. Follow [the manual host update](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off). Check:
+
+```sh
+doas rc-service valkyrie-install status
+doas rc-service valkyrie-terminal status
+doas rc-service sshd status
+doas tail -n 50 /var/log/valkyrie-terminal.log
+doas tail -n 50 /var/log/valkyrie-install.log
+doas netstat -lntp | grep -E ':(9444|9445) '
+```
+
+Check the respective certificate fingerprints from SSH before entering passwords. The terminal accepts the SSH login for bubun; password authentication must be enabled for that account on local SSH. Power controls reject an incorrect password or a running Compose operation. Use SSH to check state if the server disconnects after confirming a requested reboot. Do not repeatedly submit a power action if its outcome is unknown.
 
 ### USB or SSD storage is disabled
 

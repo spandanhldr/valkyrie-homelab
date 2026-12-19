@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+description="Valkyrie browser SSH terminal"
+command=/usr/bin/ttyd
+command_user="valterm:valterm"
+directory=/
+ip=$(cat /etc/valkyrie-terminal/ip)
+command_args="--interface $ip --port 9445 --ssl --ssl-cert /etc/valkyrie-terminal/cert.pem --ssl-key /etc/valkyrie-terminal/key.pem --check-origin --writable --max-clients 2 /etc/valkyrie-terminal/connect.sh"
+command_background=yes
+pidfile=/run/valkyrie-terminal.pid
+error_log=/var/log/valkyrie-terminal.log
+depend() {
+    need sshd
+    after networking
+}
+start_pre() {
+    ip -4 addr show | grep -Fq "inet $ip/" || return 1
+    test -s /etc/valkyrie-terminal/known_hosts
+}

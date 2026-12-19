@@ -14,8 +14,8 @@ id bubun >/dev/null
 umask 077
 mkdir -p "$dir"
 chmod 700 "$dir"
-cp index.html server.py auth.py "$dir/"
-chmod 600 "$dir/auth.py" "$dir/index.html" "$dir/server.py"
+cp index.html server.py auth.py power.html "$dir/"
+chmod 600 "$dir/power.html" "$dir/auth.py" "$dir/index.html" "$dir/server.py"
 echo "$ip" > "$dir/ip"
 mkdir -p /etc/pam.d
 printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' > /etc/pam.d/valkyrie-install
@@ -40,3 +40,5 @@ sleep 2
 rc-service valkyrie-install status
 openssl x509 -in "$dir/cert.pem" -noout -fingerprint -sha256
 echo "Verify this fingerprint at https://valkyrie.local:9444/ before using your bubun password."
+
+sh terminal-setup.sh

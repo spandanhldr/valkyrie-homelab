@@ -8,6 +8,7 @@ import django
 os.environ['DJANGO_SETTINGS_MODULE']='homepage.settings'
 django.setup()
 from django.test import Client
+from unittest.mock import patch
 from homepage import discovery as d
 
 class HomepageTests(unittest.TestCase):
@@ -17,12 +18,21 @@ class HomepageTests(unittest.TestCase):
         ports=[x['port'] for x in cfg['links']]
         self.assertEqual(len(ports),len(set(ports)))
         self.assertTrue(cfg['title'].strip())
+        self.assertTrue({9444,9445}.issubset(cfg['exclude_ports']))
 
     def test_lan(self):
         c=Client(HTTP_HOST='valkyrie.local')
         self.assertContainsPage(c.get('/'))
         self.assertIn('services',c.get('/api/services/').json())
         self.assertEqual(c.get('/',REMOTE_ADDR='203.0.113.5').status_code,403)
+
+    def test_host_controls(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        with patch('homepage.views.socket.gethostname',return_value='valkyrie'):
+            page=c.get('/').content
+        for value in (b'VALKYRIE',b'id="terminalButton"',b':9445/',b'/power/reboot',b'/power/poweroff'):
+            self.assertIn(value,page)
+        self.assertEqual(c.post('/power/reboot').status_code,404)
 
     def assertContainsPage(self,response):
         self.assertEqual(response.status_code,200)

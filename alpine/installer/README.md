@@ -22,6 +22,7 @@ If hostname resolution is unavailable, use [https://192.168.1.100:9444/](https:/
 - [Understand progress and authentication](#9-understand-progress-and-authentication)
 - [Troubleshooting](#10-troubleshooting)
 - [File layout and maintenance](#11-file-layout-and-maintenance)
+- [Host controls: terminal, reboot and power-off](#12-host-controls-terminal-reboot-and-power-off)
 
 ## 1. Prerequisites
 
@@ -37,7 +38,8 @@ This README starts with an Alpine Linux host. If you have not installed Alpine y
 | Docker | Running Docker Engine and Compose CLI plugin |
 | Python | Python 3 |
 | Optional SSD | Mounted Linux filesystem at `/mnt/ssd` |
-| Ports | TCP 9444 free |
+| Ports | TCP 9444 and 9445 free (or occupied by the existing Valkyrie services on update) |
+| Local SSH | sshd running on TCP 22, with bubun password login permitted on loopback |
 
 Throughout this guide, **server terminal** means an SSH session on Valkyrie. **Client terminal** means PowerShell, Git Bash or a Linux/macOS terminal on your laptop or desktop. **Browser** means a browser on that client. Copy commands without the surrounding Markdown code fences.
 
@@ -68,7 +70,7 @@ doas docker compose version
 python3 --version
 mount | grep ' /media/usb '
 ls -lh /media/usb/valkyrie.apkovl.tar.gz
-doas netstat -lntp | grep ':9444 ' || true
+doas netstat -lntp | grep -E ':(9444|9445) ' || true
 ```
 
 Check that:
@@ -77,7 +79,7 @@ Check that:
 - The doas command reports UID 0.
 - Docker reports both Client and Server, and Compose prints its version.
 - Python is installed and the USB boot archive exists.
-- Port 9444 is unused on a fresh install. On an upgrade it may already belong to valkyrie-install.
+- Ports 9444 and 9445 are unused on a fresh install. On an upgrade they may already belong to valkyrie-install and valkyrie-terminal.
 
 If Python is absent, install it on the server:
 
@@ -146,7 +148,7 @@ doas sh "$work/alpine/installer/setup.sh"
 
 The setup installs OpenSSL and Linux PAM, copies the installer to `/etc/valkyrie-install`, creates a PAM service for bubun, generates a self-signed TLS certificate if one does not exist, registers the OpenRC service, saves the package cache/configuration to USB and restarts the service. An existing certificate is retained, and the former installer token (if present) is removed. Existing Docker project directories are left in place.
 
-Expected output includes a started service status and a SHA256 certificate fingerprint. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
+Setup also installs ttyd and provisions the separate browser SSH terminal service using a newly generated certificate. Expected output includes two started service statuses and two SHA256 certificate fingerprints (one for each HTTPS interface). See section 12 for usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
 
 ## 3. Alternative installation from your computer
 
@@ -194,7 +196,7 @@ ls -l /tmp/valkyrie-installer-src
 doas sh /tmp/valkyrie-installer-src/setup.sh
 ```
 
-The directory listing should show setup.sh, server.py, auth.py, index.html and openrc. Expect the same service status and certificate fingerprint described in section 2. Continue to verification.
+The directory listing should show setup.sh, server.py, auth.py, index.html, power.html, openrc and the terminal setup/service scripts. Expect the same service status and certificate fingerprint described in section 2. Continue to verification.
 
 ## 4. Verify and open the interface
 
@@ -206,7 +208,7 @@ In the server terminal:
 doas rc-service valkyrie-install status
 doas rc-update show default | grep valkyrie-install
 doas netstat -lntp | grep ':9444 '
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-install|pam.d/valkyrie-install'
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-install|valkyrie-terminal|pam.d/valkyrie-install'
 doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -subject -fingerprint -sha256 -dates
 ```
 
@@ -214,7 +216,7 @@ Expected results:
 
 - Service status is started and default runlevel contains valkyrie-install.
 - TCP 192.168.1.100:9444 is listening.
-- The archive contains the installer files, the OpenRC service and runlevel registration, and the PAM configuration.
+- The archive contains the installer files, the OpenRC service and runlevel registration, PAM configuration, and terminal service files.
 - The certificate subject identifies valkyrie.local; note the SHA256 fingerprint and expiration.
 
 Test HTTPS from the server using its public certificate as the trust anchor:
@@ -602,10 +604,16 @@ If the system installation was not saved, restore the boot USB configuration or 
 | [server.py](server.py) | HTTPS interface, storage validation, deployment and boot restore |
 | [auth.py](auth.py) | Password authentication via PAM |
 | [index.html](index.html) | Form, preview, password prompt and live output |
-| [openrc](openrc) | OpenRC service definition |
+| [openrc](openrc) | Installer OpenRC service definition |
+| [power.html](power.html) | Password confirmation for power actions |
+| [terminal-setup.sh](terminal-setup.sh), [terminal-openrc](terminal-openrc), [terminal-connect.sh](terminal-connect.sh) | Separate ttyd service and fixed local SSH login |
+| [test_controls.py](test_controls.py) | Simulated password and host-power tests; never executes actual shutdown |
 | `/etc/valkyrie-install/` | Installed source, IP and TLS certificate/key |
 | `/etc/pam.d/valkyrie-install` | Dedicated PAM configuration |
 | `/etc/init.d/valkyrie-install` | Installed OpenRC service |
+| `/etc/valkyrie-terminal/` | Terminal certificate, private key, fixed SSH host pin and connector |
+| `/etc/init.d/valkyrie-terminal` | Browser terminal OpenRC service |
+| `/var/log/valkyrie-terminal.log` | Terminal service diagnostics |
 | `/var/log/valkyrie-install.log` | Temporary service errors |
 | `/media/usb/valkyrie.apkovl.tar.gz` | Saved Alpine boot configuration |
 
@@ -614,3 +622,64 @@ After changing the host setup, save pending system changes using doas apk cache 
 Changes to alpine/installer are intentionally installed manually with section 2 or 3. They are not applied by the homepage's GitHub Actions deployment. Update this README and the appropriate wiki references in the same commit when installer behavior changes. See [repository instructions](../../AGENTS.md).
 
 Related docs: [Home](../../README.md) · [Operations and recovery](../../docs/05-operations.md) · [Docker Compose trust model](https://docs.docker.com/compose/trust-model/).
+
+## 12. Host controls: terminal, reboot and power-off
+
+The homepage's fixed top bar displays the actual Linux hostname in uppercase, with terminal, reboot and power-off icons on the right. The Compose installer uses the same navigation. The homepage itself never receives passwords, executes commands or controls power. The links open trusted HTTPS pages in separate tabs.
+
+### 12.1 Enable the host buttons on an existing server
+
+A homepage update from GitHub will show the buttons automatically. It does not provision the privileged backend. Follow **[section 2](#2-install-or-update-from-the-existing-server)** (or section 3 for a fresh server) to download the reviewed master source and run setup.sh. That setup installs the updated power confirmation page, ttyd and its separate OpenRC service, and saves both services to the USB boot archive.
+
+If the installer update succeeded but the terminal setup failed, inspect the error and rerun just the terminal setup from the same reviewed checkout:
+
+```sh
+doas sh "$work/alpine/installer/terminal-setup.sh"
+```
+
+For the alternate SCP installation route, use `doas sh /tmp/valkyrie-installer-src/terminal-setup.sh`. The first command assumes the work variable from section 2 is still set. The terminal setup requires the community repository's ttyd package, the host's ED25519 SSH public key and a running sshd service. It creates the dedicated system account valterm with no admin groups.
+
+### 12.2 Verify the two HTTPS endpoints before password entry
+
+In the server SSH terminal:
+
+```sh
+doas rc-service valkyrie-install status
+doas rc-service valkyrie-terminal status
+doas netstat -lntp | grep -E ':(9444|9445) '
+doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256 -dates
+doas openssl x509 -in /etc/valkyrie-terminal/cert.pem -noout -fingerprint -sha256 -dates
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-install|valkyrie-terminal'
+```
+
+Both services should be started and listening on the configured LAN address. The two certificates have different keys and fingerprints. Verify each certificate against the matching fingerprint using the procedure in section 4 before entering the password. For the terminal, substitute /etc/valkyrie-terminal/cert.pem in that procedure. If a certificate unexpectedly changes, do not enter credentials.
+
+### 12.3 Open the terminal
+
+1. Open the homepage and click the rectangular terminal icon in the top bar. It opens [https://valkyrie.local:9445/](https://valkyrie.local:9445/) in a new browser tab. The IP version is https://192.168.1.100:9445/.
+2. Verify the terminal certificate. A real browser terminal prompts for the SSH password of bubun. Authenticate with your existing server login password.
+3. Run `whoami` and `hostname`. Expect bubun and valkyrie.
+4. Use normal Alpine commands. For a command that requires elevated privileges, run it with doas and enter your password as usual.
+5. Type `exit` when finished and close the terminal tab.
+
+The terminal is ttyd running as the unprivileged valterm account, connecting to a pinned local SSH host on 127.0.0.1 using the fixed bubun username. SSH performs login authentication. SSH escape commands, agent forwarding and port forwarding are disabled for this connection. Browser terminal write access is enabled for the SSH session, cross-origin WebSockets are checked, and the terminal is limited to two concurrent clients. There is no separate terminal password or browser-side SSH private key. Keep port 9445 private to your trusted LAN. Password login must be allowed by sshd for bubun on loopback; if you configured key-only SSH, the terminal will not authenticate until you deliberately configure an appropriate local authentication policy.
+
+### 12.4 Reboot or power off the server
+
+1. Save important work and commit any intended Alpine system configuration using `doas apk cache sync` and `doas lbu commit` in SSH as appropriate. The power controller does not automatically save all pending system changes.
+2. Click the circular arrow for Reboot or the standard power icon for Power off in the fixed top bar. The corresponding confirmation page opens at https://valkyrie.local:9444/power/reboot or https://valkyrie.local:9444/power/poweroff.
+3. Verify the installer HTTPS certificate. Review the warning, confirm you want running services to stop, and enter the current bubun administrator password.
+4. Click the confirmation button. The server verifies the password using the existing dedicated PAM service, then requests a normal reboot or poweroff. It rejects a power request during a Compose installation or restore and rejects duplicate requests after a power action is accepted.
+
+Restarting can lose unsaved RAM data; power-off may require physical access to turn the server back on. A request accepted message means the OS command was issued, and the browser may disconnect before receiving confirmation. Do not resubmit until you know the host state. There is no forced shutdown or arbitrary command field.
+
+To test safely, open the both confirmation pages and cancel. An incorrect password must not perform the action. Do not submit a valid password with final confirmation unless you actually want the operation. Automated tests mock the power commands so they never shut down a test host.
+
+On a development workstation with Python, run the mocked tests from the component directory:
+
+```sh
+cd alpine/installer
+python -m unittest -v test_controls
+```
+
+For live verification, use the service and certificate checks above and confirm the browser SSH login on Valkyrie. The terminal setup uses Alpine-specific packages and requires verification on the target host.

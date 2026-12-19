@@ -30,3 +30,7 @@ Follow [the persistent Nginx example](../alpine/installer/README.md#7-create-a-p
 ## 5. Authentication and maintenance
 
 See [project maintenance](../alpine/installer/README.md#8-update-stop-or-restore-projects), [progress and password behavior](../alpine/installer/README.md#9-understand-progress-and-authentication), [troubleshooting](../alpine/installer/README.md#10-troubleshooting), and [file layout](../alpine/installer/README.md#11-file-layout-and-maintenance).
+
+## 6. Terminal, reboot and power-off
+
+Follow [host controls](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off) for the one-time update of existing servers, separate TLS fingerprints, SSH password login, confirmation dialogs and safe verification.

@@ -14,7 +14,7 @@ The project is a private monorepo with separate deployment workflows for indepen
 | [01 · Install Alpine Linux](docs/01-alpine-install.md) | Prepare the boot USB, connect Wi-Fi or Ethernet, configure SSH, admin access, mDNS and persistent settings. |
 | [02 · Install Docker and Portainer](docs/02-docker-portainer.md) | Start Docker automatically, install USB-backed Portainer and verify container management. |
 | [03 · Install the homepage and CI/CD](docs/03-homepage-cicd.md) | Connect the private GitHub repository, deploy Django on port 80, enable deployment logs and update from master. |
-| [04 · Install and use the Docker installer](alpine/installer/README.md) | Complete installer setup and upgrades, copyable examples, password authentication, RAM/USB/SSD preparation, reboot restore, and troubleshooting. |
+| [04 · Install and use the Docker installer](alpine/installer/README.md) | Complete installer setup and upgrades, copyable examples, password authentication, RAM/USB/SSD preparation, reboot restore, terminal, power controls, and troubleshooting. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
 Follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
@@ -45,6 +45,8 @@ The examples intentionally use this hostname, account and IP. To reproduce the s
 | Deployment logs | [http://valkyrie.local/#deployments](http://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 | Docker install | [https://valkyrie.local:9444/](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
+| Browser terminal | [https://valkyrie.local:9445/](https://valkyrie.local:9445/) | ttyd over HTTPS with local SSH login as bubun |
+| Reboot / power off | [Reboot](https://valkyrie.local:9444/power/reboot) / [Power off](https://valkyrie.local:9444/power/poweroff) | Confirm each action with the current Alpine administrator password |
 
 Use the reserved IP address if the client cannot resolve `valkyrie.local`. Access is intended for a trusted local network. Do not forward these ports from the Internet.
 
@@ -60,11 +62,12 @@ flowchart TD
   Published --> Host
   Host --> Web["Django · port 80"]
   Docker --> Portainer["Portainer · port 9443"]
-  Docker --> Installer["Compose installer · port 9444"]
+  Docker --> Installer["Compose installer and power controls · port 9444"]
+  OS --> Terminal["Browser SSH terminal · port 9445"]
   Installer --> Storage["RAM / USB / mounted SSD"]
 ```
 
-The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces.
+The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The fixed homepage header links to the HTTPS terminal and power controls. The terminal transports a local SSH login and has its own non-admin service account; the root installer verifies a fresh password before running a normal reboot or shutdown.
 
 ## Repository map
 
@@ -74,7 +77,7 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | [homepage/config.json](homepage/config.json) | Configured app links, categories, scan interval and excluded ports |
 | [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |
 | [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
-| [alpine/installer/README.md](alpine/installer/README.md) | Complete install/usage guide for the HTTPS Compose uploader, PAM authentication and project restore |
+| [alpine/installer/README.md](alpine/installer/README.md) | Complete install/usage guide for the HTTPS Compose uploader, PAM authentication, browser terminal, power controls and project restore |
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage test and publication pipeline |
 | [projects/](projects/) | Future independent applications |
 | [docs/](docs/) | Setup, administration and recovery wiki |
@@ -88,6 +91,6 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 
 ## Verification
 
-After completing the guides, test SSH, the homepage, Portainer, the deployment log and a small Compose project. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
+After completing the guides, test SSH, the homepage, Portainer, the deployment log, browser SSH terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
 The documentation reflects the existing Alpine host configuration and repository implementation. The full clean-install sequence still requires a practical test on a spare USB or VM before treating it as a disaster-recovery rehearsal.

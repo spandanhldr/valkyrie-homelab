@@ -35,6 +35,8 @@ PROJECT = re.compile('[a-z0-9][a-z0-9_-]{0,62}')
 AUTH_LOCK = threading.Lock()
 FAILURES = []
 SESSION = None
+POWER_PENDING = False
+POWER_COMMANDS = {'reboot': '/sbin/reboot', 'poweroff': '/sbin/poweroff'}
 
 
 def authenticate(password):
@@ -196,6 +198,26 @@ def restore():
         update(running=False)
 
 
+def request_power(action):
+    """Run only a normal OpenRC/BusyBox host power action. Never pass user text to a shell."""
+    global POWER_PENDING
+    with LOCK:
+        if STATE['running'] or POWER_PENDING:
+            return 409, b'Wait for the current installation, restore or power action to finish.'
+        POWER_PENDING = True
+    try:
+        subprocess.run([POWER_COMMANDS[action]], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=15, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print('Power action failed:', action, type(exc).__name__, file=sys.stderr, flush=True)
+        with LOCK:
+            POWER_PENDING = False
+        return 500, b'Power command could not be confirmed. Check the service log and server.'
+    return 202, (b'Reboot requested. Reconnect when Valkyrie is back online.' if action=='reboot'
+                 else b'Power-off requested. Valkyrie will go offline.')
+
+
 class Handler(BaseHTTPRequestHandler):
     def handle(self):
         try:
@@ -219,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/storage':
             return self.reply(200,json.dumps(available()).encode(),'application/json')
+        if self.path in ('/power/reboot','/power/poweroff'):
+            return self.reply(200,(ROOT/'power.html').read_bytes(),'text/html')
         if self.path != '/':
             return self.reply(404,b'Unknown path')
         self.reply(200,(ROOT/'index.html').read_bytes(),'text/html')
@@ -228,6 +252,17 @@ class Handler(BaseHTTPRequestHandler):
         if host not in self.server.hosts or self.headers.get('Origin') != 'https://'+host:
             return self.reply(403,b'Use the configured Valkyrie address.')
         global SESSION
+        power = re.fullmatch('/power/(reboot|poweroff)',self.path)
+        if power:
+            length = self.headers.get('Content-Length','')
+            if not re.fullmatch('[0-9]{1,3}',length) or not 1 < int(length) <= 513:
+                return self.reply(400,b'Enter the Alpine administrator password.')
+            body = self.rfile.read(int(length))
+            if len(body)!=int(length) or not body.endswith(b'\n') or not authenticate(body[:-1]):
+                return self.reply(401,b'Incorrect or unavailable Alpine password. Try again later.')
+            del body
+            status, message = request_power(power[1])
+            return self.reply(status,message)
         if self.path == '/status':
             token = self.headers.get('Authorization','')
             session = SESSION
@@ -256,11 +291,11 @@ class Handler(BaseHTTPRequestHandler):
             if not available()[kind] or (kind=='ram' and auto=='1'):
                 return self.reply(409,b'Storage unavailable. Refresh and check the mount.')
             with LOCK:
-                busy = STATE['running']
+                busy = STATE['running'] or POWER_PENDING
                 if not busy:
                     STATE.update(project=project,phase='Starting',done=0,running=True,output='')
             if busy:
-                return self.reply(409,b'Another installation is running.')
+                return self.reply(409,b'Another installation, restore or power action is running.')
             threading.Thread(target=install,args=(project,kind,content,auto=='1'),daemon=True).start()
         SESSION = (ticket,time.monotonic()+3600)
         self.reply(202,json.dumps({'watch':ticket}).encode(),'application/json')
