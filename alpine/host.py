@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pwd
+import secrets
 import shutil
 import signal
 import socket
@@ -108,6 +109,14 @@ def launch(blob,account):
     env={'PATH':'/usr/bin:/bin','HOME_STATE':str(DATA),'HOME':'/nonexistent'}
     if (HERE/'local.json').is_file():
         env['HOME_CONFIG']=str(HERE/'local.json')
+    token=WORK/'edit-token'
+    token.unlink(missing_ok=True)
+    if (HERE/'private-dashboard').is_file():
+        # Only the signed-in HTTPS portal (root) can read this, so only it can save app edits.
+        env['HOME_EDIT_TOKEN']=secrets.token_urlsafe(32)
+        fd=os.open(token,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,'w') as f:
+            f.write(env['HOME_EDIT_TOKEN'])
     with socket.socket() as sock:
         sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
         sock.bind(('127.0.0.1' if (HERE/'private-dashboard').is_file() else '0.0.0.0',PORT))
@@ -132,20 +141,31 @@ def launch(blob,account):
         stop(proc)
         raise
 
+# Files the unprivileged homepage keeps in RAM that are copied to the USB stick:
+# discovered services, and your Apps edits (names, logos, hidden cards).
+SAVED={'discovered.json':(list,1048576),'apps.json':(dict,5*1048576)}
+
 def save_cache():
-    src=DATA/'discovered.json'
-    if not src.exists():
-        return
-    fd=os.open(src,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-    with os.fdopen(fd,'rb') as f:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return
-        content=f.read(1048577)
-    if len(content)>1048576 or not isinstance(json.loads(content),list):
-        return
-    path=USB/'discovered.json'
-    if not path.exists() or content!=path.read_bytes():
-        atomic(path,content)
+    for name,(kind,limit) in SAVED.items():
+        src=DATA/name
+        if not src.exists():
+            continue
+        try:
+            fd=os.open(src,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except OSError:
+            continue
+        with os.fdopen(fd,'rb') as f:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                continue
+            content=f.read(limit+1)
+        try:
+            if len(content)>limit or not isinstance(json.loads(content),kind):
+                continue
+        except ValueError:
+            continue
+        path=USB/name
+        if not path.exists() or content!=path.read_bytes():
+            atomic(path,content)
 
 def run():
     os.umask(0o022)
@@ -153,13 +173,14 @@ def run():
     DATA.mkdir(parents=True,exist_ok=True)
     if os.getuid()==0:
         os.chown(DATA,user.pw_uid,user.pw_gid)
-    if (USB/'discovered.json').is_file() and not (DATA/'discovered.json').exists():
-        # DATA belongs to the app, never follow links there as root.
-        try:
-            with (DATA/'discovered.json').open('xb') as f:
-                f.write((USB/'discovered.json').read_bytes())
-        except FileExistsError:
-            pass
+    for name in SAVED:
+        if (USB/name).is_file() and not (DATA/name).exists():
+            # DATA belongs to the app, never follow links there as root.
+            try:
+                with (DATA/name).open('xb') as f:
+                    f.write((USB/name).read_bytes())
+            except FileExistsError:
+                pass
     (WORK/'failed').write_text('')
     current=USB/'current.zip'
     backup=USB/'previous.zip'

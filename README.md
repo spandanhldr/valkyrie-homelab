@@ -51,6 +51,7 @@ These are the reference server's values and appear in the examples. Your server 
 | SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
 | Homepage | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | PAM login, HTTPS gateway 443; Django on loopback 80 |
 | Live host resources | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage and network cards on the homepage ([details](docs/03-homepage-cicd.md#live-host-resources)) |
+| Apps | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Cards built from running containers with automatic logos; rename, change logo, port/path or hide from the dashboard ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
 | Deployment logs | [https://valkyrie.local/#deployments](https://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 | Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
@@ -86,7 +87,7 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | Path | Responsibility |
 | --- | --- |
 | [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
-| [homepage/config.json](homepage/config.json) | Configured app links, categories, scan interval and excluded ports |
+| [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
 | [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
 | [alpine/files/](alpine/files/README.md) | Browser file manager (runs as the admin user) |
 | [alpine/vm/](alpine/vm/README.md) | Virtual machine manager (QEMU/KVM), VT-x/IOMMU setup and Ethernet bridge helper |

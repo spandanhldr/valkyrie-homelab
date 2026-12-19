@@ -175,6 +175,46 @@ body{padding-top:40px}
 .apphead #refresh{width:32px;padding:0;display:grid;place-items:center}
 .app.offline{opacity:.6}.app.offline:hover{opacity:1}
 @media(max-width:700px){.apphead .toolbar{flex:1 1 100%;margin:0}}
+.appcard{position:relative;display:flex}.appcard .app{flex:1;min-width:0}.appcard.hiddenapp .app{opacity:.5;border-style:dashed}
+.icon.logo{background:transparent!important;padding:0}.icon.logo img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 1px 2px #0006)}.app .icon{height:36px;width:36px;flex-basis:36px}
+.appedit{position:absolute;top:8px;right:8px;width:28px;height:28px;min-height:0;padding:0;border-radius:7px;display:grid;place-items:center;background:#16222f;border-color:transparent;color:var(--muted);opacity:0;transition:opacity .15s}
+.appcard:hover .appedit,.appedit:focus-visible{opacity:1}.appedit:hover{color:#e7edf7;border-color:var(--accent)}
+.appedit svg,.ed svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.app .tag{font-size:10.5px;color:#f4c775;border:1px solid #4b3d22;border-radius:5px;padding:0 5px;margin-left:4px}
+@media(hover:none){.appedit{opacity:1}}
+dialog.ed{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--line);border-radius:14px;background:#111a26;color:inherit;box-shadow:0 24px 60px #0009}
+dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
+.ed form{display:flex;flex-direction:column;max-height:calc(100vh - 26px)}
+.ed .edhead{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.ed .edhead .icon{width:44px;height:44px;flex-basis:44px;border-radius:11px;font-size:15px}
+.ed .edhead h2{margin:0;font-size:16px}.ed .edhead p{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.ed .edhead .x{margin-left:auto;width:30px;height:30px;padding:0;display:grid;place-items:center;min-height:0;border-color:transparent;background:transparent}
+.ed .edbody{padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+.ed fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ed legend,.ed .lbl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0;margin-bottom:6px}
+.ed .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ed .row label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.ed .row input,.ed .row select{width:100%;min-width:0;color:#e7edf7}
+.ed .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:3px;border:1px solid var(--line);border-radius:9px;background:#0d1520}
+.ed .seg button{border:0;background:transparent;min-height:28px;padding:4px 6px;border-radius:6px;color:var(--muted);font-size:12px}
+.ed .seg button[aria-pressed=true]{background:#1d3146;color:#e7edf7}
+.ed .pane{display:flex;flex-direction:column;gap:8px}.ed .hint{font-size:12px;color:var(--muted)}
+.ed .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;max-height:208px;overflow:auto}
+.ed .lib button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px;min-height:0;font-size:10.5px;color:var(--muted);overflow:hidden}
+.ed .lib button img{width:34px;height:34px;object-fit:contain}.ed .lib button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed .lib button[aria-pressed=true]{border-color:var(--accent);background:#16283a;color:#e7edf7}
+.ed .drop{display:flex;align-items:center;gap:12px;border:1px dashed #36506d;border-radius:10px;padding:12px;cursor:pointer}
+.ed .drop:hover,.ed .drop.over{border-color:var(--accent);background:#132233}.ed .drop input{display:none}
+.ed .drop .icon{width:40px;height:40px;flex-basis:40px}
+.ed .url{font-size:12px;color:#8fd0ff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.ed .switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}
+.ed .switch input{appearance:none;-webkit-appearance:none;width:34px;min-width:0;height:20px;min-height:0;flex:0 0 34px;padding:0;border-radius:20px;background:#263344;border:0;position:relative;cursor:pointer;transition:background .15s}
+.ed .switch input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#9cacc1;transition:transform .15s,background .15s}
+.ed .switch input:checked{background:#2a5f86}.ed .switch input:checked::after{transform:translateX(14px);background:#e7edf7}
+.ed .switch small{display:block;color:var(--muted);font-size:12px}
+.ed .edfoot{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line)}
+.ed .edfoot .err{color:#ffb28b;font-size:12px;flex:1}.ed .edfoot .reset{margin-right:auto;background:transparent;border-color:transparent;color:var(--muted)}
+.ed .edfoot .save{background:#1f4f73;border-color:#2c6a98}.ed .edfoot .save:hover{background:#246089}
+@media(max-width:520px){.ed .row{grid-template-columns:1fr}.ed .seg{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
@@ -220,10 +260,10 @@ body{padding-top:40px}
 <button type="button" class="wmore" id="ctMore" hidden></button></section>
 </div>
 <section class="apps" aria-label="Apps">
-<div class="apphead"><h3>Apps</h3><div class="chips"><span class="chip on"><i></i><b id="online">—</b> running</span><span class="chip"><b id="discovered">—</b> discovered</span><span class="chip" title="Links configured in homepage/config.json"><b id="total">—</b> configured</span></div>
-<div class="toolbar"><input id="search" type="search" placeholder="Search apps or ports…" aria-label="Search apps"><select id="filter" aria-label="Filter apps"><option value="running">Running</option><option value="discovered">Discovered</option><option value="offline">Not running</option><option value="all">All, including not running</option></select><button id="refresh" type="button" title="Refresh view" aria-label="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg></button></div></div>
+<div class="apphead"><h3>Apps</h3><div class="chips"><span class="chip on"><i></i><b id="online">—</b> running</span><span class="chip"><b id="total">—</b> apps</span><span class="chip" title="Hidden from the dashboard. Choose “Hidden” to see them."><b id="hiddenCount">—</b> hidden</span></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Search apps or ports…" aria-label="Search apps"><select id="filter" aria-label="Filter apps"><option value="running">Running</option><option value="all">All, including not running</option><option value="hidden">Hidden</option></select><button id="refresh" type="button" title="Refresh view" aria-label="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg></button></div></div>
 <p class="error" id="error" role="status"></p><section class="grid" id="grid" aria-label="Server applications"></section>
-<footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
+<footer><span id="docker">Docker metadata: checking…</span><span>Apps are detected from running containers and open ports · hover a card and press ✎ to rename it or change its logo</span></footer>
 </section>
 </section>
 <section id="dockerView" class="frameview" hidden>
@@ -250,7 +290,24 @@ body{padding-top:40px}
 <button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
 <iframe id="terminalFrame" title="Valkyrie tmux terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
-</section><script>
+</section><dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
+<div class="edhead"><div class="icon" id="edIcon"></div><div><h2 id="edTitle">Edit app</h2><p id="edSub"></p></div><button type="button" class="x" id="edClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+<div class="edbody">
+<fieldset><legend>Card</legend><div class="row"><label>Name<input id="edName" maxlength="40" autocomplete="off"></label><label>Category<input id="edCat" maxlength="30" list="edCats" autocomplete="off"><datalist id="edCats"></datalist></label></div></fieldset>
+<fieldset><legend>Logo</legend>
+<div class="seg" role="group" aria-label="Logo source"><button type="button" data-mode="auto">Automatic</button><button type="button" data-mode="library">Icon library</button><button type="button" data-mode="upload">Upload</button><button type="button" data-mode="none">Initials</button></div>
+<div class="pane" data-pane="auto"><p class="hint" id="edAutoHint"></p></div>
+<div class="pane" data-pane="library" hidden><input id="edSearch" type="search" placeholder="Search 2,000+ app logos, e.g. jellyfin, plex, nextcloud…" maxlength="40" autocomplete="off"><div class="lib" id="edLib"></div><p class="hint" id="edLibHint">Logos from the open-source <b>dashboard-icons</b> collection, downloaded by your server.</p></div>
+<div class="pane" data-pane="upload" hidden><label class="drop" id="edDrop"><div class="icon" id="edUpIcon">+</div><div><b>Choose an image</b> or drop it here<div class="hint">PNG, JPEG, WebP or SVG · up to 200 KB · square works best</div></div><input type="file" id="edFile" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label></div>
+<div class="pane" data-pane="none" hidden><p class="hint">Shows the first letters of the name.</p></div>
+</fieldset>
+<fieldset><legend>Opens</legend><div class="row"><label>Port<select id="edPort"></select></label><label>Protocol<select id="edScheme"><option value="">Detected</option><option value="http">HTTP</option><option value="https">HTTPS</option></select></label></div>
+<div class="row" style="grid-template-columns:1fr"><label>Path<input id="edPath" placeholder="/" maxlength="200" autocomplete="off"></label></div><p class="url" id="edUrl"></p></fieldset>
+<label class="switch"><input type="checkbox" id="edHidden"><span>Hide this app<small>Hidden apps stay out of the overview. Find them again with the “Hidden” filter.</small></span></label>
+</div>
+<div class="edfoot"><button type="button" class="reset" id="edReset">Reset to detected</button><span class="err" id="edErr" role="status"></span><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
+</form></dialog>
+<script>
 const $=id=>document.getElementById(id);let items=[];let fetching=false;
 (function initSidebar(){
   const toggle=$('sidebarToggle'),storageKey='valkyrie.sidebar.collapsed';
@@ -280,14 +337,137 @@ if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+const logos={};let editable=false,logoFetch=0;
+const PENCIL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
+function appIcon(x,cls='icon'){
+  const box=element('div',cls),uri=x.logo&&logos[x.logo];
+  if(uri){box.classList.add('logo');const img=new Image();img.alt='';img.src=uri;box.append(img);}else box.textContent=x.icon;
+  return box;
+}
+function appUrl(x){return `${x.scheme}://${location.hostname}:${x.port}${x.path||'/'}`;}
+async function loadLogos(){
+  const missing=items.some(x=>x.logo&&!logos[x.logo]);
+  if(!missing||Date.now()-logoFetch<15000)return;
+  logoFetch=Date.now();
+  try{const r=await authFetch('api/logos/');if(r.ok){Object.assign(logos,(await r.json()).logos||{});render();}}catch(e){}
+}
 function render(){
   const q=$('search').value.trim().toLowerCase(),f=$('filter').value,grid=$('grid');grid.replaceChildren();
   const running=x=>x.status!=='offline';
-  const visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='running'&&running(x))||(f==='offline'&&!running(x))||(f==='discovered'&&x.source==='discovered')));
-  for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status==='online'?'running':x.status==='unverified'?'listening':'not running'),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}
-  if(!visible.length){const stopped=items.filter(x=>!running(x)).length;
-    grid.append(element('p','empty',q?'No apps match your search.':f==='running'?(stopped?`No apps are running right now. ${stopped} configured link${stopped>1?'s are':' is'} not running; choose “Not running” to see them.`:'No apps are running right now.'):'Nothing to show for this filter.'));}
+  const visible=items.filter(x=>`${x.name} ${x.port} ${x.category} ${x.image||''}`.toLowerCase().includes(q)&&(f==='hidden'?x.hidden:!x.hidden&&(f==='all'||running(x))));
+  for(const x of visible){
+    const card=element('div','appcard'+(x.hidden?' hiddenapp':''));
+    const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=appUrl(x);a.target='_blank';a.rel='noopener noreferrer';
+    const top=element('div','top'),desc=element('div');top.append(appIcon(x));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);
+    const foot=element('div','foot'),st=element('span','status',x.status==='online'?'running':x.status==='unverified'?'listening':'not running');
+    if(x.ports.length>1)st.append(element('span','tag',`+${x.ports.length-1} port${x.ports.length>2?'s':''}`));
+    foot.append(st,element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);card.append(a);
+    if(editable){const b=element('button','appedit');b.type='button';b.title='Edit '+x.name;b.setAttribute('aria-label','Edit '+x.name);b.innerHTML=PENCIL;b.addEventListener('click',()=>openEditor(x));card.append(b);}
+    grid.append(card);
+  }
+  if(!visible.length){const stopped=items.filter(x=>!running(x)&&!x.hidden).length;
+    grid.append(element('p','empty',q?'No apps match your search.':f==='hidden'?'No hidden apps.':f==='running'?(stopped?`No apps are running right now. ${stopped} known app${stopped>1?'s are':' is'} stopped; choose “All” to see ${stopped>1?'them':'it'}.`:'No apps detected yet. Start a container that publishes a web port and it appears here.'):'Nothing to show for this filter.'));}
 }
+
+/* App card editor: name, category, logo (automatic / library / upload / initials), port, path, hidden. */
+const ed={app:null,mode:'auto',slug:'',upload:'',preview:''};
+function edPreview(){
+  const name=$('edName').value.trim()||ed.app.detected_name;
+  const words=name.split(/\s+/).filter(Boolean),x={icon:(words.length>1?words[0][0]+words[1][0]:name.slice(0,2)).toUpperCase()||'AP'};
+  let uri='';
+  if(ed.mode==='auto')uri=ed.app.icon_mode==='auto'&&ed.app.logo?logos[ed.app.logo]:ed.autoUri||'';
+  else if(ed.mode==='library')uri=ed.preview;else if(ed.mode==='upload')uri=ed.upload;
+  const box=$('edIcon');box.className='icon';box.replaceChildren();
+  if(uri){box.classList.add('logo');const img=new Image();img.alt='';img.src=uri;box.append(img);}else box.textContent=x.icon;
+  $('edTitle').textContent=name;
+  const port=$('edPort').value,p=ed.app.ports.find(p=>String(p.port)===port)||ed.app.ports[0];
+  const scheme=$('edScheme').value||p.scheme,path=$('edPath').value.trim()||'/';
+  $('edUrl').textContent=`${scheme}://${location.hostname}:${p.port}${path.startsWith('/')?path:'/'+path}`;
+}
+function edMode(mode){
+  ed.mode=mode;
+  for(const b of document.querySelectorAll('.ed .seg button'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+  for(const p of document.querySelectorAll('.ed .pane'))p.hidden=p.dataset.pane!==mode;
+  if(mode==='library'&&!$('edLib').children.length)edSearch($('edSearch').value||ed.app.detected_name.split(' ')[0]);
+  edPreview();
+}
+let searchTimer=0,searchSeq=0;
+async function edSearch(q){
+  $('edSearch').value=q;const seq=++searchSeq,lib=$('edLib');
+  if(!q.trim()){lib.replaceChildren();$('edLibHint').textContent='Type a name to search the logo library.';return;}
+  $('edLibHint').textContent='Searching…';
+  try{
+    const r=await authFetch('api/icons/?q='+encodeURIComponent(q.replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,40)));
+    const data=await r.json();if(seq!==searchSeq)return;
+    if(!r.ok)throw Error(data.error||'Search failed');
+    lib.replaceChildren();
+    for(const icon of data.icons){const b=element('button');b.type='button';b.setAttribute('aria-pressed',String(icon.slug===ed.slug));const img=new Image();img.alt='';img.src=icon.logo;b.append(img,element('span',null,icon.slug));b.title=icon.slug;
+      b.addEventListener('click',()=>{ed.slug=icon.slug;ed.preview=icon.logo;for(const o of lib.children)o.setAttribute('aria-pressed',String(o===b));edPreview();});lib.append(b);}
+    $('edLibHint').textContent=data.icons.length?'Logos from the open-source dashboard-icons collection, downloaded by your server.':data.library?'No logos match. Try a shorter name, or upload your own.':'The logo library could not be downloaded. Check the server has internet access, or upload your own logo.';
+  }catch(e){if(seq===searchSeq){lib.replaceChildren();$('edLibHint').textContent=e.message||'Search failed.';}}
+}
+function edFile(file){
+  $('edErr').textContent='';
+  if(!file)return;
+  if(!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)){$('edErr').textContent='Choose a PNG, JPEG, WebP or SVG image.';return;}
+  if(file.size>200*1024){$('edErr').textContent='Logos must be under 200 KB.';return;}
+  const reader=new FileReader();
+  reader.onload=()=>{ed.upload=reader.result;const box=$('edUpIcon');box.className='icon logo';box.replaceChildren(Object.assign(new Image(),{src:reader.result,alt:''}));edPreview();};
+  reader.readAsDataURL(file);
+}
+function openEditor(x){
+  Object.assign(ed,{app:x,slug:'',upload:'',preview:'',autoUri:x.icon_mode==='auto'&&x.logo?logos[x.logo]:''});
+  $('edName').value=x.name===x.detected_name?'':x.name;$('edName').placeholder=x.detected_name;
+  $('edCat').value=x.category;$('edCats').replaceChildren(...[...new Set(items.map(i=>i.category))].map(c=>Object.assign(document.createElement('option'),{value:c})));
+  $('edSub').textContent=(x.kind==='container'?'Container':x.kind==='vm'?'Virtual machine':'Service')+(x.image?' · '+x.image:'')+' · '+x.ports.map(p=>p.port).join(', ');
+  $('edPort').replaceChildren(...x.ports.map(p=>Object.assign(document.createElement('option'),{value:p.port,textContent:`${p.port} · ${p.scheme.toUpperCase()}${p.status==='online'?'':' · '+(p.status==='unverified'?'listening':'not running')}`})));
+  $('edPort').value=x.port;$('edPort').disabled=x.ports.length<2;
+  $('edScheme').value=x.ports.find(p=>p.port===x.port)?.scheme===x.scheme?'':x.scheme;
+  $('edPath').value=x.path&&x.path!=='/'?x.path:'';$('edHidden').checked=!!x.hidden;
+  $('edLib').replaceChildren();$('edSearch').value='';
+  const up=$('edUpIcon');up.className='icon';up.textContent='+';
+  if(x.icon_mode==='upload'&&x.logo){ed.upload=logos[x.logo]||'';if(ed.upload){up.className='icon logo';up.replaceChildren(Object.assign(new Image(),{src:ed.upload,alt:''}));}}
+  if(x.icon_mode==='library'&&x.logo)ed.preview=logos[x.logo]||'';
+  $('edAutoHint').textContent=x.icon_mode!=='auto'?'Matches a logo from the container image name, like CasaOS.':x.auto_slug?(x.logo?`Matched “${x.auto_slug}” from ${x.image?'the image name':'the app name'}.`:`Matched “${x.auto_slug}”; the logo is downloading.`):'No logo matched this app automatically. Pick one from the icon library or upload your own.';
+  $('edReset').hidden=!x.edited;$('edErr').textContent='';$('edSave').disabled=false;
+  edMode(x.icon_mode||'auto');
+  $('appDialog').showModal();$('edName').focus();
+}
+async function saveApp(body){
+  $('edSave').disabled=true;$('edErr').textContent='Saving…';
+  try{
+    const r=await authFetch('api/apps/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let data={};try{data=await r.json();}catch(e){}
+    if(r.status===401){location.replace('/');return;}
+    if(r.status===404||r.status===405)throw Error('The secure console is too old to save edits. On the server rerun alpine/install.sh and choose homepage.');
+    if(!r.ok)throw Error(data.error||'Could not save ('+r.status+').');
+    $('appDialog').close();logoFetch=0;await update();
+  }catch(e){$('edErr').textContent=e.message;$('edSave').disabled=false;}
+}
+$('edForm').addEventListener('submit',e=>{
+  e.preventDefault();const x=ed.app,port=Number($('edPort').value);
+  if(ed.mode==='library'&&!ed.slug&&x.icon_mode!=='library'){$('edErr').textContent='Pick a logo from the library first.';return;}
+  if(ed.mode==='upload'&&!ed.upload){$('edErr').textContent='Choose an image to upload first.';return;}
+  let path=$('edPath').value.trim();if(path&&!path.startsWith('/'))path='/'+path;
+  const body={key:x.key,title:$('edName').value.trim(),category:$('edCat').value.trim()===x.detected_category?'':$('edCat').value.trim(),
+    port:port===x.ports[0].port?null:port,scheme:$('edScheme').value,path,hidden:$('edHidden').checked,icon_mode:ed.mode};
+  if(body.title===x.detected_name)body.title='';
+  if(ed.mode==='library')body.slug=ed.slug||x.icon_slug;
+  if(ed.mode==='upload')body.icon_data=ed.upload;
+  saveApp(body);
+});
+for(const b of document.querySelectorAll('.ed .seg button'))b.addEventListener('click',()=>edMode(b.dataset.mode));
+$('edReset').addEventListener('click',()=>saveApp({key:ed.app.key,reset:true}));
+$('edCancel').addEventListener('click',()=>$('appDialog').close());$('edClose').addEventListener('click',()=>$('appDialog').close());
+$('appDialog').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close();});
+for(const id of ['edName','edPath'])$(id).addEventListener('input',edPreview);
+for(const id of ['edPort','edScheme'])$(id).addEventListener('change',edPreview);
+$('edSearch').addEventListener('input',e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>edSearch(e.target.value),300);});
+$('edFile').addEventListener('change',e=>edFile(e.target.files[0]));
+const drop=$('edDrop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');edFile(e.dataTransfer.files[0]);});
 
 /* Host resource animation: rings and bars use CSS transitions, numbers tween, sparklines keep 40 samples. */
 const RING=2*Math.PI*40,HIST=40,hist={cpu:[],ram:[],gpu:[],rx:[],tx:[]},shown={};
@@ -414,9 +594,9 @@ function renderSystem(sys){
   renderGpu(sys.gpu||[]);
   $('uptime').textContent=duration(sys.uptime);
 }
-async function update(){if(fetching)return;fetching=true;try{const r=await authFetch('api/services/');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;
+async function update(){if(fetching)return;fetching=true;try{const r=await authFetch('api/services/');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.apps||[];editable=!!data.editable&&secureDashboard;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status!=='offline').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.filter(x=>x.source==='configured').length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.containers);render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.containers);render();loadLogos();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){

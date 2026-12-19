@@ -22,7 +22,7 @@ How the numbers are measured (server side, `homepage/homepage/metrics.py`, using
 | GPU | Intel/AMD: world-readable files under `/sys/class/drm/card*`. NVIDIA: `nvidia-smi`, if installed in `/usr/bin` | **AMD** (`amdgpu`): busy %, clock, VRAM, temperature, power. **Intel** (`i915`): busy % estimated from RC6 sleep residency, plus clock; integrated GPUs have no dedicated VRAM, so that row is hidden. **NVIDIA**: busy %, VRAM, temperature, power, clock (the proprietary driver is rarely available on Alpine). The first GPU fills the ring; further GPUs appear as bars below it. If the driver exposes no busy figure, the ring shows clock speed as a share of the maximum. |
 | Network | Byte counters of physical interfaces, rate from the change between requests | Loopback and virtual `veth*`, `docker*`, `br-*`, `tun*`, `tap*`, `wg*` interfaces are excluded to avoid double counting container traffic. |
 
-Below the resource cards the Overview shows **Virtual machines** and **Containers** side by side (stacked on narrow screens; a panel alone spans the full width). The Containers panel lists running containers first with state or health, image, CPU, memory, uptime, Compose project and clickable published ports; stopped containers are folded under *Show N stopped*. Container details come from the trusted launcher (`alpine/metadata.py`, as root) via `/run/valkyrie-home/docker.json`; the homepage itself never touches the Docker socket. Servers installed before this feature show a hint until you run the installer and answer `y` to **homepage: Update its files**. The **Apps** section below shows web apps that are **running** (configured links from `homepage/config.json` and discovered listeners). Configured links with nothing behind them are hidden; choose **Not running** or **All** in its filter to see them, and remove links you do not use from `config.json`.
+Below the resource cards the Overview shows **Virtual machines** and **Containers** side by side (stacked on narrow screens; a panel alone spans the full width). The Containers panel lists running containers first with state or health, image, CPU, memory, uptime, Compose project and clickable published ports; stopped containers are folded under *Show N stopped*. Container details come from the trusted launcher (`alpine/metadata.py`, as root) via `/run/valkyrie-home/docker.json`; the homepage itself never touches the Docker socket. Servers installed before this feature show a hint until you run the installer and answer `y` to **homepage: Update its files**. The **Apps** section below is built automatically from what runs on the server: one card per container that publishes a web port (all its ports grouped on one card), per VM port forward, and per other web listener. Nothing is hardcoded. See [section 4](#4-customize-app-cards) to rename cards or change logos.
 
 When the [VM manager](../alpine/vm/README.md) is installed, the Overview also lists every virtual machine (state, CPU, memory, forwarded ports, uptime) below these cards, and the sidebar gains **Virtual machines**. The homepage only reads the manager's public summary file `/run/valkyrie-vms/status.json`; it cannot control VMs.
 
@@ -129,23 +129,28 @@ The service file is now customized. The fresh-install script deliberately refuse
 
 Open [Deployment logs](http://valkyrie.local/#deployments). The current release may show a USB save time and GitHub actor. Older logs may lack timestamps or actor metadata. The full raw log is not exposed by the web API, and RAM-backed launcher logs do not persist across reboot; the last two USB archives provide limited durable history.
 
-## 4. Change homepage links
+## 4. Customize app cards
 
-Edit [homepage/config.json](../homepage/config.json) locally or in the GitHub editor. The file defines the title, scan interval, dashboard port, local IP selection, exclusions and links. Keep dashboard_port at 80.
+Apps are detected, not configured: start a container that publishes a web port and its card appears within about 30 seconds, with the Compose project as its category and a logo matched from the image name (for example `lscr.io/linuxserver/jellyfin` gets the Jellyfin logo), like CasaOS. Logos come from the open-source [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) collection (Apache-2.0). The **server** downloads them from `cdn.jsdelivr.net` and caches them in RAM; your browser never contacts the CDN. Without internet access, cards show initials.
 
-Example link:
+On the signed-in HTTPS dashboard, hover a card (on a phone, tap the ✎ button) to edit:
 
-```json
-{
-  "name": "Jellyfin",
-  "port": 8096,
-  "scheme": "http",
-  "category": "Media",
-  "icon": "JF"
-}
-```
+| Setting | What it does |
+| --- | --- |
+| Name, Category | Text shown on the card. Leave the name empty to use the detected one. |
+| Logo | **Automatic** (matched from the image), **Icon library** (search 2,000+ logos), **Upload** (PNG, JPEG, WebP or SVG up to 200 KB) or **Initials**. |
+| Port, Protocol, Path | Which of the container's ports the card opens, HTTP or HTTPS, and a path such as `/web` or `/admin`. |
+| Hide this app | Removes the card from the overview. Choose **Hidden** in the filter to find it and unhide it. |
 
-Configured apps can appear offline until installed. An active service deleted from the links list can be rediscovered. To hide it from the overview, also add its TCP port to `exclude_ports`. Ports 9444 and 9445 are always excluded by the discovery code.
+**Reset to detected** removes all your changes for that card. Edits are stored in `/run/valkyrie-home/state/apps.json`; the trusted launcher copies the file to `/media/usb/valkyrie-home/apps.json` within about 10 seconds, so they survive reboots and homepage updates. Cards are keyed by container name (`c:jellyfin`), VM name or port, so recreating a container with the same name keeps its customization.
+
+Security: saving goes through the HTTPS login gateway (session cookie, per-tab proof, same-origin check). The gateway then adds a random token that the root launcher generates at every homepage start and stores in `/run/valkyrie-home/edit-token` (root-only). The homepage accepts edits only with that token, so a program on the LAN or a container cannot change cards. Without the secure console (LAN monitoring mode), cards cannot be edited. Uploaded images are checked for type and size and are shown only as `<img>` data URLs, which cannot run scripts.
+
+Servers installed before this feature: rerun `alpine/install.sh`, select `homepage`, and answer `y` to *Update its files*. This refreshes the launcher (edit token, USB persistence) and, if needed, the secure console (edit route). Services restart for a few seconds, so use SSH, not the browser terminal.
+
+### Other settings in config.json
+
+[homepage/config.json](../homepage/config.json) still holds the title, scan interval, LAN IP selection and `exclude_ports`. Keep `dashboard_port` at 80. To never show a port, add it to `exclude_ports`; to hide a card while keeping it discoverable, use **Hide this app** instead. The `links` list is empty by default. You can still add a fixed link there (`{"name": "Router", "port": 8081, "scheme": "http", "category": "Network"}`) for a service that does not answer discovery probes.
 
 A server-specific override is supported. It replaces the complete Git-managed JSON file, and is useful for settings that should remain unique to this server:
 

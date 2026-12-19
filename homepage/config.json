@@ -23,55 +23,5 @@
     9445,
     29092
   ],
-  "links": [
-    {
-      "name": "Apache Airflow",
-      "port": 8652,
-      "scheme": "http",
-      "category": "Data engineering",
-      "icon": "AF"
-    },
-    {
-      "name": "Kafka UI",
-      "port": 9999,
-      "scheme": "http",
-      "category": "Data engineering",
-      "icon": "K"
-    },
-    {
-      "name": "Apache Spark",
-      "port": 9953,
-      "scheme": "http",
-      "category": "Data engineering",
-      "icon": "SP"
-    },
-    {
-      "name": "Jellyfin",
-      "port": 8096,
-      "scheme": "http",
-      "category": "Media",
-      "icon": "JF"
-    },
-    {
-      "name": "qBittorrent",
-      "port": 8080,
-      "scheme": "http",
-      "category": "Media",
-      "icon": "QB"
-    },
-    {
-      "name": "Portainer",
-      "port": 9443,
-      "scheme": "https",
-      "category": "Infrastructure",
-      "icon": "PT"
-    },
-    {
-      "name": "n8n",
-      "port": 5678,
-      "scheme": "http",
-      "category": "Automation",
-      "icon": "N8"
-    }
-  ]
+  "links": []
 }

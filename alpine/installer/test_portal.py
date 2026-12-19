@@ -25,11 +25,22 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             if req.path=="/token": return web.json_response({"token":""})
             return web.Response(text="<!doctype html><html><head><title>private terminal</title></head><body>ttyd</body></html>",content_type="text/html")
         async def check(password): return password==b"test-password"
-        home=web.Application();home.router.add_get("/{path:.*}",fake_home)
+        self.edits=[]
+        async def fake_edit(req):
+            self.edits.append((req.headers.get("X-Valkyrie-Edit"),await req.read()))
+            return web.json_response({"ok":True})
+        async def fake_icons(req):
+            self.edits.append((req.headers.get("X-Valkyrie-Edit"),req.query.get("q")))
+            return web.json_response({"icons":[]})
+        home=web.Application();home.router.add_post("/api/apps/",fake_edit);home.router.add_get("/api/icons/",fake_icons)
+        home.router.add_get("/{path:.*}",fake_home)
         self.home=TestServer(home);await self.home.start_server()
         tty=web.Application();tty.router.add_get("/{path:.*}",fake_tty)
         self.tty=TestServer(tty);await self.tty.start_server()
-        self.gateway=portal.Gateway(check,str(self.home.make_url("/")).rstrip("/"))
+        import tempfile,os
+        self.tokdir=tempfile.TemporaryDirectory()
+        self.tokfile=os.path.join(self.tokdir.name,"edit-token")
+        self.gateway=portal.Gateway(check,str(self.home.make_url("/")).rstrip("/"),edit_token_file=self.tokfile)
         self.server=TestServer(self.gateway.app())
         # Test environment forbids AF_UNIX. The substitution is test-only;
         # production always uses the private Unix socket connector.
@@ -38,13 +49,13 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             await self.server.start_server()
         self.client=ClientSession()
     async def asyncTearDown(self):
-        await self.client.close();await self.server.close();await self.home.close();await self.tty.close()
+        await self.client.close();await self.server.close();await self.home.close();await self.tty.close();self.tokdir.cleanup()
     async def req(self,path,method="GET",host=portal.HOST,cookie=None,proof=None,origin=None,**kw):
-        headers={"Host":host}
+        headers={"Host":host,**kw.pop("headers",{})}
         if cookie: headers["Cookie"]=portal.COOKIE+"="+cookie
         if proof: headers["X-Valkyrie-Proof"]=proof
         if origin: headers["Origin"]=origin
-        return await self.client.request(method,self.server.make_url(path),headers=headers,allow_redirects=False,**kw)
+        return await self.client.request(method,self.server.make_url(path) if "?" not in path else str(self.server.make_url("/")).rstrip("/")+path,headers=headers,allow_redirects=False,**kw)
     async def status(self,expected,*args,**kwargs):
         async with await self.req(*args,**kwargs) as r:
             self.assertEqual(r.status,expected,await r.text())
@@ -148,4 +159,23 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("event.origin!==terminalOrigin",body)
             self.assertIn("event.source!==parent",body)
             self.assertNotIn("Access-Control-Allow-Origin",r.headers)
+    async def test_app_edits_need_session_proof_origin_and_launcher_token(self):
+        body=b'{"key":"c:jellyfin","title":"Movies"}'
+        json_hdr={"Content-Type":"application/json"}
+        await self.status(401,P+"api/apps/","POST",origin=portal.ORIGIN,data=body,headers=json_hdr)
+        cookie,proof=await self.login()
+        await self.status(401,P+"api/apps/","POST",cookie=cookie,origin=portal.ORIGIN,data=body,headers=json_hdr)
+        await self.status(403,P+"api/apps/","POST",cookie=cookie,proof=proof,origin="https://evil.example",data=body,headers=json_hdr)
+        await self.status(403,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=body)
+        await self.status(503,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=body,headers=json_hdr)
+        token="T"*43
+        with open(self.tokfile,"w") as f: f.write(token)
+        await self.status(200,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=body,headers=json_hdr)
+        self.assertEqual(self.edits[-1],(token,body))
+        await self.status(413,P+"api/apps/","POST",cookie=cookie,proof=proof,origin=portal.ORIGIN,data=b"x"*(portal.APP_EDIT_LIMIT+10),headers=json_hdr)
+        await self.status(200,P+"api/icons/?q=jelly",cookie=cookie,proof=proof)
+        self.assertEqual(self.edits[-1],(token,"jelly"))
+        await self.status(400,P+"api/icons/?q=%3Cscript%3E",cookie=cookie,proof=proof)
+        await self.status(401,P+"api/icons/?q=jelly",cookie=cookie)
+
 if __name__=="__main__": unittest.main()

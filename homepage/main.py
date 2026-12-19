@@ -13,5 +13,5 @@ import threading
 if __name__ == '__main__':
     listener = socket.socket(fileno=int(os.environ['HOME_FD']))
     threading.Thread(target=discovery.scan, daemon=True).start()
-    serve(application, sockets=[listener], threads=4, max_request_body_size=8192,
+    serve(application, sockets=[listener], threads=4, max_request_body_size=400000,
           max_request_header_size=16384, channel_timeout=30)

@@ -368,6 +368,12 @@ install_homepage() {
     if is_installed homepage; then
         step 'Homepage launcher: updating its trusted files (deploy key and settings are kept)'
         sh "$STAGE/setup.sh" refresh
+        # Editing app cards (name, logo, hidden) needs a console that forwards those edits.
+        if is_installed console && ! selected console && ! grep -q 'api/apps/' /etc/valkyrie-portal/portal.py 2>/dev/null; then
+            say 'Updating the secure console so app cards can be edited from the dashboard…'
+            say 'Services restart during this step. If you are connected through the browser terminal, stop now and use SSH.'
+            sh "$STAGE/installer/setup.sh"
+        fi
         return
     fi
     step 'Homepage launcher'

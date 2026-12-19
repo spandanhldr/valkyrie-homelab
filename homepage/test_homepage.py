@@ -193,3 +193,125 @@ class GpuMetricsTests(unittest.TestCase):
             self.assertEqual(metrics._gpu(),[])
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         self.assertIn(b'id="gpuCard" hidden',page)
+
+
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+META = {'jellyfin': {'base': 'svg', 'aliases': []}, 'portainer': {'base': 'svg', 'aliases': ['portainer-ce']},
+        'qbittorrent': {'base': 'svg', 'aliases': ['qbit']}, 'n8n': {'base': 'png', 'aliases': []}}
+
+
+def fake_get(url, limit):
+    if url.endswith('/metadata.json'):
+        return json.dumps(META).encode(), 'application/json'
+    if url.endswith('.svg') and url.rsplit('/', 1)[-1][:-4] in META:
+        return SVG, 'image/svg+xml'
+    if url.endswith('/n8n.png'):
+        return b'\x89PNG\r\n\x1a\nfake', 'image/png'
+    raise OSError('404')
+
+
+class AppsTests(unittest.TestCase):
+    """Apps come from running containers; card edits are saved and validated."""
+    def setUp(self):
+        from homepage import apps
+        self.apps = apps
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / 'state').mkdir()
+        (root / 'docker.json').write_text(json.dumps([
+            {'8096': 'jellyfin', '9443': 'portainer', '8080': 'qbit', '6881': 'qbit'}, 'Ready',
+            [{'name': 'jellyfin', 'image': 'lscr.io/linuxserver/jellyfin:latest', 'state': 'running', 'project': 'media', 'ports': []},
+             {'name': 'portainer', 'image': 'portainer/portainer-ce:2.21', 'state': 'running', 'project': '', 'ports': []},
+             {'name': 'qbit', 'image': 'lscr.io/linuxserver/qbittorrent', 'state': 'running', 'project': 'media', 'ports': []}]]))
+        self.patches = [patch.object(d, 'RUNTIME', root / 'state'), patch.object(apps, '_get', side_effect=fake_get),
+                        patch.object(d, 'VM_STATUS', root / 'none.json')]
+        for p in self.patches:
+            p.start()
+        self.services = [
+            {'name': 'jellyfin', 'port': 8096, 'scheme': 'http', 'status': 'online', 'source': 'discovered', 'category': 'Discovered'},
+            {'name': 'portainer', 'port': 9443, 'scheme': 'https', 'status': 'online', 'source': 'discovered', 'category': 'Discovered'},
+            {'name': 'qbit', 'port': 8080, 'scheme': 'http', 'status': 'online', 'source': 'discovered', 'category': 'Discovered'},
+            {'name': 'qbit', 'port': 6881, 'scheme': 'http', 'status': 'unverified', 'source': 'discovered', 'category': 'Discovered'},
+            {'name': 'Web service 3000', 'port': 3000, 'scheme': 'http', 'status': 'online', 'source': 'discovered', 'category': 'Discovered'}]
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def build(self):
+        containers = d.container_status()
+        apps, logos = self.apps.build(self.services, containers)
+        return {a['key']: a for a in apps}, logos
+
+    def test_no_hardcoded_links(self):
+        self.assertEqual(d.read_config()['links'], [])
+
+    def test_grouped_by_container_with_auto_logos(self):
+        self.apps.icon_index()
+        for slug in ('jellyfin', 'portainer', 'qbittorrent'):
+            self.apps.fetch_icon(slug)
+        apps, logos = self.build()
+        self.assertEqual(set(apps), {'c:jellyfin', 'c:portainer', 'c:qbit', 'port:3000'})
+        self.assertEqual([p['port'] for p in apps['c:qbit']['ports']], [8080, 6881])
+        self.assertEqual(apps['c:jellyfin']['category'], 'Media')
+        self.assertEqual(apps['c:portainer']['auto_slug'], 'portainer')   # portainer-ce -> portainer
+        self.assertEqual(apps['c:qbit']['auto_slug'], 'qbittorrent')      # image name wins over container name
+        self.assertTrue(logos[apps['c:jellyfin']['logo']].startswith('data:image/svg+xml;base64,'))
+        self.assertNotIn('logo', apps['port:3000'])
+
+    def test_offline_icon_library_never_blocks(self):
+        with patch.object(self.apps, '_get', side_effect=OSError('offline')), \
+             patch.object(self.apps, '_background'):
+            apps, logos = self.build()
+        self.assertEqual(logos, {})
+        self.assertEqual(apps['c:jellyfin']['icon'], 'JE')
+
+    def test_edits(self):
+        self.apps.update({'key': 'c:qbit', 'title': 'Torrents', 'category': 'Downloads', 'port': 6881,
+                          'scheme': 'https', 'path': '/web', 'hidden': True, 'icon_mode': 'library', 'slug': 'n8n'})
+        apps, logos = self.build()
+        q = apps['c:qbit']
+        self.assertEqual((q['name'], q['category'], q['port'], q['scheme'], q['path'], q['hidden']),
+                         ('Torrents', 'Downloads', 6881, 'https', '/web', True))
+        self.assertTrue(logos[q['logo']].startswith('data:image/png;base64,'))
+        self.apps.update({'key': 'c:qbit', 'reset': True})
+        self.assertEqual(self.build()[0]['c:qbit']['name'], 'Qbit')
+
+    def test_upload_validation(self):
+        import base64
+        good = 'data:image/svg+xml;base64,' + base64.b64encode(SVG).decode()
+        self.apps.update({'key': 'c:jellyfin', 'icon_mode': 'upload', 'icon_data': good})
+        apps, logos = self.build()
+        self.assertEqual(logos[apps['c:jellyfin']['logo']], good)
+        bad = [{'icon_mode': 'upload', 'icon_data': 'data:text/html;base64,PGI+'},
+               {'icon_mode': 'upload', 'icon_data': 'data:image/png;base64,' + base64.b64encode(b'notpng').decode()},
+               {'icon_mode': 'upload', 'icon_data': 'data:image/png;base64,' + base64.b64encode(b'\x89PNG' + b'0' * 210000).decode()},
+               {'path': 'javascript:alert(1)'}, {'path': '//evil.example'}, {'scheme': 'ftp'}, {'port': 70000},
+               {'title': 'x' * 41}, {'icon_mode': 'library', 'slug': '../etc/passwd'}]
+        for body in bad:
+            with self.assertRaises(ValueError, msg=body):
+                self.apps.update({'key': 'c:jellyfin', **body})
+        with self.assertRaises(ValueError):
+            self.apps.update({'key': '../../x'})
+
+    def test_search(self):
+        self.assertEqual([i['slug'] for i in self.apps.search('qbit')], ['qbittorrent'])
+        self.assertEqual(self.apps.search('<script>'), [])
+
+    def test_edit_endpoint_needs_launcher_token(self):
+        from homepage import views
+        c = Client(HTTP_HOST='valkyrie.local')
+        body = json.dumps({'key': 'c:jellyfin', 'title': 'Movies'})
+        with patch.object(views, 'EDIT_TOKEN', ''):
+            self.assertEqual(c.post('/api/apps/', body, content_type='application/json').status_code, 403)
+        with patch.object(views, 'EDIT_TOKEN', 'secret-token'):
+            self.assertEqual(c.post('/api/apps/', body, content_type='application/json').status_code, 403)
+            self.assertEqual(c.post('/api/apps/', body, content_type='application/json',
+                                    HTTP_X_VALKYRIE_EDIT='wrong').status_code, 403)
+            r = c.post('/api/apps/', body, content_type='application/json', HTTP_X_VALKYRIE_EDIT='secret-token')
+            self.assertEqual(r.status_code, 200)
+            r = c.post('/api/apps/', json.dumps({'key': 'c:jellyfin', 'scheme': 'ftp'}),
+                       content_type='application/json', HTTP_X_VALKYRIE_EDIT='secret-token')
+            self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.apps.load_custom(), {'c:jellyfin': {'title': 'Movies', 'icon_mode': 'auto'}})
