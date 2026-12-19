@@ -34,7 +34,7 @@ def read_config():
     if any(not 1 <= port <= 65535 for port in config['exclude_ports']):
         raise ValueError('Invalid excluded port.')
     # The HTTPS dashboard, installer, terminal and VM manager are reserved, even with local config overrides.
-    config['exclude_ports'] = sorted(set(config['exclude_ports']) | {443, 9444, 9445, 9446})
+    config['exclude_ports'] = sorted(set(config['exclude_ports']) | {443, 9444, 9445, 9446, 9447})
     for item in config['links']:
         item.setdefault('icon','WEB')
         item.setdefault('category','Other')

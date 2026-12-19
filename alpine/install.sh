@@ -14,7 +14,7 @@ umask 022
 SRC=$(cd "$(dirname "$0")" && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
-ALL_COMPONENTS="base docker portainer homepage console vm"
+ALL_COMPONENTS="base docker portainer homepage console vm files"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
@@ -47,6 +47,7 @@ Components (installed in this order):
   homepage   Django dashboard, auto-updated from your private GitHub fork (deploy key)
   console    HTTPS login, Compose installer, browser terminal, reboot/power-off buttons
   vm         QEMU/KVM virtual machines with browser console (port 9446); checks VT-x, offers IOMMU
+  files      Browser file manager for the admin user's home folder, drag-and-drop uploads (port 9447)
 EOF
 }
 
@@ -136,6 +137,7 @@ is_installed() {
         homepage)  [ -e /etc/init.d/valkyrie-home ] && [ -e /etc/runlevels/default/valkyrie-home ] ;;
         console)   [ -e /etc/init.d/valkyrie-portal ] && [ -e /etc/init.d/valkyrie-https ] && [ -e /etc/init.d/valkyrie-install ] ;;
         vm)        [ -e /etc/init.d/valkyrie-vm ] && [ -e /etc/runlevels/default/valkyrie-vm ] ;;
+        files)     [ -e /etc/init.d/valkyrie-files ] && [ -e /etc/runlevels/default/valkyrie-files ] ;;
     esac
 }
 describe() {
@@ -146,6 +148,7 @@ describe() {
         homepage)  echo 'Dashboard (port 80), auto-updated from your private GitHub fork' ;;
         console)   echo 'HTTPS login, Compose installer (9444), browser terminal (9445), power buttons' ;;
         vm)        echo 'Virtual machines with QEMU/KVM (9446): create from ISO, browser console, NAT/bridge/routed networking' ;;
+        files)     echo 'File manager (9447): browse your home folder, drag-and-drop file and folder uploads' ;;
     esac
 }
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -208,7 +211,7 @@ if [ "$INTERACTIVE" = 1 ]; then
         if is_installed "$c"; then
             case "$c" in
                 portainer|homepage) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
-                console|vm) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
+                console|vm|files) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
@@ -233,6 +236,7 @@ need() { # need COMPONENT REQUIRED
 selected portainer && need portainer docker
 selected console && { need console base; need console docker; need console homepage; }
 selected vm && need vm console
+selected files && need files console
 
 say
 say "${B}Plan${N}"
@@ -240,6 +244,17 @@ say "  Hostname   $V_HOST  (https://$V_HOST.local)"
 say "  Admin      $V_ADMIN"
 say "  LAN IP     $V_IP"
 [ -n "$V_REPO" ] && say "  Fork       $V_REPO"
+install_files() {
+    step 'File manager'
+    # Dashboards from before the file manager cannot frame port 9447: refresh the console first.
+    if ! grep -q ':9447' /etc/valkyrie-portal/portal.py 2>/dev/null && ! selected console; then
+        say 'Updating the secure console so the dashboard can show the file manager…'
+        sh "$STAGE/installer/setup.sh"
+    fi
+    sh "$STAGE/files/setup.sh"
+    ok "File manager ready: https://$V_HOST.local/#files"
+}
+
 for c in $ALL_COMPONENTS; do
     if selected "$c"; then say "  ${G}install${N}    $c — $(describe "$c")"
     elif is_installed "$c"; then say "  ${G}present${N}    $c"
@@ -418,6 +433,7 @@ is_installed console || { is_installed homepage && say "  Dashboard     http://$
 is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
 is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
 is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
+is_installed files && say "  Files         https://$V_HOST.local/#files"
 if [ -s /etc/valkyrie-install/cert.pem ]; then
     say
     say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'

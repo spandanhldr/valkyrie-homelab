@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+description="Valkyrie file manager (runs as the admin user after start-up)"
+command=/usr/bin/python3
+command_args="-IB /etc/valkyrie-files/fmd.py"
+command_background=yes
+pidfile=/run/valkyrie-files.pid
+error_log=/var/log/valkyrie-files.log
+
+depend() {
+    need localmount networking
+    after valkyrie-install
+}
+
+start_pre() {
+    checkpath --file --mode 0600 --owner root:root "$error_log"
+}

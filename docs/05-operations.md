@@ -177,6 +177,10 @@ If the resource cards on the Overview stay dimmed or show `—`, the homepage co
 
 If the deployment tab reports an unavailable launcher log, follow [the permission fix](03-homepage-cicd.md#3-enable-readable-deployment-history). If an old favicon or page persists after a verified deployment, refresh with Ctrl+F5.
 
+### File manager
+
+See the [file manager troubleshooting table](../alpine/files/README.md#troubleshooting). Quick checks: `doas rc-service valkyrie-files status`, `doas tail /var/log/valkyrie-files.log`. Remember the home folder is RAM: its files do not survive a reboot.
+
 ### Virtual machines
 
 See the [VM troubleshooting table](../alpine/vm/README.md#troubleshooting). Quick checks: `doas rc-service valkyrie-vm status`, `doas tail /var/log/valkyrie-vm.log`, and for one VM `doas tail /run/valkyrie-vms/sock/<vm>/qemu.log`.
