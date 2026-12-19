@@ -8,6 +8,8 @@ CI/CD. Privilege separation:
 * The web server then drops to the admin user (like an SFTP login) for good. Every file
   operation runs with that user's permissions and is additionally confined to its home folder.
 
+The current homepage release supplies only a sandboxed workspace document, read after the
+privilege drop. The installed shell keeps authentication, tokens and API calls outside that frame.
 A correct password unlocks a random 30-minute token held in memory. Downloads use single-use
 30-second tickets because a browser download cannot send an Authorization header.
 """
@@ -39,6 +41,9 @@ ADMIN = 'bubun'
 HOSTNAME = 'valkyrie.local'
 PORT = 9447
 MAX_UPLOAD = 64 * 2**30
+WORKSPACE = Path('/run/valkyrie-home/app/files-ui.html')
+WORKSPACE_LIMIT = 512 * 1024
+WORKSPACE_MARKER = b'<!-- valkyrie-files-workspace:v1 -->'
 PREVIEW_LIMIT = 1 << 20
 RESERVE = 256 * 2**20          # keep free for the host (home is usually RAM)
 
@@ -46,7 +51,7 @@ LOCK = threading.Lock()
 TOKENS = {}
 TICKETS = {}
 AUTH = {}                      # pipe to the root password helper
-PAGE = {}                      # index.html, read while still root
+PAGE = {}                      # trusted shell and recovery page only, read while still root
 BAD_NAME = re.compile(r'[\x00-\x1f/\\]')
 
 
@@ -383,6 +388,30 @@ class ZipStream:
         self.out.flush()
 
 
+def read_workspace():
+    """Read only a bounded regular release document, never while running as root.
+
+    The homepage launcher owns and extracts this path. The file is data, never
+    imported, evaluated or executed on the host. Invalid/missing releases fall
+    back to the independently installed recovery UI.
+    """
+    if os.geteuid() == 0:
+        raise RuntimeError('Workspace must be read after the privilege drop')
+    try:
+        fd = os.open(WORKSPACE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as f:
+            st = os.fstat(f.fileno())
+            if (not stat.S_ISREG(st.st_mode) or st.st_size > WORKSPACE_LIMIT
+                    or st.st_uid != 0 or st.st_mode & 0o022):
+                return None
+            data = f.read(WORKSPACE_LIMIT + 1)
+    except OSError:
+        return None
+    if len(data) > WORKSPACE_LIMIT or not data.startswith(WORKSPACE_MARKER):
+        return None
+    return data
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -395,19 +424,31 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def headers_common(self, embedded=False):
+    def headers_common(self, embedded=False, shell=False, workspace=False):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        ancestors = f'https://{HOSTNAME} https://{self.server.ip}' if embedded else "'none'"
-        self.send_header('Content-Security-Policy',
-                         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' blob: data:; "
-                         f"media-src 'self'; connect-src 'self'; frame-ancestors {ancestors}; base-uri 'none'; form-action 'none'")
+        self.send_header('Referrer-Policy', 'no-referrer')
+        dashboard = f'https://{HOSTNAME} https://{self.server.ip}'
+        backend = f'https://{HOSTNAME}:{PORT} https://{self.server.ip}:{PORT}'
+        if workspace:
+            # Even opening /workspace directly gives the release an opaque origin.
+            # It cannot read the installed shell, its session storage or its password.
+            csp = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                   f"img-src {backend} blob: data:; media-src {backend}; connect-src 'none'; "
+                   f"frame-ancestors {backend} {dashboard}; sandbox allow-scripts allow-downloads allow-modals; "
+                   "base-uri 'none'; form-action 'none'")
+        else:
+            ancestors = dashboard if embedded else "'none'"
+            frame = "frame-src 'self'; " if shell else ""
+            csp = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' blob: data:; "
+                   f"media-src 'self'; connect-src 'self'; {frame}frame-ancestors {ancestors}; base-uri 'none'; form-action 'none'")
+        self.send_header('Content-Security-Policy', csp)
 
-    def reply(self, status, body, mime='text/plain; charset=utf-8', embedded=False):
+    def reply(self, status, body, mime='text/plain; charset=utf-8', embedded=False, shell=False, workspace=False):
         body = body.encode() if isinstance(body, str) else body
         self.send_response(status)
         self.send_header('Content-Type', mime)
-        self.headers_common(embedded)
+        self.headers_common(embedded, shell, workspace)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -422,11 +463,20 @@ class Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition('?')
         if not self.host_ok():
             return self.reply(403, 'Use the configured Valkyrie address.')
-        if path in ('/', '/embedded'):
-            page = PAGE['index']
-            if path == '/embedded':
+        if path == '/workspace':
+            page = read_workspace()
+            if page is None:
+                return self.reply(503, 'Workspace not available. Reload or use the recovery interface.', workspace=True)
+            return self.reply(200, page, 'text/html; charset=utf-8', workspace=True)
+        if path in ('/', '/embedded', '/recovery', '/recovery-embedded'):
+            embedded = path in ('/embedded', '/recovery-embedded')
+            # Check for a compatible release before choosing the trusted shell.
+            # The installed recovery UI remains usable without GitHub or homepage.
+            use_shell = path in ('/', '/embedded') and read_workspace() is not None
+            page = PAGE['shell' if use_shell else 'index']
+            if embedded:
                 page = page.replace(b'<html lang="en">', b'<html lang="en" class="embedded">', 1)
-            return self.reply(200, page, 'text/html; charset=utf-8', embedded=path == '/embedded')
+            return self.reply(200, page, 'text/html; charset=utf-8', embedded=embedded, shell=use_shell)
         if path == '/dl':
             return self.download(parse_qs(query))
         self.reply(404, 'Not found')
@@ -434,8 +484,8 @@ class Handler(BaseHTTPRequestHandler):
     def download(self, query):
         ticket = (query.get('ticket') or [''])[0]
         with LOCK:
-            rel, exp = TICKETS.pop(ticket, (None, 0))
-        if rel is None or exp < time.monotonic():
+            rel, exp, owner = TICKETS.pop(ticket, (None, 0, ''))
+        if rel is None or exp < time.monotonic() or not token_ok('Bearer ' + owner):
             return self.reply(401, 'Download link expired. Try again.')
         inline = (query.get('inline') or ['0'])[0] == '1'
         try:
@@ -511,6 +561,14 @@ class Handler(BaseHTTPRequestHandler):
         if not token_ok(self.headers.get('Authorization', '')):
             self.close_connection = True
             return self.reply(401, 'Locked. Enter your password again.')
+        if path == '/api/lock':
+            if length > 1024:
+                self.close_connection = True
+                return self.reply(413, 'Request too large')
+            self.rfile.read(length)
+            with LOCK:
+                TOKENS.pop(self.headers.get('Authorization', '')[7:], None)
+            return self.json({'ok': True})
         if path == '/api/upload':
             return self.upload(parse_qs(query), length)
         if length > 1 << 20:
@@ -551,10 +609,10 @@ class Handler(BaseHTTPRequestHandler):
             ticket = secrets.token_urlsafe(24)
             with LOCK:
                 now = time.monotonic()
-                for t, (_, exp) in list(TICKETS.items()):
+                for t, (_, exp, _) in list(TICKETS.items()):
                     if exp < now:
                         del TICKETS[t]
-                TICKETS[ticket] = ('/'.join(parts(data.get('path', ''))), now + 30)
+                TICKETS[ticket] = ('/'.join(parts(data.get('path', ''))), now + 30, self.headers.get('Authorization', '')[7:])
             return {'ticket': ticket}
         raise ValueError('Unknown action')
 
@@ -626,7 +684,9 @@ def drop_privileges():
 
 def main():
     ip = (INSTALLER / 'ip').read_text().strip()
-    PAGE['index'] = (ROOT_DIR / 'index.html').read_bytes()   # /etc/valkyrie-files is root-only
+    # Only these installer-owned files are ever read before dropping privileges.
+    PAGE['index'] = (ROOT_DIR / 'index.html').read_bytes()
+    PAGE['shell'] = (ROOT_DIR / 'shell.html').read_bytes()
     srv = Server((ip, PORT), Handler)
     srv.ip = ip
     srv.hosts = {f'{ip}:{PORT}', f'{HOSTNAME}:{PORT}'}

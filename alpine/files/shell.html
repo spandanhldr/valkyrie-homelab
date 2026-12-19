@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Files · Valkyrie</title>
+<style>
+:root{font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:#0d1520;color:#e7edf7;color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
+#workspace{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0d1520}
+#trusted{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px}
+.card{width:min(420px,100%);border:1px solid #334256;border-radius:12px;background:#131d2a;padding:22px;display:grid;gap:12px}
+h1{font-size:18px;margin:0}p{margin:0;color:#a9bdd1}label{display:grid;gap:6px;color:#a9bdd1}
+input,button{font:inherit;color:inherit;background:#0f1824;border:1px solid #334256;border-radius:6px;padding:9px}button{background:#1d4561;cursor:pointer}button:disabled{opacity:.5}
+a{color:#73c8fa}.error{color:#ffb28b;font-size:12px}small{color:#9cacc1}
+</style></head><body>
+<div id="trusted">
+<form class="card" id="unlockForm" autocomplete="off">
+<h1>Unlock your files</h1>
+<p>Enter the Alpine password for <strong>bubun</strong>. The password is checked by the installed file service, not the automatically deployed workspace.</p>
+<label>Password<input type="password" id="password" maxlength="512" required autocomplete="off"></label>
+<button id="unlock">Unlock</button><div id="error" class="error" role="alert"></div>
+<small>Your file session lasts up to 30 minutes.</small><a id="recoveryLink" href="/recovery">Open recovery file manager</a>
+</form>
+<div class="card" id="loading" hidden><h1>Opening file manager…</h1><p id="loadStatus" role="status">Loading the deployed workspace.</p><button id="retry" hidden>Try again</button><a id="recoveryLoading" href="/recovery">Open recovery file manager</a><button id="lockLoading">Lock files</button></div>
+</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const TOKEN_KEY='valkyrie.files.token', PREF_KEY='valkyrie.files.layout', RAM_KEY='valkyrie.files.ramok';
+const API=new Set(['/api/list','/api/mkdir','/api/rename','/api/delete','/api/move','/api/copy','/api/exists','/api/preview','/api/ticket']);
+let token='',expires=0,port=null,expiryTimer=0,loadTimer=0,frame=null;
+let pending=new Map(),requests=new Map();
+const MAX_BODY=1024*1024,MAX_FILE=64*2**30;
+const recover=location.pathname==='/embedded'?'/recovery-embedded':'/recovery';
+$('recoveryLink').href=recover;$('recoveryLoading').href=recover;
+
+function sanitizedPrefs(value){
+ const v=value&&typeof value==='object'?value:{},out={};
+ if(['icons','details','compact'].includes(v.view))out.view=v.view;
+ if(typeof v.places==='boolean')out.places=v.places;
+ if(typeof v.info==='boolean')out.info=v.info;
+ if(Array.isArray(v.pins))out.pins=v.pins.filter(x=>typeof x==='string'&&x.length<=1024&&!x.startsWith('/')&&x.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!/[\x00-\x1f\\]/.test(p))).slice(0,30);
+ return out;
+}
+function readPrefs(){try{return sanitizedPrefs(JSON.parse(localStorage.getItem(PREF_KEY)||'{}'));}catch(e){return {};}}
+function ramHidden(){try{return sessionStorage.getItem(RAM_KEY)==='1';}catch(e){return false;}}
+function closeChannel(){
+ if(port){port.close();port=null;}
+ for(const x of pending.values())x.abort();
+ for(const c of requests.values())c.abort();
+ pending.clear();requests.clear();
+}
+function lock(message='',revoke=true){
+ const old=token;token='';expires=0;clearTimeout(expiryTimer);clearTimeout(loadTimer);closeChannel();
+ if(frame){frame.remove();frame=null;}
+ try{sessionStorage.removeItem(TOKEN_KEY);}catch(e){}
+ if(revoke&&old)fetch('/api/lock',{method:'POST',headers:{Authorization:'Bearer '+old,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+ $('trusted').hidden=false;$('loading').hidden=true;$('unlockForm').hidden=false;$('error').textContent=message;$('password').value='';$('password').focus();
+}
+function alive(){if(token&&Date.now()<expires)return true;lock('Session expired. Unlock your files again.');return false;}
+function send(ch,message){if(port===ch&&token)try{ch.postMessage(message);}catch(e){}}
+function showWorkspace(){
+ if(!alive())return;
+ clearTimeout(loadTimer);closeChannel();if(frame)frame.remove();
+ frame=document.createElement('iframe');frame.id='workspace';frame.title='File manager workspace';frame.setAttribute('sandbox','allow-scripts allow-downloads allow-modals');frame.referrerPolicy='no-referrer';frame.hidden=true;
+ const instance=frame;let loaded=false;
+ // Start a fresh channel for every document load. Only the actual sandbox frame
+ // can receive its port; the dashboard outside this shell cannot attach.
+ frame.addEventListener('load',()=>{
+   if(frame!==instance||!alive())return;
+   closeChannel();
+   if(loaded){clearTimeout(loadTimer);frame.remove();frame=null;$('trusted').hidden=false;$('loading').hidden=false;$('loadStatus').textContent='Workspace navigated away. Reload it or use recovery.';$('retry').hidden=false;return;}
+   loaded=true;
+   const channel=new MessageChannel();port=channel.port1;
+   const ch=port;ch.onmessage=e=>receive(ch,e.data);ch.start();
+   // A sandboxed opaque-origin frame requires "*" as target; the reference is
+   // the one owned by this shell, not an arbitrary window from a message.
+   instance.contentWindow.postMessage({type:'valkyrie-files-init',version:1,prefs:readPrefs(),ramHidden:ramHidden(),hash:location.hash},'*',[channel.port2]);
+   // Do not reveal the workspace until its expected protocol acknowledges.
+ });
+ $('unlockForm').hidden=true;$('loading').hidden=false;$('trusted').hidden=false;
+ $('retry').hidden=true;$('loadStatus').textContent='Loading the deployed workspace.';
+ frame.src='/workspace';
+ document.body.append(frame);
+ loadTimer=setTimeout(()=>{if(!frame||frame.hidden){closeChannel();if(frame){frame.remove();frame=null;}$('loadStatus').textContent='The released workspace could not start. Try again or open the recovery interface.';$('retry').hidden=false;}},10000);
+}
+function activateSession(value,expiry){
+ token=value;expires=expiry;clearTimeout(expiryTimer);
+ expiryTimer=setTimeout(()=>lock('Session expired. Unlock your files again.'),Math.max(0,expires-Date.now()));
+ try{sessionStorage.setItem(TOKEN_KEY,JSON.stringify({v:token,exp:expires}));}catch(e){}
+ showWorkspace();
+}
+function handleUpload(ch,m){
+ if(pending.size>=3||!Number.isSafeInteger(m.id)||pending.has(m.id)||requests.has(m.id)||!(m.file instanceof Blob)||m.file.size>MAX_FILE||typeof m.dir!=='string'||m.dir.length>4096||typeof m.name!=='string'||m.name.length>255){
+   return send(ch,{id:m.id,done:true,status:400,error:'Invalid upload or too many active uploads.'});
+ }
+ const q=new URLSearchParams({dir:m.dir,name:m.name,replace:m.replace===true?'1':'0',mtime:String(Number.isSafeInteger(m.file.lastModified)?m.file.lastModified:'')});
+ const x=new XMLHttpRequest();pending.set(m.id,x);x.open('POST','/api/upload?'+q);x.setRequestHeader('Authorization','Bearer '+token);
+ x.upload.onprogress=e=>send(ch,{id:m.id,progress:true,loaded:e.loaded,total:e.total});
+ x.onloadend=()=>{if(pending.get(m.id)===x)pending.delete(m.id);send(ch,{id:m.id,done:true,status:x.status,error:x.status===200?'':x.responseText||'Upload failed'});if(x.status===401&&port===ch)lock('Session expired. Unlock your files again.',false);};
+ try{x.send(m.file);}catch(e){pending.delete(m.id);send(ch,{id:m.id,done:true,status:0,error:'Upload failed'});}
+}
+async function receive(ch,m){
+ if(ch!==port||!m||typeof m!=='object'||!alive())return;
+ if(m.op==='ready'&&m.version===1){clearTimeout(loadTimer);frame.hidden=false;$('trusted').hidden=true;return;}
+ if(!frame||frame.hidden)return; // no operations before the protocol handshake
+ if(m.op==='lock'){lock();return;}
+ if(m.op==='prefs'){try{localStorage.setItem(PREF_KEY,JSON.stringify(sanitizedPrefs(m.value)));}catch(e){}return;}
+ if(m.op==='location'){
+   if(typeof m.path==='string'&&m.path.length<=4096&&(!m.path||m.path.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!/[\x00-\x1f\\]/.test(p))))
+     try{history.replaceState(null,'',location.pathname+(m.path?'#dir='+encodeURIComponent(m.path):''));}catch(e){}
+   return;
+ }
+ if(m.op==='ram-hidden'){try{sessionStorage.setItem(RAM_KEY,'1');}catch(e){}return;}
+ if(m.op==='cancel'){pending.get(m.id)?.abort();return;}
+ if(m.op==='upload'){handleUpload(ch,m);return;}
+ if(m.op!=='api'||!Number.isSafeInteger(m.id))return;
+ if(!API.has(m.path)||requests.size>=12||requests.has(m.id)||pending.has(m.id)){
+   send(ch,{id:m.id,done:true,status:400,error:'Action not allowed or too many requests.'});return;
+ }
+ let body;
+ try{body=JSON.stringify(m.body??{});}catch(e){send(ch,{id:m.id,done:true,status:400,error:'Invalid request'});return;}
+ if(!body||body.length>MAX_BODY){send(ch,{id:m.id,done:true,status:413,error:'Request too large'});return;}
+ const controller=new AbortController();requests.set(m.id,controller);
+ try{
+   const r=await fetch(m.path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body,signal:controller.signal});
+   if(r.status===401){send(ch,{id:m.id,done:true,status:401,error:'Locked'});if(port===ch)lock('Session expired. Unlock your files again.',false);return;}
+   if(r.ok)send(ch,{id:m.id,done:true,status:r.status,value:await r.json()});
+   else send(ch,{id:m.id,done:true,status:r.status,error:await r.text()});
+ }catch(e){send(ch,{id:m.id,done:true,status:0,error:'File service connection failed.'});}
+ finally{if(requests.get(m.id)===controller)requests.delete(m.id);}
+}
+$('unlockForm').onsubmit=async e=>{
+ e.preventDefault();$('unlock').disabled=true;$('error').textContent='';
+ const password=$('password').value;$('password').value='';
+ try{const r=await fetch('/api/unlock',{method:'POST',body:password+'\n'});if(!r.ok)throw Error(await r.text());const j=await r.json();activateSession(j.token,Date.now()+j.expires_in*1000-30000);}
+ catch(e){$('error').textContent=e.message;}finally{$('unlock').disabled=false;}
+};
+$('retry').onclick=showWorkspace;$('lockLoading').onclick=()=>lock();
+try{const t=JSON.parse(sessionStorage.getItem(TOKEN_KEY)||'null');if(t&&typeof t.v==='string'&&t.exp>Date.now())activateSession(t.v,t.exp);else $('password').focus();}
+catch(e){$('password').focus();}
+</script></body></html>

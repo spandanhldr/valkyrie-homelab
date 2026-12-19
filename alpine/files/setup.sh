@@ -18,7 +18,7 @@ apk add python3
 if [ -e "$svc" ]; then rc-service valkyrie-files stop || true; fi
 mkdir -p "$dir"
 chmod 700 "$dir"
-for f in fmd.py index.html; do
+for f in fmd.py index.html shell.html; do
     cp "$f" "$dir/$f"
     chmod 600 "$dir/$f"
 done
@@ -28,11 +28,11 @@ rc-update add valkyrie-files default
 rc-service valkyrie-files start
 sleep 2
 rc-service valkyrie-files status
-for path in "$dir/fmd.py" "$dir/index.html" "$svc" /etc/runlevels/default/valkyrie-files; do lbu include "$path"; done
+for path in "$dir/fmd.py" "$dir/index.html" "$dir/shell.html" "$svc" /etc/runlevels/default/valkyrie-files; do lbu include "$path"; done
 lbu commit
 sync
 saved=$(tar -tzf "$archive")
-for path in "$dir/fmd.py" "$svc" /etc/runlevels/default/valkyrie-files; do
+for path in "$dir/fmd.py" "$dir/index.html" "$dir/shell.html" "$svc" /etc/runlevels/default/valkyrie-files; do
     echo "$saved" | grep -Fq "${path#/}" || die "Boot archive missing $path. Check lbu before reboot."
 done
 echo "  ✓ File manager running: https://valkyrie.local:9447/ (also in the dashboard sidebar)"

@@ -141,7 +141,7 @@ The installer is safe to run again at any time:
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
 - Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `homepage` the installer offers *Update its files*, which refreshes only the launcher code (`host.py`, `metadata.py`, GitHub's pinned key) and restarts it, and updates the secure console if it is too old to save app card edits. The deploy key and settings stay untouched.
 - **Add a component later**: run it again and answer `y` for the new one.
-- **Update the console, VM manager or file manager** after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first.
+- **Update the console, VM manager or trusted file manager backend** after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first. After the one-time file service migration, compatible frontend changes in `homepage/files-ui.html` deploy automatically with the homepage; no installer is needed for those changes.
 - **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.
 
 Servers set up before this installer existed (with the individual scripts) are recognised as installed; running the installer on them does not change anything unless you choose to update the console.
@@ -156,7 +156,7 @@ Servers set up before this installer existed (with the individual scripts) are r
 | `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
 | `console` | Self-signed TLS certificate, PAM login gateway, Compose installer, ttyd + tmux terminal, nginx, via [installer/setup.sh](installer/setup.sh) | 80→443, 443, 9444, 9445 | Certificate and service files in `/etc` |
 | `vm` | KVM module, QEMU, OVMF, noVNC, dnsmasq, `valvm` account, VM manager via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | 9446 | Service in `/etc`; VM disks on the SSD |
-| `files` | Browser file manager for the admin user's home folder, running as that user, via [files/setup.sh](files/setup.sh). Guide: [files/README.md](files/README.md) | 9447 | Service in `/etc`; home folder is RAM |
+| `files` | Trusted file manager backend for the admin user's home folder, running as that user, via [files/setup.sh](files/setup.sh). Guide: [files/README.md](files/README.md) | 9447 | Service and recovery UI in `/etc`; deployed frontend from homepage release; home folder is RAM |
 
 The dashboard and console are for your **local network only**. Do not forward these ports on your router.
 

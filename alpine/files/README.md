@@ -4,6 +4,18 @@
 
 Valkyrie's desktop-style file manager is built into the dashboard sidebar (**Files**, `https://<hostname>.local/#files`). The embedded workspace fills the available window without dashboard padding, outer borders or rounded corners. The external-arrow icon in the host toolbar opens the standalone file manager. It can also open directly at `https://<hostname>.local:9447/`. It browses the Alpine administrator's **home folder**, using the same user permissions as an SFTP login. No separate desktop environment is required.
 
+## Which changes deploy automatically?
+
+| Source | Deployment |
+| --- | --- |
+| [`homepage/files-ui.html`](../../homepage/files-ui.html) — visuals and compatible browser interactions | Homepage GitHub Actions CI/CD; automatically deployed with the normal homepage bundle |
+| `alpine/files/fmd.py`, `shell.html`, `setup.sh` and OpenRC | Trusted service; reviewed manual installation over SSH |
+| `alpine/files/index.html` | Frozen, installer-owned recovery UI; not the normal frontend |
+
+**One-time migration from the previous file manager:** follow the installer steps below once, even if the homepage release has already updated. After this migration, styling, layout, icons and compatible frontend changes no longer require running the installer. Backend routes, security changes and bridge protocol changes still do.
+
+The service reads the compatible HTML from the homepage launcher's active, root-owned release at `/run/valkyrie-home/app/files-ui.html`, only after dropping privileges. A refresh loads the latest available workspace, with no separate service restart. The homepage launcher already saves the tested release ZIP on the boot USB and restores it at boot. If a release is missing, unreadable or incompatible, the service uses its independent installed recovery UI.
+
 ## Install or update
 
 ### 1. Prepare the server
@@ -31,7 +43,7 @@ doas sh /tmp/valkyrie-files-update/install.sh
 
 Accept your **existing** hostname, administrator and LAN IP. Select **files**; on an existing installation, answer **y** to *files: Update its files*. Leave unrelated components unchanged unless they are missing prerequisites. Review the plan before confirming it. If the secure console has never been installed, also select the console component and its prerequisites.
 
-The trusted file service restarts briefly; installed files, including the interface, are committed to the USB boot archive by the installer. A reboot is not required. Existing home-folder contents are not moved or formatted. Homepage-only CI/CD does **not** update the file manager service.
+The trusted file service restarts briefly. The backend, authentication shell, recovery interface and service definition are committed to the USB boot archive. A reboot is not required. Existing home-folder contents are not moved or formatted. From then on, **homepage-only CI/CD updates the normal file manager frontend**, without updating the trusted service itself.
 
 ### 4. Verify
 
@@ -40,9 +52,19 @@ On the server:
 ```sh
 doas rc-service valkyrie-files status
 doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep 'etc/valkyrie-files/'
+ls -l /run/valkyrie-home/app/files-ui.html
+doas tail -n 10 /var/log/valkyrie-home.log
 ```
 
-Expected: status **started**, with `etc/valkyrie-files/fmd.py` and `etc/valkyrie-files/index.html` in the archive (use your hostname in the archive filename). On your PC, visit [Files](https://valkyrie.local/#files), refresh the page, and enter your Alpine password if prompted. The file manager has its own 30-minute unlock token in the browser tab. For a smoke test: create two temporary folders, upload a harmless text file, copy it from one folder to the other, verify both copies, then delete the test folders.
+Expected: status **started**, with `etc/valkyrie-files/fmd.py`, `etc/valkyrie-files/shell.html` and `etc/valkyrie-files/index.html` in the archive (use your hostname in the archive filename). On your PC, visit [Files](https://valkyrie.local/#files), refresh the page, and enter your Alpine password if prompted. The trusted unlock screen says that the password is checked by the installed file service and includes an **Open recovery file manager** link. Once the homepage release has arrived, the normal frontend opens. The file manager retains its own 30-minute unlock session in the browser tab. For a smoke test: create two temporary folders, upload a harmless text file, copy it from one folder to the other, verify both copies, then delete the test folders.
+
+## Deploy future frontend changes (no installer)
+
+1. On a development computer, change `homepage/files-ui.html`. Keep the version-1 workspace marker and bridge protocol compatible; changes limited to HTML/CSS or existing UI actions do not need a new backend.
+2. Run the frontend checks described below, commit and push to `master`.
+3. Open the repository's **Actions → Homepage** workflow and wait for success. The workflow tests and publishes the homepage tree to `deploy/homepage`. The existing launcher polls about every two minutes, including when the browser is closed.
+4. After the log shows the new release as healthy/saved on USB, refresh the dashboard with **Ctrl+F5**. The existing 9447 service reads the new UI document when the browser loads it. No service restart or installer run is needed. During a brief deployment window, recovery UI may be shown; refresh after the release is active.
+5. If the normal workspace cannot start, choose the recovery link from the trusted loading screen, or open `https://<hostname>.local:9447/recovery` directly. To roll back the released visual changes, revert their commit on `master` and let CI/CD deploy it; the trusted backend stays installed.
 
 ## Using the desktop-style workspace
 
@@ -86,17 +108,20 @@ On a diskless Valkyrie the home folder lives in RAM, like the rest of the operat
 
 ## Security model
 
-- The installer is the only way to update this trusted host service; homepage CI/CD is unprivileged. The actual hostname and port 9447 are unchanged.
+- The installer is the only way to update the trusted host service and authentication shell. Homepage CI/CD publishes a static workspace document, not executable host-service code. Hostname and port 9447 are unchanged. The service accepts a bounded, versioned, regular, root-owned release file and reads it only after dropping privileges.
 - The service starts as root only for TLS and a small PAM password-check helper (rate-limited to five failures a minute); it permanently drops to the administrator's privileges for filesystem operations. There is no root file browser.
 - All paths are checked against the home directory, including symlink targets. Copy also opens directories and files without following symlinks and refuses special files. Copy creates files exclusively, does not overwrite destinations, and checks the free-space reserve.
-- The unlock token is held in memory on the server and session storage in this tab for 30 minutes; downloads use single-use tickets valid for 30 seconds. The token is never in a URL. The file clipboard is held in page memory and cleared on lock; only UI preferences and pinned relative paths are saved locally.
+- The installed shell opens the released UI in a sandbox with an opaque origin, without `allow-same-origin`. The UI cannot read the shell DOM, password or session token, and its direct network fetches are blocked by Content Security Policy. The shell passes a dedicated message channel restricted to existing home-scoped file APIs, with limits on request and upload concurrency; the release cannot request password checks, arbitrary network calls or host commands through that channel. File uploads are forwarded by the shell with progress/cancellation. Downloads and supported media use single-use 30-second tickets bound to the current file session.
+- The unlock token is held in memory on the server and session storage of the trusted shell in this tab for up to 30 minutes. The shell revokes it on lock and disconnects the workspace; existing tickets from that session stop working. UI preferences and relative pinned paths are saved through a bounded preferences message; clipboard state is held only in the workspace.
+- **Trust your release source:** the workspace can read and change the admin's home files while you have unlocked it, so compromised UI code could still abuse those granted file operations. Review changes, protect your private repository and deploy branch, and never type your Alpine password into the file workspace itself. Use only the installed unlock screen. The recovery UI is independently installed and retains its previous login behavior.
 - TLS, Host/Origin checks and frame restrictions remain in place. Verify the console certificate before entering the password. Keep the management ports on your trusted LAN; never expose this service directly to the internet.
 
 ## Troubleshooting
 
 | Problem | Check |
 | --- | --- |
-| Still seeing the old layout | Update the `files` component using the latest **master** checkout (not the old RAM copy). Reload the page. |
+| Still seeing the old layout | For the one-time migration, update `files` using current master. After migration, check **Actions → Homepage**, the launcher log, and `ls -l /run/valkyrie-home/app/files-ui.html`. Reload after the release is healthy. Verify the file is root-owned and readable. |
+| Workspace not starting | Use the trusted loading screen's Retry or Recovery link (direct: `https://<hostname>.local:9447/recovery`). Ensure the compatible version-1 UI file exists in the current homepage release. |
 | Sidebar page empty | Open the direct HTTPS address, verify the certificate, run `doas rc-service valkyrie-files status` and `doas tail -n 50 /var/log/valkyrie-files.log`. A console installed before the file manager existed is refreshed when you install `files`. |
 | Permission denied / path outside home | The administrator cannot access that path; use SSH to manage privileged files instead. |
 | Not enough space | Check the storage meter. Free RAM disk space or use a properly mounted persistent data folder; the reserve protects the host. |
@@ -110,7 +135,10 @@ On a development machine from the repository root:
 ```sh
 cd alpine/files
 python3 -m unittest -v test_fmd
-node --test test_ui.js
+node --test test_ui.js test_shell.js
+cd ../../homepage
+node --test test_files_ui.js
+python3 -m unittest -v test_files_ui
 ```
 
-The unit tests exercise paths and copy/move safeguards with temporary directories; the UI tests use a simulated browser model for navigation and selection. They do not replace a live browser and reboot test on the actual Alpine host.
+The unit tests exercise paths, copy/move safeguards, sandbox response headers, release validation and session revocation. The simulated browser tests cover the trusted message bridge (including rejection of non-file APIs), uploads, migration fallback and the released UI controller. The homepage workflow discovers `test_files_ui.py` and tests the compatible frontend before publishing. They do not replace a live browser and reboot test on the actual Alpine host.
