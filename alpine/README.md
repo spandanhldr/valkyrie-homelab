@@ -214,5 +214,7 @@ More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-oper
 
 ## Backend API and System Agent
 
+The API installer requires `py3-fastapi`, `uvicorn` (not `py3-uvicorn`) and `py3-psutil` from the configured repositories. See [APK dependency troubleshooting](services/README.md#apk-dependency-not-found) if package selection fails.
+
 Choose the `api` component (requires the existing secure console). Follow the [dedicated guide](services/README.md) for existing and fresh installations, verification and recovery. The component creates no new externally accessible port.
 

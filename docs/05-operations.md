@@ -4,6 +4,8 @@
 
 ## Backend API and System Agent
 
+If installation stops with an APK dependency error, use the [API package troubleshooting steps](../alpine/services/README.md#apk-dependency-not-found). The Uvicorn package is named `uvicorn` on Alpine.
+
 If you selected the optional `api` component, check `doas rc-service valkyrie-api status` and `doas rc-service valkyrie-agent status`. The [component guide](../alpine/services/README.md) includes private-socket health checks, exact SSH recovery commands, and USB persistence verification. An unavailable enabled backend intentionally blocks new browser logins until repaired or explicitly disabled over SSH; the existing Linux-password login remains available in legacy mode. After both console and API are updated, the power action is delegated to the root-only agent; an agent outage fails the action rather than falling back. Follow the component guide for explicit rollback.
 
 ## Daily health checks

@@ -33,4 +33,16 @@ jobs:
       - run: |
           find alpine -type f \( -name '*.sh' -o -name '*.openrc' -o -name '*-openrc' -o -name openrc \) -exec sh -c 'for f do sh -n "$f" || exit 1; done' sh {} +
           sh alpine/services/test-source-layout.sh
+  alpine-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve and import installer packages on Alpine 3.25
+        shell: bash
+        run: |
+          mapfile -t packages < <(awk '$1 == "apk" && $2 == "add" && $3 == "py3-fastapi" { for (i=3; i<=NF; i++) print $i }' alpine/services/setup-api-stack.sh)
+          test "${#packages[@]}" -gt 0
+          docker run --rm alpine:3.25 sh -ec 'apk add --no-cache "$@"; python3 -IB -c "import fastapi, uvicorn, psutil"' sh "${packages[@]}"
 # Tests only. Installation of trusted infrastructure is an explicit local operation.

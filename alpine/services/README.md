@@ -51,7 +51,7 @@ doas sh /tmp/valkyrie-api-source/alpine/install.sh --check
 doas sh /tmp/valkyrie-api-source/alpine/install.sh
 ```
 
-Keep your current hostname, LAN IP and admin username. **If the API stack was working before the repository reorganization, no immediate installation is required.** The installed runtime names and locations remain the same; only source layout and future update commands changed. Answer **yes** to update `api`. To activate the Go power operation, also answer **yes** to update `console`; leave unrelated components unchanged. The installer runs console before api. The installer checks that the secure console is installed. It installs FastAPI, Uvicorn and psutil from the configured Alpine repositories, temporarily installs Go if needed, builds/tests the static executable locally with no remote modules, starts the services, checks the socket and saves them to USB. A restart of the session gateway signs browser users out; SSH remains available. It does not modify partitions, Docker data, certificates, the deployment key or terminal sessions.
+Keep your current hostname, LAN IP and admin username. **If the API stack was working before the repository reorganization, no immediate installation is required.** The installed runtime names and locations remain the same; only source layout and future update commands changed. Answer **yes** to update `api`. To activate the Go power operation, also answer **yes** to update `console`; leave unrelated components unchanged. The installer runs console before api. The installer checks that the secure console is installed. It installs FastAPI, Uvicorn and psutil (APK packages `py3-fastapi`, `uvicorn`, `py3-psutil`) from the configured Alpine repositories, temporarily installs Go if needed, builds/tests the static executable locally with no remote modules, starts the services, checks the socket and saves them to USB. A restart of the session gateway signs browser users out; SSH remains available. It does not modify partitions, Docker data, certificates, the deployment key or terminal sessions.
 
 For a new server, select `api` along with the prerequisites `base docker homepage console` in the guided installer; follow the existing [fresh diskless install guide](../README.md) first. The Alpine community repository must be enabled; if the installed branch lacks one of the dependencies, stop and use a supported Alpine release. Do not add edge packages to a stable branch.
 
@@ -110,6 +110,22 @@ The authenticated browser endpoints are `/__valkyrie/api/v1/health`, `/__valkyri
 Once health and browser login work, reboot from SSH at a convenient time and repeat the checks. The Go executable, backend source, APK package selection and runlevels survive diskless boot via lbu. The root filesystem, Unix sockets, logs and login sessions are recreated in RAM. The compiler is removed if installed solely for this build.
 
 ## Troubleshooting and rollback
+
+### APK dependency not found
+
+On Alpine, the Uvicorn APK package is named `uvicorn`, not `py3-uvicorn`. If you received the old installer error, retry with the corrected source from master. For an already extracted copy, on the server through SSH (adjust the path if needed):
+
+```sh
+doas sed -i 's/py3-uvicorn/uvicorn/g' /tmp/valkyrie-api-source/alpine/services/setup-api-stack.sh
+doas apk update
+doas apk add py3-fastapi uvicorn py3-psutil
+python3 -IB -c 'import fastapi, uvicorn, psutil; print("Dependencies OK")'
+doas sh /tmp/valkyrie-api-source/alpine/install.sh
+```
+
+Expect `Dependencies OK`. Select `api` and leave other already-updated components unchanged. The installer runs the health checks, synchronizes the APK cache and saves its setup with lbu. If the corrected package names still cannot be selected, check `cat /etc/apk/repositories` and `apk policy uvicorn py3-fastapi py3-psutil`; ensure community is enabled for the same Alpine release as main. Do not mix stable and edge packages.
+
+### Service check and recovery
 
 Read logs over SSH:
 

@@ -16,7 +16,7 @@ archive=/media/usb/$(hostname).apkovl.tar.gz
 test -s "$archive"
 sh "$ROOT/source-layout.sh" check "$SOURCE_ROOT"
 # Check packages before touching the existing console. No edge repository or pip root install.
-apk add py3-fastapi py3-uvicorn py3-psutil
+apk add py3-fastapi uvicorn py3-psutil
 python3 -IB -c 'import fastapi, uvicorn, psutil'
 if ! id valapi >/dev/null 2>&1; then
     getent group valapi >/dev/null 2>&1 || addgroup -S valapi

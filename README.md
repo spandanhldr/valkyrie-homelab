@@ -64,6 +64,8 @@ The existing hostname remains `valkyrie.local` for the dashboard, terminal, inst
 
 ## Backend API and System Agent
 
+The Alpine dependency names are `py3-fastapi`, `uvicorn` and `py3-psutil`. See the [dependency troubleshooting guide](alpine/services/README.md#apk-dependency-not-found) if APK cannot select a package.
+
 The optional [Backend API and System Agent](alpine/services/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The migration covers login verification, resource metrics, Docker inventory and fixed reboot/power-off execution. Power operations still require fresh password verification on the trusted Compose service; only that root service can invoke the agent power endpoint. Compose deployment, VM, file and terminal operations retain their existing implementations in the backend source tree. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD. The [backend](backend/README.md) and [system agent](system-agent/README.md) are independent top-level source projects with separate test/build workflows; Alpine-specific installation and OpenRC wiring live in [alpine/services/](alpine/services/README.md).
 
 ## How it works
