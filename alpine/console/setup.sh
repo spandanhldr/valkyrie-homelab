@@ -38,6 +38,9 @@ rm -f "$dir/portal-terminal.html" "$dir/portal-bridge.html" "$dir/portal-termina
 for f in portal.py portal-login.html; do install -m 0600 "$SRC/backend/gateway/$f" "$dir/$f"; done
 install -m 0755 portal-openrc /etc/init.d/valkyrie-portal
 rc-update add valkyrie-portal default
+# nginx (valkyrie-https) needs the gateway: OpenRC would restart it by itself when the gateway
+# restarts, racing the restart below. Stop it first and start it once at the end.
+if rc-service valkyrie-https status >/dev/null 2>&1; then rc-service valkyrie-https stop; fi
 rc-service valkyrie-portal restart
 i=0
 until [ -S /run/valkyrie-portal/gateway.sock ]; do
@@ -60,9 +63,17 @@ install -m 0755 https-openrc /etc/init.d/valkyrie-https
 install -d -m 0755 /run/valkyrie-https
 /usr/sbin/nginx -t -c /etc/valkyrie-https/nginx.conf
 rc-update add valkyrie-https default
-rc-service valkyrie-https restart
-sleep 2
-rc-service valkyrie-https status
+if rc-service valkyrie-https status >/dev/null 2>&1; then
+    rc-service valkyrie-https restart
+else
+    rc-service valkyrie-https start
+fi
+i=0
+until rc-service valkyrie-https status >/dev/null 2>&1; do
+    i=$((i+1)); [ "$i" -lt 15 ] || die 'nginx did not start; see /var/log/valkyrie-https.log.'
+    sleep 1
+done
+say '  ✓ HTTPS running'
 if netstat -lnt | grep -Eq '[:.](9444|9445|9446|9447)[[:space:]]'; then
     say '  ! A retired Valkyrie port (9444-9447) is still listening. Run the core component to retire old services.'
 fi
