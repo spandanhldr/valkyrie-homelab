@@ -13,6 +13,8 @@ import unittest
 
 class SocketTests(unittest.TestCase):
     def test_private_listener(self):
+        if not hasattr(os, "geteuid"):
+            self.skipTest("Private socket runtime requires Linux/Unix")
         try:
             probe = socket.socket(socket.AF_UNIX)
             probe.close()

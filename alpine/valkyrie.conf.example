@@ -25,6 +25,7 @@ VALKYRIE_IP=192.168.1.100
 VALKYRIE_REPO=spandanhldr/valkyrie-homelab
 
 # Any of: base docker portainer homepage console vm files api (installed in that order).
+# The api component requires sibling backend/ and system-agent/ source directories.
 # An installed portainer is always left untouched. Listing "homepage" again refreshes only
 # the launcher code (never the deploy key); "console", "vm", "files" or "api" refresh their files.
 VALKYRIE_COMPONENTS="base docker portainer homepage console vm files api"

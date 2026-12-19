@@ -3,6 +3,9 @@
 set -eu
 umask 077
 ROOT=$(cd "$(dirname "$0")" && pwd)
+SOURCE_ROOT=$(cd "$ROOT/../.." && pwd)
+BACKEND="$SOURCE_ROOT/backend"
+AGENT="$SOURCE_ROOT/system-agent"
 [ "$(id -u)" = 0 ] || { echo 'Run with doas over SSH.'; exit 1; }
 test -f /etc/alpine-release
 test -f /etc/valkyrie-install/auth.py
@@ -11,6 +14,7 @@ test -f /etc/valkyrie-portal/portal.py
 test -f /etc/init.d/valkyrie-portal
 archive=/media/usb/$(hostname).apkovl.tar.gz
 test -s "$archive"
+sh "$ROOT/source-layout.sh" check "$SOURCE_ROOT"
 # Check packages before touching the existing console. No edge repository or pip root install.
 apk add py3-fastapi py3-uvicorn py3-psutil
 python3 -IB -c 'import fastapi, uvicorn, psutil'
@@ -37,10 +41,10 @@ if ! command -v go >/dev/null 2>&1; then
 fi
 # No remote modules or automatic toolchain downloads.
 (
-    cd "$ROOT/agent"
+    cd "$AGENT"
     export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOCACHE="$build/cache"
     go test ./...
-    go build -trimpath -ldflags='-s -w' -o "$build/agent" .
+    go build -trimpath -ldflags='-s -w' -o "$build/agent" ./cmd/valkyrie-agent
 )
 # Avoid touching the existing portal until new services pass their health check.
 # For upgrades the enabled marker remains; login fails closed during the brief restart.
@@ -49,10 +53,10 @@ install -d -m 0700 -o root -g root /etc/valkyrie-agent
 install -m 0755 "$build/agent" /etc/valkyrie-agent/agent.new
 mv -f /etc/valkyrie-agent/agent.new /etc/valkyrie-agent/agent
 for f in backend.py metrics.py; do
-    install -m 0640 -o root -g valapi "$ROOT/$f" "/etc/valkyrie-api/$f"
+    install -m 0640 -o root -g valapi "$BACKEND/$f" "/etc/valkyrie-api/$f"
 done
-install -m 0755 "$ROOT/agent-openrc" /etc/init.d/valkyrie-agent
-install -m 0755 "$ROOT/api-openrc" /etc/init.d/valkyrie-api
+install -m 0755 "$ROOT/system-agent.openrc" /etc/init.d/valkyrie-agent
+install -m 0755 "$ROOT/backend.openrc" /etc/init.d/valkyrie-api
 # Stop dependent API first; no other service or storage is changed.
 if rc-service valkyrie-api status >/dev/null 2>&1; then rc-service valkyrie-api stop; fi
 rc-service valkyrie-agent restart

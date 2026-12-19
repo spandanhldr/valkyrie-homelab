@@ -1,0 +1,4 @@
+# Development/CI runtime dependencies. Alpine installs equivalent APKs instead.
+fastapi
+uvicorn
+psutil

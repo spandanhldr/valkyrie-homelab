@@ -1,8 +1,8 @@
-# Valkyrie Backend API and System Agent
+# Alpine integration · Backend API and System Agent
 
 [Home](../../README.md) · [Alpine installer](../README.md) · [Operations](../../docs/05-operations.md)
 
-The Django homepage remains unchanged as the frontend. This optional component introduces an independently installed FastAPI service and a Go system agent. There is no extra LAN port, new hostname, second password, or deployment key.
+The Django homepage remains unchanged as the frontend. The two independent source projects are [backend/](../../backend/README.md) (Python) and [system-agent/](../../system-agent/README.md) (Go). This Alpine integration folder contains only the installation and OpenRC service wiring. Both services are installed together by the optional `api` installer component because they share an internal protocol. There is no extra LAN port, new hostname, second password, or deployment key.
 
 ## Architecture and current scope
 
@@ -32,20 +32,23 @@ The parent socket directories restrict access; the Go agent also verifies Linux 
 
 ```sh
 git pull --ff-only origin master
-scp -r alpine bubun@valkyrie.local:/tmp/valkyrie-api-update
+ssh bubun@valkyrie.local "mkdir /tmp/valkyrie-api-source"
+scp -r alpine backend system-agent bubun@valkyrie.local:/tmp/valkyrie-api-source/
 ```
 
-These commands assume you are in the repository root, your remote is named origin, and the host/user are valkyrie/bubun. Substitute your actual values.
+These commands assume you are in the repository root, your remote is named origin, and the host/user are valkyrie/bubun. Substitute your actual values. Use a fresh destination directory if it already exists. Copy all three sibling directories from the same reviewed revision; copying only `alpine/` is no longer enough to install/update `api`.
+
+The installed server paths remain `/etc/valkyrie-api/` and `/etc/valkyrie-agent/`. Do not move those directories to match GitHub; the installer handles copying source to runtime paths. 
 
 **On the server, through SSH (not the browser terminal):**
 
 ```sh
 ssh bubun@valkyrie.local
-doas sh /tmp/valkyrie-api-update/install.sh --check
-doas sh /tmp/valkyrie-api-update/install.sh
+doas sh /tmp/valkyrie-api-source/alpine/install.sh --check
+doas sh /tmp/valkyrie-api-source/alpine/install.sh
 ```
 
-Keep your current hostname, LAN IP and admin username. Answer **yes** to the new `api` component and leave the other already installed components unchanged unless you intentionally need to update them. The installer checks that the secure console is installed. It installs FastAPI, Uvicorn and psutil from the configured Alpine repositories, temporarily installs Go if needed, builds/tests the static executable locally with no remote modules, starts the services, checks the socket and saves them to USB. A restart of the session gateway signs browser users out; SSH remains available. It does not modify partitions, Docker data, certificates, the deployment key or terminal sessions.
+Keep your current hostname, LAN IP and admin username. **If the API stack was working before the repository reorganization, no immediate installation is required.** The installed runtime names and locations remain the same; only source layout and future update commands changed. Answer **yes** to the new `api` component and leave the other already installed components unchanged unless you intentionally need to update them. The installer checks that the secure console is installed. It installs FastAPI, Uvicorn and psutil from the configured Alpine repositories, temporarily installs Go if needed, builds/tests the static executable locally with no remote modules, starts the services, checks the socket and saves them to USB. A restart of the session gateway signs browser users out; SSH remains available. It does not modify partitions, Docker data, certificates, the deployment key or terminal sessions.
 
 For a new server, select `api` along with the prerequisites `base docker homepage console` in the guided installer; follow the existing [fresh diskless install guide](../README.md) first. The Alpine community repository must be enabled; if the installed branch lacks one of the dependencies, stop and use a supported Alpine release. Do not add edge packages to a stable branch.
 
@@ -112,6 +115,6 @@ To re-enable, repeat the guided API installation, accepting the component. Never
 
 ## Development and releases
 
-`backend.py` is the FastAPI app; `metrics.py` is the existing sampling logic copied into the trusted backend; `agent/` is a standard-library-only Go module. The legacy metrics module remains in Django for compatibility. Update both metrics implementations until the legacy path is retired. The Backend and System Agent workflow runs tests and builds on GitHub but never deploys privileged code automatically. Only the homepage is deployed automatically from the homepage release branch. Review trusted source changes and use the component installer over SSH for updates.
+`backend/backend.py` is the FastAPI app; `backend/metrics.py` is the existing sampling logic copied into the trusted backend; `system-agent/` is a standard-library-only Go module with its executable source under `cmd/valkyrie-agent/`. The legacy metrics module remains in Django for compatibility. Update both metrics implementations until the legacy path is retired. The [Backend API workflow](../../.github/workflows/backend.yml) and [System Agent workflow](../../.github/workflows/system-agent.yml) are independent; they run tests/builds but never deploy trusted code automatically. Only the homepage is deployed automatically from the homepage release branch. Review trusted source changes and use the component installer over SSH for updates.
 
 Tests use mock PAM/Docker behavior and existing gateway tests. They do not reboot the host or execute real power commands. A live Alpine install and restart must still be verified by the operator.

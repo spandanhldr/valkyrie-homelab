@@ -64,10 +64,10 @@ In the GitHub [Actions tab](https://github.com/spandanhldr/valkyrie-homelab/acti
 
 > The [installer](../alpine/README.md)'s `homepage` component runs these steps, including the deploy-key pause. The manual procedure follows.
 
-In the Alpine SSH session, with `/tmp/valkyrie-setup` containing the reviewed alpine folder:
+In the Alpine SSH session, with the reviewed source folders copied in the [guided installer layout](../alpine/README.md#step-2--copy-the-installation-source-to-the-server):
 
 ```sh
-doas sh /tmp/valkyrie-setup/setup.sh
+doas sh /tmp/valkyrie-source/alpine/setup.sh
 ```
 
 This first invocation installs dependencies, creates the unprivileged `valhome` service account, and generates an SSH deploy key. It prints only the public key. No private key should be uploaded to GitHub.
@@ -79,7 +79,7 @@ The server only needs outbound SSH access to GitHub. No GitHub runner or inbound
 Do not reboot between the first and second setup commands. Return to the Alpine SSH session:
 
 ```sh
-doas sh /tmp/valkyrie-setup/setup.sh enable
+doas sh /tmp/valkyrie-source/alpine/setup.sh enable
 doas tail -f /var/log/valkyrie-home.log
 ```
 
@@ -220,4 +220,4 @@ Continue to [04 · Docker installer](04-docker-installer.md).
 
 ### Optional backend migration
 
-The dashboard can consume the private FastAPI/Go services through its existing session gateway. The Homepage workflow publishes only UI changes; see the [Backend API and System Agent installation guide](../alpine/api/README.md) to update trusted services manually. Legacy dashboard metrics and inventory continue to work if the optional API is not installed.
+The dashboard can consume the private FastAPI/Go services through its existing session gateway. The Homepage workflow publishes only UI changes; see the [Backend API and System Agent installation guide](../alpine/services/README.md) to update trusted services manually. Legacy dashboard metrics and inventory continue to work if the optional API is not installed.

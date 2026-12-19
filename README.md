@@ -12,7 +12,7 @@ The project is a private monorepo with separate deployment workflows for indepen
 New server? Two steps:
 
 1. **[01 · Install Alpine Linux](docs/01-alpine-install.md)** in diskless mode (boot USB, `setup-alpine`, admin user, fixed LAN IP).
-2. **[Run the Valkyrie installer](alpine/README.md)**: copy the `alpine/` folder to the server and run `doas sh install.sh`. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the dashboard, the secure HTTPS console, the virtual machine manager and the file manager in the right order.
+2. **[Run the Valkyrie installer](alpine/README.md)**: copy the sibling `alpine/`, `backend/` and `system-agent/` folders to the server and run `doas sh alpine/install.sh` from their parent folder. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the dashboard, the secure HTTPS console, the virtual machine manager and the file manager in the right order.
 
 The guides below explain each part in depth, and how to do it by hand.
 
@@ -64,7 +64,7 @@ The existing hostname remains `valkyrie.local` for the dashboard, terminal, inst
 
 ## Backend API and System Agent
 
-The optional [Backend API and System Agent](alpine/api/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The first migration covers login verification, resource metrics and Docker inventory; existing Compose, VM, file, terminal and power services remain in place. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD.
+The optional [Backend API and System Agent](alpine/services/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The first migration covers login verification, resource metrics and Docker inventory; existing Compose, VM, file, terminal and power services remain in place. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD. The [backend](backend/README.md) and [system agent](system-agent/README.md) are independent top-level source projects with separate test/build workflows; Alpine-specific installation and OpenRC wiring live in [alpine/services/](alpine/services/README.md).
 
 ## How it works
 
@@ -91,6 +91,9 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | Path | Responsibility |
 | --- | --- |
 | [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
+| [backend/](backend/) | Unprivileged FastAPI application, metrics, Python dependencies and tests |
+| [system-agent/](system-agent/) | Privileged Go agent, independent Go module and tests |
+| [alpine/services/](alpine/services/) | Alpine-specific installation, source staging and OpenRC definitions for the API and agent |
 | [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
 | [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
 | [homepage/files-ui.html](homepage/files-ui.html) | File manager frontend, automatically deployed with the homepage |
@@ -102,6 +105,8 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
 | [alpine/installer/README.md](alpine/installer/README.md) | Complete install/usage guide for the HTTPS Compose uploader, PAM authentication, browser terminal, power controls and project restore |
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage test and publication pipeline |
+| [.github/workflows/backend.yml](.github/workflows/backend.yml) | Independent Backend API test pipeline (no trusted-service deployment) |
+| [.github/workflows/system-agent.yml](.github/workflows/system-agent.yml) | Independent Go agent build/test pipeline (no trusted-service deployment) |
 | [projects/](projects/) | Future independent applications |
 | [docs/](docs/) | Setup, administration and recovery wiki |
 

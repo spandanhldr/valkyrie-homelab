@@ -4,7 +4,7 @@
 
 ## Backend API and System Agent
 
-If you selected the optional `api` component, check `doas rc-service valkyrie-api status` and `doas rc-service valkyrie-agent status`. The [component guide](../alpine/api/README.md) includes private-socket health checks, exact SSH recovery commands, and USB persistence verification. An unavailable enabled backend intentionally blocks new browser logins until repaired or explicitly disabled over SSH; the existing Linux-password login remains available in legacy mode.
+If you selected the optional `api` component, check `doas rc-service valkyrie-api status` and `doas rc-service valkyrie-agent status`. The [component guide](../alpine/services/README.md) includes private-socket health checks, exact SSH recovery commands, and USB persistence verification. An unavailable enabled backend intentionally blocks new browser logins until repaired or explicitly disabled over SSH; the existing Linux-password login remains available in legacy mode.
 
 ## Daily health checks
 

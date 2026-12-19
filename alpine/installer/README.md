@@ -761,4 +761,4 @@ The homepage UI deploys automatically from master through GitHub Actions. Root-l
 
 ## Optional Backend API and System Agent
 
-The secure gateway can delegate login verification and read-only overview data to the new private API/agent pair. See [installation, verification and rollback](../api/README.md). The Compose installer and power controls remain on the existing service and retain per-operation password confirmation. The same HTTPS hostname and session-proof protections are used.
+The secure gateway can delegate login verification and read-only overview data to the new private API/agent pair. See [installation, verification and rollback](../services/README.md). The Compose installer and power controls remain on the existing service and retain per-operation password confirmation. The same HTTPS hostname and session-proof protections are used.

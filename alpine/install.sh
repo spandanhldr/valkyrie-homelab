@@ -12,6 +12,7 @@ set -eu
 umask 022
 
 SRC=$(cd "$(dirname "$0")" && pwd)
+SOURCE_ROOT=$(cd "$SRC/.." && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
 ALL_COMPONENTS="base docker portainer homepage console vm files api"
@@ -19,6 +20,7 @@ CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
 STAGE=
+STAGE_ROOT=
 
 # ----------------------------------------------------------------- output ---
 if [ -t 1 ]; then B=$(printf '\033[1m'); G=$(printf '\033[32m'); Y=$(printf '\033[33m'); R=$(printf '\033[31m'); C=$(printf '\033[36m'); N=$(printf '\033[0m')
@@ -240,7 +242,10 @@ selected portainer && need portainer docker
 selected console && { need console base; need console docker; need console homepage; }
 selected vm && need vm console
 selected files && need files console
-selected api && need api console
+if selected api; then
+    need api console
+    sh "$SRC/services/source-layout.sh" check "$SOURCE_ROOT" || die 'The api component requires all three source directories. See alpine/README.md.'
+fi
 
 say
 say "${B}Plan${N}"
@@ -273,9 +278,16 @@ confirm 'Continue?' y || die 'Cancelled. Nothing was changed.'
 # ---------------------------------------------------------------- staging ---
 # The component scripts are written for the reference server (valkyrie / bubun /
 # 192.168.1.100). Copy them to a private folder with this server's values in place.
-STAGE=$(mktemp -d /tmp/valkyrie-install.XXXXXX)
-trap '[ -n "$STAGE" ] && rm -rf "$STAGE"' EXIT INT TERM
+STAGE_ROOT=$(mktemp -d /tmp/valkyrie-install.XXXXXX)
+trap '[ -n "$STAGE_ROOT" ] && rm -rf "$STAGE_ROOT"' EXIT INT TERM
+STAGE="$STAGE_ROOT/alpine"
+mkdir "$STAGE"
 cp -R "$SRC"/. "$STAGE"/
+# The application sources remain siblings of Alpine. No host-specific
+# substitutions are applied to the independent backend or Go module.
+if selected api; then
+    sh "$STAGE/services/source-layout.sh" stage "$SOURCE_ROOT" "$STAGE_ROOT" || die 'Could not stage API sources.'
+fi
 find "$STAGE" -name 'test_*' -exec rm -f {} +
 find "$STAGE" -type f ! -name install.sh ! -name '*.md' ! -name '*.example' | while IFS= read -r f; do
     sed -i -e "s#valkyrie\\.apkovl\\.tar\\.gz#$V_HOST.apkovl.tar.gz#g" \
@@ -435,7 +447,7 @@ install_vm() {
 
 install_api() {
     step 'Backend API and System Agent'
-    sh "$STAGE/api/setup.sh"
+    sh "$STAGE/services/setup-api-stack.sh"
     ok 'Private API and agent ready. No new LAN ports.'
 }
 

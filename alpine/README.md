@@ -2,21 +2,21 @@
 
 [Home](../README.md) · [Alpine install guide](../docs/01-alpine-install.md) · [Operations](../docs/05-operations.md)
 
-This folder holds everything that runs **on the server**. You only need one command from it:
+This folder holds the **Alpine-specific installer and service configuration**. The independent Backend API and System Agent source projects are siblings of this folder. Copy the three folders together as described in Step 2. From `alpine/`, the guided install command remains:
 
 ```sh
 doas sh install.sh
 ```
 
-The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard, the secure HTTPS console, QEMU/KVM virtual machines a browser file manager, and the optional private Backend API and System Agent. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard, the secure HTTPS console, QEMU/KVM virtual machines, a browser file manager, and the optional private Backend API and System Agent. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
 
 ## Contents
 
-- [Backend API and System Agent · install, verify and rollback](api/README.md)
+- [Backend API and System Agent · install, verify and rollback](services/README.md)
 
 - [What you need first](#what-you-need-first)
 - [Step 1 · Make your own private copy of this repository](#step-1--make-your-own-private-copy-of-this-repository)
-- [Step 2 · Copy this folder to the server](#step-2--copy-this-folder-to-the-server)
+- [Step 2 · Copy the installation source to the server](#step-2--copy-the-installation-source-to-the-server)
 - [Step 3 · Run the installer](#step-3--run-the-installer)
 - [Step 4 · Open the dashboard and test a reboot](#step-4--open-the-dashboard-and-test-a-reboot)
 - [Unattended install with a config file](#unattended-install-with-a-config-file)
@@ -68,17 +68,29 @@ Then on GitHub, in **your** repository:
 
 From now on, everything you push to `master` in `homepage/` is tested and published automatically.
 
-## Step 2 · Copy this folder to the server
+## Step 2 · Copy the installation source to the server
 
 **On your PC**, from the folder containing your copy (replace the user and IP):
 
 ```sh
-scp -O -r valkyrie-homelab/alpine bubun@192.168.1.100:/tmp/valkyrie-setup
+ssh bubun@192.168.1.100 "mkdir /tmp/valkyrie-source"
+scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent bubun@192.168.1.100:/tmp/valkyrie-source/
 ```
+
+Choose a new destination directory if `/tmp/valkyrie-source` already exists; adjust the commands below to match. The resulting directories must be siblings:
+ 
+```text
+/tmp/valkyrie-source/
+├── alpine/
+├── backend/
+└── system-agent/
+```
+
+Use all three directories from the same reviewed GitHub revision. An older Alpine-only upload can still install the other components, but the `api` component requires the two sibling source directories and is rejected at pre-flight if they are missing. The original in-server service names and paths have not changed.
 
 `-O` is needed because a fresh Alpine SSH server has no SFTP yet. `/tmp` is in RAM, so this copy disappears on reboot; that is intended—copy it again whenever you want to re-run or update.
 
-Prefer a graphical tool? In [WinSCP](https://winscp.net/) choose protocol **SCP** for this first copy (host = server IP, port 22, your admin user). After the installer's `base` component has run, **SFTP** works too, in WinSCP, FileZilla or any SFTP client.
+Prefer a graphical tool? In [WinSCP](https://winscp.net/) copy all three folders as siblings, choosing protocol **SCP** for this first copy (host = server IP, port 22, your admin user). After the installer's `base` component has run, **SFTP** works too, in WinSCP, FileZilla or any SFTP client.
 
 ## Step 3 · Run the installer
 
@@ -86,8 +98,8 @@ Prefer a graphical tool? In [WinSCP](https://winscp.net/) choose protocol **SCP*
 
 ```sh
 ssh bubun@192.168.1.100
-doas sh /tmp/valkyrie-setup/install.sh --check   # optional: only checks, changes nothing
-doas sh /tmp/valkyrie-setup/install.sh
+doas sh /tmp/valkyrie-source/alpine/install.sh --check   # optional: only checks, changes nothing
+doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
 What happens:
@@ -95,11 +107,11 @@ What happens:
 1. **Pre-flight checks**: Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP.
 2. **Questions**: hostname, admin user, IP, which components, your GitHub repository.
 3. **Plan**: a summary of what will be installed. Type `y` to continue.
-4. **Components** are installed in order: `base` → `docker` → `portainer` → `homepage` → `console` → `vm` → `files`. For `vm` it also checks VT-x/AMD-V and offers to enable IOMMU (with a backup of the boot files).
+4. **Components** are installed in order: `base` → `docker` → `portainer` → `homepage` → `console` → `vm` → `files` → `api`. For `vm` it also checks VT-x/AMD-V and offers to enable IOMMU (with a backup of the boot files).
 5. **Connecting GitHub** (homepage only, one time): the installer prints a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter in the installer. It checks the key and continues.
 6. **Summary**: your addresses and the HTTPS certificate fingerprint.
 
-The whole run takes 5–15 minutes, mostly downloading packages and the Portainer image.
+The whole run typically takes 5–15 minutes, mostly downloading packages and the Portainer image; building the Go agent may take additional time.
 
 ## Step 4 · Open the dashboard and test a reboot
 
@@ -128,10 +140,10 @@ After 1–2 minutes the dashboard, Portainer and your saved answers are back.
 For a second server or a rebuild, put the answers in a file instead of typing them:
 
 ```sh
-cp /tmp/valkyrie-setup/valkyrie.conf.example /tmp/my.conf
+cp /tmp/valkyrie-source/alpine/valkyrie.conf.example /tmp/my.conf
 vi /tmp/my.conf
-doas sh /tmp/valkyrie-setup/install.sh --config /tmp/my.conf --check
-doas sh /tmp/valkyrie-setup/install.sh --config /tmp/my.conf --yes
+doas sh /tmp/valkyrie-source/alpine/install.sh --config /tmp/my.conf --check
+doas sh /tmp/valkyrie-source/alpine/install.sh --config /tmp/my.conf --yes
 ```
 
 See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file is read as plain `KEY=value` text and never executed. With `--yes` the installer never waits for input: if GitHub does not accept the deploy key yet, it prints the key and stops; add the key and run the same command again.
@@ -143,7 +155,8 @@ The installer is safe to run again at any time:
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
 - Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `homepage` the installer offers *Update its files*, which refreshes only the launcher code (`host.py`, `metadata.py`, GitHub's pinned key) and restarts it, and updates the secure console if it is too old to save app card edits. The deploy key and settings stay untouched.
 - **Add a component later**: run it again and answer `y` for the new one.
-- **Update the console, VM manager or trusted file manager backend** after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first. After the one-time file service migration, compatible frontend changes in `homepage/files-ui.html` deploy automatically with the homepage; no installer is needed for those changes.
+- **Update the console, VM manager or trusted file manager backend** after pulling and copying a newer version of the matching source directories: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first. After the one-time file service migration, compatible frontend changes in `homepage/files-ui.html` deploy automatically with the homepage; no installer is needed for those changes.
+- **Backend API and System Agent updates**: choose `api` after copying all three matching source directories. This explicitly restarts the trusted services and may sign out browser sessions. Merely moving their repository source folders does not require reinstallation on an already working host.
 - **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.
 
 Servers set up before this installer existed (with the individual scripts) are recognised as installed; running the installer on them does not change anything unless you choose to update the console.
@@ -159,6 +172,7 @@ Servers set up before this installer existed (with the individual scripts) are r
 | `console` | Self-signed TLS certificate, PAM login gateway, Compose installer, ttyd + tmux terminal, nginx, via [installer/setup.sh](installer/setup.sh) | 80→443, 443, 9444, 9445 | Certificate and service files in `/etc` |
 | `vm` | KVM module, QEMU, OVMF, noVNC, dnsmasq, `valvm` account, VM manager via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | 9446 | Service in `/etc`; VM disks on the SSD |
 | `files` | Trusted file manager backend for the admin user's home folder, running as that user, via [files/setup.sh](files/setup.sh). Guide: [files/README.md](files/README.md) | 9447 | Service and recovery UI in `/etc`; deployed frontend from homepage release; home folder is RAM |
+| `api` | Private FastAPI backend and Go agent, via [services/setup-api-stack.sh](services/setup-api-stack.sh). Guide: [services/README.md](services/README.md) | None (Unix sockets only) | Backend files, agent executable, and service configuration in `/etc` |
 
 The dashboard and console are for your **local network only**. Do not forward these ports on your router.
 
@@ -166,6 +180,7 @@ The dashboard and console are for your **local network only**. Do not forward th
 
 | Path | Purpose |
 | --- | --- |
+| `services/` | API stack setup and Alpine/OpenRC wiring; application source is in the sibling `backend/` and `system-agent/` projects. |
 | `install.sh` | **Start here.** Guided/unattended installer that runs the scripts below in the right order. |
 | `valkyrie.conf.example` | Answers file for `install.sh --config`. |
 | `setup.sh`, `openrc`, `host.py`, `metadata.py`, `known_hosts` | Homepage launcher: polls your repository and runs the dashboard as an unprivileged user. `known_hosts` pins GitHub's SSH key. |
@@ -199,4 +214,4 @@ More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-oper
 
 ## Backend API and System Agent
 
-Choose the `api` component (requires the existing secure console). Follow the [dedicated guide](api/README.md) for existing and fresh installations, verification and recovery. The component creates no new externally accessible port.
+Choose the `api` component (requires the existing secure console). Follow the [dedicated guide](services/README.md) for existing and fresh installations, verification and recovery. The component creates no new externally accessible port.

@@ -30,9 +30,10 @@ VMs are the installer component `vm`. It needs the secure console (`console`) fi
 **On your PC**, copy the current `alpine/` folder to the server, then **on the server over SSH**:
 
 ```sh
-scp -O -r valkyrie-homelab/alpine bubun@192.168.1.100:/tmp/valkyrie-setup
+ssh bubun@192.168.1.100 "mkdir /tmp/valkyrie-source"
+scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent bubun@192.168.1.100:/tmp/valkyrie-source/
 ssh bubun@192.168.1.100
-doas sh /tmp/valkyrie-setup/install.sh
+doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
 Answer `y` for **vm** (or *Update its files* if it is already installed). The installer:
@@ -133,12 +134,12 @@ Changing the operating system type after creation is not possible: Windows would
 
 ```sh
 ip -br link                                        # find the wired interface, e.g. eth0 or enp1s0
-doas sh /tmp/valkyrie-setup/vm/bridge.sh eth0      # SSH may freeze for a few seconds
+doas sh /tmp/valkyrie-source/alpine/vm/bridge.sh eth0      # SSH may freeze for a few seconds
 # reconnect to the same address, then within 3 minutes:
-doas sh /tmp/valkyrie-setup/vm/bridge.sh confirm
+doas sh /tmp/valkyrie-source/alpine/vm/bridge.sh confirm
 ```
 
-If you do not confirm within 3 minutes, the previous configuration is restored automatically. The bridge keeps the Ethernet card's MAC address, so your DHCP reservation still applies. Undo later with `doas sh /tmp/valkyrie-setup/vm/bridge.sh remove`.
+If you do not confirm within 3 minutes, the previous configuration is restored automatically. The bridge keeps the Ethernet card's MAC address, so your DHCP reservation still applies. Undo later with `doas sh /tmp/valkyrie-source/alpine/vm/bridge.sh remove`.
 
 Docker's firewall normally blocks forwarded traffic; the VM manager adds narrow `ACCEPT` rules for each VM's bridge or tap device while it runs and removes them when it stops.
 
@@ -199,3 +200,4 @@ Unit tests (development machine): `cd alpine/vm && python3 -m unittest test_vmd`
 | "The virtual TPM (swtpm) did not start" | `doas apk add swtpm`, then re-run the installer with `vm`; details in `/run/valkyrie-vms/sock/<vm>/tpm/swtpm.log`. |
 | Windows setup cannot find a disk | The VM was created as *Linux / other* (virtio disk). Delete it and create it again as **Windows 10 / 11**. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
+
