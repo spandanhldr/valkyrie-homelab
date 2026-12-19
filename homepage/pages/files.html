@@ -1,4 +1,3 @@
-<!-- valkyrie-files-workspace:v1 -->
 <!doctype html>
 <html lang="en" class="embedded"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <title>Files · Valkyrie</title>
@@ -142,7 +141,6 @@ main{max-width:none;padding:14px 20px}.embedded main{padding:0}
     <button class="icon" id="viewCompact" title="Compact view" aria-label="Compact view" data-view="compact"><svg viewBox="0 0 24 24"><path d="M3 6h7m4 0h7M3 12h7m4 0h7M3 18h7m4 0h7"/></svg></button>
     <button class="icon" id="infoToggle" title="Toggle information" aria-label="Toggle information" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   </div>
-  <button id="lockBtn" class="icon" title="Lock files" aria-label="Lock files"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
 </div>
 <div class="address-row">
   <div class="nav-group">
@@ -188,27 +186,30 @@ const $=id=>document.getElementById(id);
 let connected=false,cwd='',data=null,sel=new Set(),sort={key:'name',dir:1},lastClick=null,uploads=null;
 let trail=[],trailIndex=-1,navSequence=0,homeEntries=[],clipboard=null,pasting=false,viewMode='icons';
 let pins=[],placesOpen=true,infoOpen=window.innerWidth>750;
-let channel=null,requestId=0,ramHidden=false,initialHash='';
-const pending=new Map();
+let ramHidden=false;
 function applyPrefs(pref={}){
  if(['icons','details','compact'].includes(pref.view))viewMode=pref.view;
  if(typeof pref.places==='boolean')placesOpen=pref.places;
  if(typeof pref.info==='boolean')infoOpen=pref.info;
  if(Array.isArray(pref.pins))pins=pref.pins.filter(p=>typeof p==='string').slice(0,30);
 }
-function notify(op,extra={}){if(channel)channel.postMessage({op,...extra});}
-function saveLayout(){notify('prefs',{value:{view:viewMode,places:placesOpen,info:infoOpen,pins}});}
-function bridgeMessage(m){
- if(!m||!pending.has(m.id))return;
- const p=pending.get(m.id);
- if(m.progress){p.onprogress?.(m);return;}
- if(m.done){pending.delete(m.id);p.resolve(m);}
-}
-function callBridge(op,extra={},onprogress){
- if(!channel)return {id:0,promise:Promise.resolve({status:401,error:'Workspace is locked.'}),abort(){}};
- const id=++requestId;
- const promise=new Promise(resolve=>{pending.set(id,{resolve,onprogress});try{channel.postMessage({op,id,...extra});}catch(e){pending.delete(id);resolve({status:0,error:'Connection failed.'});}});
- return {id,promise,abort:()=>notify('cancel',{id})};
+// This page runs inside the signed-in dashboard (same origin). Every file operation goes
+// to the Backend API, which asks the system agent's helper running as the administrator.
+const host=window.parent,PREF_KEY='valkyrie.files.prefs.v1',RAM_KEY='valkyrie.files.ramHidden';
+function saveLayout(){try{localStorage.setItem(PREF_KEY,JSON.stringify({view:viewMode,places:placesOpen,info:infoOpen,pins}));}catch(e){}}
+function proof(){try{return localStorage.getItem('valkyrie.dashboard.proof.v2')||'';}catch(e){return '';}}
+function sendFile(dir,name,replace,file,onprogress){
+ const xhr=new XMLHttpRequest();
+ const q=new URLSearchParams({dir,name,replace:replace?'1':'0',mtime:String(file.lastModified||'')});
+ const promise=new Promise(resolve=>{
+  xhr.open('PUT','/__valkyrie/api/v1/files/upload?'+q);
+  xhr.setRequestHeader('X-Valkyrie-Proof',proof());xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.upload.onprogress=e=>onprogress?.(e);
+  xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText);}catch(e){}resolve({status:xhr.status,error:d.error});};
+  xhr.onerror=()=>resolve({status:0,error:'Connection failed.'});xhr.onabort=()=>resolve({status:0,error:'Cancelled'});
+  xhr.send(file);
+ });
+ return {promise,abort:()=>xhr.abort()};
 }
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
@@ -241,14 +242,15 @@ Object.assign(ICON,{
  sheet:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16m-10-6v12"/>'});
 const svg=n=>`<svg viewBox="0 0 24 24">${ICON[n]}</svg>`;
 async function api(path,body={}){
- const {status,value,error}=await callBridge('api',{path,body}).promise;
- if(status===401){connected=false;throw Error('Locked. Unlock your files again.');}
- if(status!==200)throw Error(error||'File operation failed.');
- return value;
+ let r;
+ try{r=await host.authFetch('api/v1/files/'+path.replace('/api/',''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+ catch(e){throw Error('Connection to the server failed.');}
+ let d={};try{d=await r.json();}catch(e){}
+ if(r.status===401){connected=false;host.location.replace('/');throw Error('Signed out.');}
+ if(!r.ok)throw Error(d.error||'File operation failed.');
+ return d;
 }
-function lock(){connected=false;notify('lock');}
-$('lockBtn').onclick=lock;
-function hashPath(){try{return decodeURIComponent((initialHash.match(/#dir=(.*)/)||[])[1]||'');}catch(e){return '';}}
+function hashPath(){try{return decodeURIComponent((host.location.hash.match(/^#files\/(.*)/)||[])[1]||'');}catch(e){return '';}}
 function start(){
  $('app').hidden=false;applyLayout();
  open_(hashPath()).then(ok=>{if(!ok&&connected)open_('');});
@@ -265,7 +267,7 @@ async function open_(path,mode='push',index=-1){
  else {const names=new Set(data.entries.map(e=>e.name));sel=new Set([...sel].filter(n=>names.has(n)));}
  if(!cwd)homeEntries=data.entries;
  else if(!homeEntries.length){api('/api/list',{path:''}).then(d=>{if(connected){homeEntries=d.entries;renderPlaces();}}).catch(()=>{});}
- notify('location',{path:cwd});
+ try{host.history.replaceState(null,'','#files'+(cwd?'/'+encodeURIComponent(cwd):''));}catch(e){}
  editAddress(false);render();if(changed)$('table').scrollTop=0;return true;
 }
 function refresh(){return connected?open_(cwd,'refresh'):Promise.resolve(false);}
@@ -417,11 +419,11 @@ $('selAll').onchange=()=>{if($('selAll').checked)visible().forEach(e=>sel.add(e.
 for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{sort=sort.key===b.dataset.sort?{key:sort.key,dir:-sort.dir}:{key:b.dataset.sort,dir:b.dataset.sort==='name'?1:-1};render();};
 $('sortChoice').onchange=()=>{const [key,dir]=$('sortChoice').value.split(':');sort={key,dir:Number(dir)};render();};
 $('filter').oninput=render;$('showHidden').onchange=render;$('refresh').onclick=refresh;
-$('hideNotice').onclick=()=>{$('ramNotice').hidden=true;ramHidden=true;notify('ram-hidden');};
+$('hideNotice').onclick=()=>{$('ramNotice').hidden=true;ramHidden=true;try{sessionStorage.setItem(RAM_KEY,'1');}catch(e){}};
 
 /* ---- actions ---- */
 function activate(e){if(e.type==='dir')open_(join(cwd,e.name));else view(e);}
-async function download(name,folder=cwd){try{const {ticket}=await api('/api/ticket',{path:join(folder,name)});const a=el('a');a.href='/dl?ticket='+encodeURIComponent(ticket);a.download='';document.body.append(a);a.click();a.remove();}catch(e){toast(e.message);}}
+async function download(name,folder=cwd){try{const {ticket}=await api('/api/ticket',{path:join(folder,name)});const a=el('a');a.href='/__valkyrie/api/v1/files/download?ticket='+encodeURIComponent(ticket);a.download='';document.body.append(a);a.click();a.remove();}catch(e){toast(e.message);}}
 $('dlSel').onclick=async()=>{const folder=cwd,names=[...sel];for(const n of names){await download(n,folder);await new Promise(r=>setTimeout(r,350));}};
 $('delSel').onclick=()=>removeItems([...sel]);
 function ask({title,text,input,value,buttons}){
@@ -444,8 +446,8 @@ async function view(e){
  const k=kind(e),x=e.name.split('.').pop().toLowerCase();$('vTitle').textContent=e.name;$('vBody').replaceChildren(el('p','muted','Loading…'));$('viewer').showModal();
  $('vDl').onclick=()=>download(e.name);
  try{
-  if(k==='img'||['mp4','webm','mp3','ogg','wav','m4a','flac'].includes(x)){const {ticket}=await api('/api/ticket',{path:join(cwd,e.name)});
-   const m=el(k==='img'?'img':(['mp3','ogg','wav','m4a','flac'].includes(x)?'audio':'video'));m.src='/dl?inline=1&ticket='+encodeURIComponent(ticket);if(k!=='img')m.controls=true;m.alt=e.name;$('vBody').replaceChildren(m);return;}
+  if(k==='img'||['mp4','webm','mp3','ogg','wav','m4a','flac'].includes(x)){const {ticket}=await api('/api/ticket',{path:join(cwd,e.name),inline:true});
+   const m=el(k==='img'?'img':(['mp3','ogg','wav','m4a','flac'].includes(x)?'audio':'video'));m.src='/__valkyrie/api/v1/files/download?ticket='+encodeURIComponent(ticket);if(k!=='img')m.controls=true;m.alt=e.name;$('vBody').replaceChildren(m);return;}
   const p=await api('/api/preview',{path:join(cwd,e.name)});
   $('vBody').replaceChildren(p.kind==='text'?el('pre',null,p.text||'(empty file)'):el('p','muted',p.kind==='large'?'This file is too large to preview (over 1 MB). Download it instead.':'No preview for this type of file. Download it instead.'));
  }catch(err){$('vBody').replaceChildren(el('p','err',err.message));}
@@ -511,7 +513,7 @@ function runUploads(files,dest,replace){
  const one=it=>new Promise(resolve=>{
   if(cancelled){it.st.textContent='Cancelled';resolve();return;}
   const parts=it.path.split('/'),name=parts.pop(),dir=join(dest,...parts);
-  const task=callBridge('upload',{dir,name,replace,file:it.file},e=>{sent+=e.loaded-it.loaded;it.loaded=e.loaded;it.bar.style.width=(e.total?e.loaded/e.total*100:100)+'%';it.st.textContent=bytes(e.loaded)+' / '+bytes(e.total);$('upTotal').firstChild.style.width=Math.min(100,sent/total*100)+'%';});
+  const task=sendFile(dir,name,replace,it.file,e=>{sent+=e.loaded-it.loaded;it.loaded=e.loaded;it.bar.style.width=(e.total?e.loaded/e.total*100:100)+'%';it.st.textContent=bytes(e.loaded)+' / '+bytes(e.total);$('upTotal').firstChild.style.width=Math.min(100,sent/total*100)+'%';});
   active.add(task);it.st.textContent='Uploading';title();
   task.promise.then(x=>{active.delete(task);if(x.status===200){done++;it.row.classList.add('done');it.st.textContent='Done';it.bar.style.width='100%';}
    else{failed++;it.row.classList.add('fail');it.st.textContent=x.status===409?'Already exists':x.status===401?'Locked':(x.error||'Failed').slice(0,60);}
@@ -537,14 +539,8 @@ document.addEventListener('keydown',ev=>{
  else if(ev.key==='Delete'&&sel.size&&data.writable){ev.preventDefault();removeItems([...sel]);}
  else if(ev.key==='Escape'){closeMenu();sel.clear();clipboard=null;syncSel();}
 });
-// The installed shell owns the authentication and transfers one private channel.
-// The sandbox makes this document's security origin opaque. A port is accepted
-// only from its actual parent on the trusted URL origin; it conveys no token.
-window.addEventListener('message',e=>{
- const m=e.data;
- if(channel||e.source!==window.parent||window.parent===window||e.origin!==location.origin||!m||m.type!=='valkyrie-files-init'||m.version!==1||e.ports.length!==1)return;
- channel=e.ports[0];channel.onmessage=e=>bridgeMessage(e.data);channel.start();connected=true;
- applyPrefs(m.prefs);ramHidden=m.ramHidden===true;initialHash=typeof m.hash==='string'?m.hash:'';
- notify('ready',{version:1});start();
-});
+try{applyPrefs(JSON.parse(localStorage.getItem(PREF_KEY)||'{}'));}catch(e){}
+try{ramHidden=sessionStorage.getItem(RAM_KEY)==='1';}catch(e){}
+connected=typeof host.authFetch==='function';
+if(connected)start();else document.body.textContent='Open Files from the Valkyrie dashboard.';
 </script></body></html>

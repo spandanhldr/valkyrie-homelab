@@ -8,11 +8,10 @@ ROOT = pathlib.Path(__file__).resolve().parent
 
 
 class ReleasedFilesUITests(unittest.TestCase):
-    def test_released_workspace_contract(self):
-        html = (ROOT / "files-ui.html").read_bytes()
-        self.assertTrue(html.startswith(b"<!-- valkyrie-files-workspace:v1 -->"))
+    def test_page_contract(self):
+        html = (ROOT / "pages" / "files.html").read_bytes()
         self.assertLess(len(html), 512 * 1024)
-        for forbidden in (b'id="password"', b'/api/unlock', b'Authorization', b'sessionStorage'):
+        for forbidden in (b'id="password"', b'/api/unlock', b'Authorization', b'postMessage'):
             self.assertNotIn(forbidden, html)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js required for simulated browser tests")

@@ -13,8 +13,13 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
+import mimetypes
+import secrets
+import time
+from urllib.parse import quote
+
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 import uvicorn
 
 from . import agent, apps, discovery, metrics, settings
@@ -78,6 +83,7 @@ async def lifespan(app):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         executor.shutdown(wait=True, cancel_futures=True)
+        await agent.close()
 
 
 app = FastAPI(title="Valkyrie Backend API", version="2", lifespan=lifespan,
@@ -95,6 +101,17 @@ async def no_cache(request, call_next):
 @app.exception_handler(agent.AgentError)
 async def agent_error(request, exc):
     return JSONResponse({"ok": False, "error": exc.message}, status_code=exc.status)
+
+
+try:
+    import aiohttp
+
+    @app.exception_handler(aiohttp.ClientError)
+    async def agent_stream_error(request, exc):
+        return JSONResponse({"ok": False, "error": "The Valkyrie system agent is not running. "
+                             "Check `doas rc-service valkyrie-agent status`."}, status_code=503)
+except ImportError:  # pragma: no cover
+    pass
 
 
 def fail(status, message):
@@ -213,6 +230,104 @@ async def compose_deploy(request: Request):
     if not all(isinstance(body[k], str) for k in ("project", "storage", "yaml", "password")):
         return fail(400, "Choose a project name, storage and Compose file, and enter your password.")
     await asyncio.to_thread(agent.require, "POST", "/v1/compose/deploy", body, timeout=30)
+    return {"ok": True}
+
+
+# ----------------------------------------------------------------- files ---
+FILE_OPS = {"list", "mkdir", "rename", "delete", "move", "copy", "exists", "preview"}
+TICKETS = {}  # one-time download links: ticket -> (path, kind, name, inline, expiry)
+MEDIA = ("image/", "video/", "audio/")
+
+
+@app.post("/v1/files/{op}")
+async def file_op(op: str, request: Request):
+    if op == "ticket":
+        return await file_ticket(request)
+    if op not in FILE_OPS:
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 1 << 20)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    return await asyncio.to_thread(agent.require, "POST", "/v1/files/" + op, data, timeout=600)
+
+
+async def file_ticket(request):
+    """Downloads are plain browser navigations, which cannot carry the dashboard proof.
+    The page asks for a 30-second single-use ticket first (with the proof)."""
+    try:
+        data = await read_json(request, 8192)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    path = data.get("path")
+    if not isinstance(path, str):
+        return fail(400, "Invalid path.")
+    info = await asyncio.to_thread(agent.require, "POST", "/v1/files/stat", {"path": path})
+    now = time.monotonic()
+    for t, v in list(TICKETS.items()):
+        if v[4] < now:
+            del TICKETS[t]
+    if len(TICKETS) > 64:
+        TICKETS.pop(next(iter(TICKETS)))
+    ticket = secrets.token_urlsafe(24)
+    TICKETS[ticket] = (path, info.get("kind"), info.get("name") or "download", bool(data.get("inline")), now + 30)
+    return {"ticket": ticket}
+
+
+@app.get("/v1/files/download")
+async def file_download(ticket: str = ""):
+    entry = TICKETS.pop(ticket, None)
+    if not entry or entry[4] < time.monotonic():
+        return fail(401, "Download link expired. Try again.")
+    path, kind, name, inline, _ = entry
+    op = "zip" if kind == "dir" else "read"
+    s = await agent.session()
+    upstream = await s.get("http://agent/v1/files/" + op, params={"path": path})
+    if upstream.status != 200:
+        body = await upstream.read()
+        upstream.release()
+        try:
+            return fail(upstream.status, json.loads(body).get("error") or "Download failed.")
+        except ValueError:
+            return fail(502, "Download failed.")
+    headers = {}
+    if op == "zip":
+        mime, disposition = "application/zip", "attachment"
+        name += ".zip"
+    else:
+        guessed = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        safe = inline and guessed.startswith(MEDIA) and guessed != "image/svg+xml"
+        mime, disposition = (guessed, "inline") if safe else ("application/octet-stream", "attachment")
+        if upstream.headers.get("Content-Length"):
+            headers["Content-Length"] = upstream.headers["Content-Length"]
+    headers["Content-Disposition"] = f"{disposition}; filename*=UTF-8''{quote(name)}"
+
+    async def body():
+        try:
+            async for chunk in upstream.content.iter_chunked(1 << 16):
+                yield chunk
+        finally:
+            upstream.release()
+    return StreamingResponse(body(), media_type=mime, headers=headers)
+
+
+@app.put("/v1/files/upload")
+async def file_upload(request: Request, dir: str = "", name: str = "", replace: str = "0", mtime: str = ""):
+    length = request.headers.get("content-length", "")
+    if not length.isdigit():
+        return fail(411, "Length required.")
+    params = {"dir": dir, "name": name, "replace": "1" if replace == "1" else "0"}
+    if mtime.isdigit():
+        params["mtime"] = mtime
+    s = await agent.session()
+    async with s.put("http://agent/v1/files/upload", params=params, data=request.stream(),
+                     headers={"Content-Length": length, "Content-Type": "application/octet-stream"}) as r:
+        try:
+            data = await r.json(content_type=None)
+        except ValueError:
+            data = {}
+        if r.status != 200:
+            return fail(r.status, data.get("error") or "Upload failed.")
     return {"ok": True}
 
 

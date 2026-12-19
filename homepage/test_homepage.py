@@ -55,9 +55,8 @@ class HomepageTests(unittest.TestCase):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         # The standalone action stays available in the host toolbar; the Files
         # view itself has no redundant heading or margin-producing wrapper.
-        hosttools=page.split(b'<div class="hosttools"',1)[1].split(b'<aside id="sidebar"',1)[0]
-        self.assertIn(b'id="filesDirect"',hosttools)
-        self.assertIn(b'aria-label="Open standalone file manager" hidden',hosttools)
+        self.assertNotIn(b'filesDirect',page)
+        self.assertIn(b"authFetch('dashboard/files')",page)
         files=page.split(b'<section id="filesView"',1)[1].split(b'</section>',1)[0]
         self.assertIn(b'id="filesFrame"',files)
         self.assertNotIn(b'<header',files)
@@ -93,6 +92,11 @@ class HomepageTests(unittest.TestCase):
         self.assertNotIn(b'Apps are detected from running containers and open ports', page)
         self.assertNotIn(b"$('docker')", page)
         self.assertIn(b'id="error"', page)
+
+    def test_files_page(self):
+        r=Client(HTTP_HOST='valkyrie.local').get('/files/')
+        self.assertEqual(r.status_code,200)
+        self.assertIn(b"host.authFetch('api/v1/files/'",r.content)
 
     def test_overview_uses_backend_api(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content

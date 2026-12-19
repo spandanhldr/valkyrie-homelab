@@ -5,6 +5,7 @@ import re
 import socket
 from pathlib import Path
 
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_safe
 
@@ -34,3 +35,9 @@ def index(request):
     name = socket.gethostname().split('.')[0].lower()
     return render(request, 'index.html', {'title': title(), 'hostname': name.upper(),
                                           'host': name + '.local', 'repo': repository()})
+
+
+@require_safe
+def files_page(request):
+    """The file manager document, loaded by the dashboard into a same-origin frame."""
+    return HttpResponse((ROOT / 'pages' / 'files.html').read_bytes(), content_type='text/html; charset=utf-8')

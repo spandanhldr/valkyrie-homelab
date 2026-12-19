@@ -5,13 +5,16 @@ package main
 
 import (
 	"context"
+	"flag"
 	"io"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -21,6 +24,7 @@ import (
 	"valkyrie.local/system-agent/internal/compose"
 	"valkyrie.local/system-agent/internal/deploy"
 	"valkyrie.local/system-agent/internal/docker"
+	"valkyrie.local/system-agent/internal/files"
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
@@ -35,6 +39,7 @@ type Agent struct {
 	Power   *power.Controller
 	History deploy.Paths
 	Compose *compose.Manager
+	Files   *files.Manager
 }
 
 // password reads a JSON body with a password field and checks it with PAM.
@@ -127,7 +132,53 @@ func (a *Agent) ComposeRoutes(s *rpc.Server) {
 	})
 }
 
+// FileRoutes forwards file manager operations to the helper running as the administrator.
+func (a *Agent) FileRoutes(s *rpc.Server) {
+	for _, op := range []string{"list", "mkdir", "rename", "delete", "move", "copy", "exists", "preview", "stat"} {
+		op := op
+		s.Handle("POST /v1/files/"+op, rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+			a.Files.Forward(w, r, op, nil)
+		})
+	}
+	pathQuery := func(r *http.Request, keys ...string) (url.Values, bool) {
+		q := r.URL.Query()
+		out := url.Values{}
+		for k, v := range q {
+			if len(v) != 1 || !slices.Contains(keys, k) {
+				return nil, false
+			}
+			out.Set(k, v[0])
+		}
+		return out, true
+	}
+	for _, op := range []string{"read", "zip"} {
+		op := op
+		s.Handle("GET /v1/files/"+op, rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+			q, ok := pathQuery(r, "path")
+			if !ok {
+				rpc.JSON(w, 400, rpc.Error("Invalid request."))
+				return
+			}
+			a.Files.Forward(w, r, op, q)
+		})
+	}
+	s.Handle("PUT /v1/files/upload", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+		q, ok := pathQuery(r, "dir", "name", "replace", "mtime")
+		if !ok || r.ContentLength < 0 {
+			rpc.JSON(w, 400, rpc.Error("Invalid upload."))
+			return
+		}
+		a.Files.Forward(w, r, "upload", q)
+	})
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "files-worker" {
+		files.RunWorker()
+		return
+	}
+	admin := flag.String("admin", "bubun", "administrator account (files and terminal run as this user)")
+	flag.Parse()
 	if os.Geteuid() != 0 {
 		log.Fatal("agent requires root")
 	}
@@ -174,7 +225,9 @@ func main() {
 	if i := strings.IndexByte(host, '.'); i > 0 {
 		host = host[:i]
 	}
-	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host)}
+	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
+		Files: files.NewManager(*admin)}
+	defer a.Files.Stop()
 	a.Power.Busy = a.Compose.Busy
 	a.Compose.Blocked = a.Power.Pending
 	go a.Compose.RestoreAll()
@@ -184,6 +237,7 @@ func main() {
 	rs := rpc.New(uint32(uid))
 	a.Routes(rs)
 	a.ComposeRoutes(rs)
+	a.FileRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

@@ -205,6 +205,12 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             async with await self.req(P+bad,cookie=cookie,proof=proof) as r:
                 self.assertIn(r.status,(401,404),bad)
         await self.status(404,P+"api/v1/x","OPTIONS",cookie=cookie,proof=proof,origin=portal.ORIGIN)
+        # Only the ticketed download route works with the cookie alone.
+        await self.status(200,P+"api/v1/files/download?ticket=abc",cookie=cookie)
+        self.assertEqual(self.api_seen[-1][1],"/v1/files/download?ticket=abc")
+        await self.status(401,P+"api/v1/files/download?ticket=abc")
+        await self.status(401,P+"api/v1/files/list",cookie=cookie)
+        await self.status(401,P+"api/v1/files/download","POST",cookie=cookie,origin=portal.ORIGIN)
 
 if __name__=="__main__": unittest.main()
 

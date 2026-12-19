@@ -19,5 +19,6 @@ def favicon(request):
 
 urlpatterns = [
     path("", views.index),
+    path("files/", views.files_page),
     path("favicon.ico", favicon),
 ]

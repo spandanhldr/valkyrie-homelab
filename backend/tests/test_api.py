@@ -79,6 +79,21 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
 
+    def test_file_ops_and_tickets(self):
+        a, b = self.client({('POST', '/v1/files/list'): (200, {'path': '', 'entries': []}),
+                            ('POST', '/v1/files/stat'): lambda body, raw: (200, {'kind': 'file', 'name': 'a.txt'}) if body['path'] == 'a.txt' else (400, {'error': 'Not found: /nope'})})
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.post('/v1/files/list', json={'path': ''}).json()['entries'], [])
+            self.assertEqual(c.post('/v1/files/chmod', json={}).status_code, 404)
+            self.assertEqual(c.post('/v1/files/ticket', json={'path': 'nope'}).status_code, 400)
+            t = c.post('/v1/files/ticket', json={'path': 'a.txt'}).json()['ticket']
+            self.assertIn(t, main.TICKETS)
+            self.assertEqual(c.get('/v1/files/download?ticket=wrong').status_code, 401)
+            main.TICKETS[t] = main.TICKETS[t][:4] + (0,)  # expired
+            self.assertEqual(c.get('/v1/files/download?ticket=' + t).status_code, 401)
+            self.assertNotIn(t, main.TICKETS)  # single use
+            self.assertEqual(c.put('/v1/files/upload?dir=&name=a', content=b'x').status_code, 503)
+
     def test_verify(self):
         a, b = self.client({('POST', '/internal/verify'): lambda body, raw: (200, {'ok': raw == b'pw'})})
         with a, b, TestClient(main.app) as c:

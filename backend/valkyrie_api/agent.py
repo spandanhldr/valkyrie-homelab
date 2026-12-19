@@ -54,3 +54,26 @@ def require(method, path, body=None, **kw):
     if status >= 400:
         raise AgentError(status, str(data.get("error") or "The system agent refused the request."))
     return data
+
+
+# ------------------------------------------------------------- streaming ---
+# Uploads and downloads stream through the API without buffering whole files.
+_session = None
+
+
+async def session():
+    import aiohttp
+    global _session
+    if _session is None or _session.closed:
+        _session = aiohttp.ClientSession(
+            connector=aiohttp.UnixConnector(path=settings.AGENT_SOCKET),
+            timeout=aiohttp.ClientTimeout(total=None, connect=3, sock_read=600),
+            auto_decompress=False, trust_env=False)
+    return _session
+
+
+async def close():
+    global _session
+    if _session is not None:
+        await _session.close()
+        _session = None
