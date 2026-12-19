@@ -21,7 +21,11 @@ def index(request):
 
 @require_safe
 def services(request):
-    response = JsonResponse(snapshot())
+    from .metrics import system
+    data = snapshot()
+    # Live host metrics ride on the existing endpoint, so the HTTPS portal allowlist needs no change.
+    data['system'] = system()
+    response = JsonResponse(data)
     response['Cache-Control'] = 'no-store'
     return response
 

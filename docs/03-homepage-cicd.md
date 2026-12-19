@@ -8,6 +8,27 @@ The homepage is a lightweight Django application served by Waitress at loopback 
 
 At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px action icons, 32px desktop navigation rows and 24px page headings. The overview and deployment logs are compact and aligned to the content area, with responsive cards and larger mobile navigation targets. Browser zoom and display scaling can change physical pixel sizes. These visual updates are delivered through the normal homepage CI/CD process; refresh the browser after the new release is active. The separate HTTPS installer and power confirmation pages use the same header height after the installer is updated using its guide.
 
+### Live host resources
+
+The Overview page opens with four animated cards for **CPU**, **Memory**, **Storage** and **Network**. They refresh every 3 seconds while the tab is visible (polling pauses in background tabs). Ring gauges and storage bars glide to each new value, numbers count up or down, and the CPU, memory and network cards draw a scrolling sparkline of the last 40 samples (about two minutes). A card turns amber at 70% and red at 90%. Network shows download (blue) and upload (violet) per second plus totals since boot. Uptime appears under the cards. Animations are switched off when the operating system requests reduced motion.
+
+How the numbers are measured (server side, `homepage/homepage/metrics.py`, using the existing `psutil` dependency):
+
+| Card | Source | Notes |
+| --- | --- | --- |
+| CPU | `psutil.cpu_percent()` since the previous request, core count, 1/5/15-minute load average | The first reading after a homepage restart may show 0%. |
+| Memory | `total - available` from `psutil.virtual_memory()` | On this diskless host the RAM figure includes the RAM-backed root filesystem and Docker data. |
+| Storage | Real mounted filesystems (for example `/media/usb` and a mounted SSD), largest six | RAM filesystems (`tmpfs`, `overlay`, `squashfs` and so on) are excluded, so the RAM root does not appear here. Mounts the unprivileged homepage cannot read are skipped. With no extra disks mounted, only the boot USB is shown. |
+| Network | Byte counters of physical interfaces, rate from the change between requests | Loopback and virtual `veth*`, `docker*`, `br-*`, `tun*`, `tap*`, `wg*` interfaces are excluded to avoid double counting container traffic. |
+
+The metrics are added as a `system` object to the existing `/api/services/` response, so the HTTPS portal allowlist and the trusted installer need **no** update; the change arrives through the normal homepage CI/CD release. Only aggregate numbers and mount paths are returned—no process names, IP addresses or device serials. To check on the server:
+
+```sh
+wget -qO- http://127.0.0.1/api/services/ | grep -o '"system".*'
+```
+
+Expected: JSON containing `cpu`, `memory`, `storage`, `network` and `uptime`. A section that cannot be read is returned as `null` and its card is dimmed instead of breaking the page.
+
 ### Collapsible navigation
 
 1. Open [https://valkyrie.local/](https://valkyrie.local/) after setting up the [secure dashboard gateway](../alpine/installer/README.md#13-secure-integrated-dashboard). The old HTTP address redirects to the login-protected HTTPS console.
@@ -65,7 +86,7 @@ wget -qO- http://127.0.0.1/api/services/
 ls -lh /media/usb/valkyrie-home/
 ```
 
-The API should return JSON with discovered/configured services and a scan time. Use IPv4 loopback for local checks because the homepage listener binds IPv4. Open [http://valkyrie.local/](http://valkyrie.local/) from your client. If the app is unavailable, see [troubleshooting](05-operations.md#homepage-does-not-start).
+The API should return JSON with discovered/configured services, a scan time and a `system` object with live CPU, memory, storage and network figures. Use IPv4 loopback for local checks because the homepage listener binds IPv4. Open [http://valkyrie.local/](http://valkyrie.local/) from your client. If the app is unavailable, see [troubleshooting](05-operations.md#homepage-does-not-start).
 
 The homepage can run without Docker. Docker name metadata will simply be unavailable.
 

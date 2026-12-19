@@ -42,6 +42,7 @@ The examples intentionally use this hostname, account and IP. To reproduce the s
 | --- | --- | --- |
 | SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
 | Homepage | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | PAM login, HTTPS gateway 443; Django on loopback 80 |
+| Live host resources | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage and network cards on the homepage ([details](docs/03-homepage-cicd.md#live-host-resources)) |
 | Deployment logs | [https://valkyrie.local/#deployments](https://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 | Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |

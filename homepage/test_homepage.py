@@ -55,6 +55,33 @@ class HomepageTests(unittest.TestCase):
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
 
+    def test_system_metrics(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        c.get('/api/services/')
+        sysdata=c.get('/api/services/').json()['system']
+        for key in ('cpu','memory','storage','network','uptime'):
+            self.assertIn(key,sysdata)
+        self.assertTrue(0<=sysdata['cpu']['percent']<=100)
+        self.assertGreater(sysdata['memory']['total'],0)
+        self.assertGreaterEqual(sysdata['network']['rx_rate'],0)
+        for mount in sysdata['storage']['mounts']:
+            self.assertNotIn(mount['fstype'],('tmpfs','proc','overlay'))
+            self.assertEqual(set(mount),{'mount','fstype','used','total','percent'})
+        page=c.get('/').content
+        for item in (b'id="resources"',b'id="cpuRing"',b'id="ramRing"',b'id="diskRing"',
+                     b'id="netSpark"',b'renderSystem(data.system'):
+            self.assertIn(item,page)
+        self.assertEqual(c.get('/api/services/',REMOTE_ADDR='203.0.113.5').status_code,403)
+
+    def test_metrics_degrade(self):
+        from homepage import metrics
+        with patch.object(metrics.psutil,'virtual_memory',side_effect=OSError), \
+             patch.object(metrics.psutil,'net_io_counters',side_effect=OSError):
+            data=metrics.system()
+        self.assertIsNone(data['memory'])
+        self.assertIsNone(data['network'])
+        self.assertIsNotNone(data['cpu'])
+
     def assertContainsPage(self,response):
         self.assertEqual(response.status_code,200)
         self.assertIn(b'api/services/',response.content)

@@ -26,7 +26,7 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Network and SSH | Client can SSH to the IP; `sshd` is started |
 | mDNS | Client can resolve and reach valkyrie.local; Avahi is started |
 | Docker | `doas docker version` includes Server |
-| Homepage | `wget -qO- http://127.0.0.1/api/services/` returns JSON with scan time |
+| Homepage | `wget -qO- http://127.0.0.1/api/services/` returns JSON with scan time and live `system` metrics |
 | Portainer | Container is running and the administration page opens on 9443 |
 | Installer | HTTPS on 9444 opens, password prompt works, mounted destinations are available |
 | Terminal | HTTPS on 9445 opens, SSH login prompts for bubun password |
@@ -172,6 +172,8 @@ wget -S -O /dev/null http://127.0.0.1/
 The launcher needs port 80 free, a writable `/media/usb`, a valid archive or accessible GitHub release, and the configured Alpine dependencies. Check the GitHub Actions run and deploy/homepage branch if the first release never arrived. Confirm the read-only deploy key is still attached. If GitHub host verification changes, verify the published SSH host fingerprint before updating known_hosts; never disable verification to make the fetch work.
 
 A cached release should allow startup without GitHub. A local config override can affect health checks if malformed or if it specifies an IP not assigned to the server. Check that configuration before attempting recovery.
+
+If the resource cards on the Overview stay dimmed or show `—`, the homepage could not read that metric; check `wget -qO- http://127.0.0.1/api/services/` for a `null` section and the launcher log for errors. A missing SSD in the Storage card usually means it is not mounted. See [Live host resources](03-homepage-cicd.md#live-host-resources).
 
 If the deployment tab reports an unavailable launcher log, follow [the permission fix](03-homepage-cicd.md#3-enable-readable-deployment-history). If an old favicon or page persists after a verified deployment, refresh with Ctrl+F5.
 
