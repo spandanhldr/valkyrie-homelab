@@ -43,6 +43,15 @@ class HomepageTests(unittest.TestCase):
                      b'aria-label="Deployment logs"',b'aria-label="Docker install"'):
             self.assertIn(item,page)
 
+    def test_sidebar_order_and_docker_mark(self):
+        page = Client(HTTP_HOST='valkyrie.local').get('/').content
+        sidebar = page.split(b'id="sidebarNav"', 1)[1].split(b'</nav>', 1)[0]
+        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="vmTab"', b'id="logTab"')
+        positions = [sidebar.index(item) for item in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn(b'class="docker-mark"', sidebar)
+        self.assertNotIn(b'M12 3v12m-5-5 5 5 5-5', sidebar)
+
     def test_integrated_admin_panels(self):
         c=Client(HTTP_HOST='valkyrie.local')
         page=c.get('/').content
