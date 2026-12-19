@@ -13,10 +13,12 @@ import (
 	"os/signal"
 	"os/user"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"valkyrie.local/system-agent/internal/auth"
+	"valkyrie.local/system-agent/internal/compose"
 	"valkyrie.local/system-agent/internal/deploy"
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/peer"
@@ -32,6 +34,23 @@ type Agent struct {
 	Docker  *docker.Client
 	Power   *power.Controller
 	History deploy.Paths
+	Compose *compose.Manager
+}
+
+// password reads a JSON body with a password field and checks it with PAM.
+func (a *Agent) checked(w http.ResponseWriter, r *http.Request, limit int64, body any, password *string) bool {
+	if err := rpc.ReadJSON(w, r, limit, body); err != nil {
+		rpc.JSON(w, 400, rpc.Error("Invalid request."))
+		return false
+	}
+	pw := []byte(*password)
+	defer clear(pw)
+	*password = ""
+	if !a.Auth.Verify(r.Context(), pw) {
+		rpc.JSON(w, 403, rpc.Error("Incorrect password, or too many attempts. Wait a minute and try again."))
+		return false
+	}
+	return true
 }
 
 func (a *Agent) Routes(s *rpc.Server) {
@@ -64,21 +83,43 @@ func (a *Agent) Routes(s *rpc.Server) {
 			Action   string `json:"action"`
 			Password string `json:"password"`
 		}
-		if err := rpc.ReadJSON(w, r, 1024, &body); err != nil {
-			rpc.JSON(w, 400, rpc.Error("Invalid request."))
+		if !a.checked(w, r, 1024, &body, &body.Password) {
 			return
 		}
-		pw := []byte(body.Password)
-		defer clear(pw)
 		if _, ok := power.Commands[body.Action]; !ok {
 			rpc.JSON(w, 400, rpc.Error("Unknown power action."))
 			return
 		}
-		if !a.Auth.Verify(r.Context(), pw) {
-			rpc.JSON(w, 403, rpc.Error("Incorrect password, or too many attempts. Wait a minute and try again."))
+		if err := a.Power.Do(context.WithoutCancel(r.Context()), body.Action); err != nil {
+			rpc.JSON(w, 409, rpc.Error(err.Error()))
 			return
 		}
-		if err := a.Power.Do(context.WithoutCancel(r.Context()), body.Action); err != nil {
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
+}
+
+func (a *Agent) ComposeRoutes(s *rpc.Server) {
+	s.Handle("GET /v1/compose/storage", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Compose.Available())
+	})
+	s.Handle("GET /v1/compose/status", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Compose.Status())
+	})
+	// Installing Compose projects can give containers full control of the host, so it
+	// needs the administrator password every time, checked here.
+	s.Handle("POST /v1/compose/deploy", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Project  string `json:"project"`
+			Storage  string `json:"storage"`
+			Restore  bool   `json:"restore"`
+			YAML     string `json:"yaml"`
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, compose.MaxYAML+8192, &body, &body.Password) {
+			return
+		}
+		req := compose.Request{Project: body.Project, Storage: body.Storage, Restore: body.Restore, YAML: []byte(body.YAML)}
+		if err := a.Compose.Start(req); err != nil {
 			rpc.JSON(w, 409, rpc.Error(err.Error()))
 			return
 		}
@@ -129,12 +170,20 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default}
+	host, _ := os.Hostname()
+	if i := strings.IndexByte(host, '.'); i > 0 {
+		host = host[:i]
+	}
+	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host)}
+	a.Power.Busy = a.Compose.Busy
+	a.Compose.Blocked = a.Power.Pending
+	go a.Compose.RestoreAll()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})
 	go func() { store.Run(ctx.Done(), 10*time.Second); close(saved) }()
 	rs := rpc.New(uint32(uid))
 	a.Routes(rs)
+	a.ComposeRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

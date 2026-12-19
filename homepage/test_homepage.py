@@ -28,7 +28,7 @@ class HomepageTests(unittest.TestCase):
         c=Client(HTTP_HOST='valkyrie.local')
         with patch('homepage.views.socket.gethostname',return_value='valkyrie'):
             page=c.get('/').content
-        for value in (b'VALKYRIE',b'id="terminalButton"',b':9445/',b'/power/reboot',b'/power/poweroff',b'id="accountButton"',b'action="/__valkyrie/logout"',b'X-Valkyrie-Proof'):
+        for value in (b'VALKYRIE',b'id="terminalButton"',b'id="rebootButton"',b'id="poweroffButton"',b'id="powerDialog"',b"authFetch('api/v1/power'",b'id="accountButton"',b'action="/__valkyrie/logout"',b'X-Valkyrie-Proof'):
             self.assertIn(value,page)
         self.assertEqual(c.post('/power/reboot').status_code,404)
 
@@ -69,12 +69,14 @@ class HomepageTests(unittest.TestCase):
     def test_integrated_admin_panels(self):
         c=Client(HTTP_HOST='valkyrie.local')
         page=c.get('/').content
-        for item in (b'href="#docker"',b'id="dockerView"',b'id="dockerFrame"',
+        for item in (b'href="#docker"',b'id="dockerView"',b"authFetch('api/v1/compose/deploy'",b"authFetch('api/v1/compose/status')",
                      b'id="terminalPanel"',b'id="terminalFrame"',b'id="terminalClose"',
-                     b'id="terminalMinimize"',b'id="terminalExpand"',b'tmux keeps running',b'adminOrigin(9444)',
+                     b'id="terminalMinimize"',b'id="terminalExpand"',b'tmux keeps running',
                      b'adminOrigin(9445)',b'secureDashboard',b'sandbox="allow-scripts allow-same-origin allow-forms"'):
             self.assertIn(item,page)
         self.assertNotIn(b'id="terminalButton" href="https://',page)
+        self.assertNotIn(b':9444',page)
+        self.assertNotIn(b'dockerFrame',page)
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
 
@@ -122,7 +124,6 @@ class PortableHostTests(unittest.TestCase):
              patch.object(views,'repository',return_value='alice/my-lab'):
             page=c.get('/').content
         self.assertIn(b"const secureHost='odin.local'",page)
-        self.assertIn(b'https://odin.local:9444/power/reboot',page)
         self.assertIn(b'github.com/alice/my-lab/actions',page)
         self.assertNotIn(b'valkyrie.local',page)
         self.assertNotIn(b'spandanhldr',page)

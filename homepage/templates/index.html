@@ -222,7 +222,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 .ed .switch small{display:block;color:var(--muted);font-size:12px}
 .ed .edfoot{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line)}
 .ed .edfoot .err{color:#ffb28b;font-size:12px;flex:1}.ed .edfoot .reset{margin-right:auto;background:transparent;border-color:transparent;color:var(--muted)}
-.ed .edfoot .save{background:#1f4f73;border-color:#2c6a98}.ed .edfoot .save:hover{background:#246089}
+.ed .edfoot .save{background:#1f4f73;border-color:#2c6a98}.ed .edfoot .save.danger{background:#6b2a33;border-color:#985663}.ed .edfoot .save.danger:hover{background:#7d313b}.ed .pwicon{background:#44252c;color:#ffd0d0;display:grid;place-items:center}.ed .pwicon svg{width:22px;height:22px}.ed .edfoot .save:hover{background:#246089}
 @media(max-width:520px){.ed .row{grid-template-columns:1fr}.ed .seg{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <div class="hostbar" role="banner">
@@ -230,8 +230,8 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <div class="hosttools" aria-label="Host actions">
 <a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer" title="Open standalone file manager" aria-label="Open standalone file manager" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <a id="terminalButton" href="#overview/terminal" title="Open terminal panel" aria-label="Open terminal panel" aria-controls="terminalPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
-<a id="rebootButton" href="https://{{ host }}:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
-<a id="poweroffButton" class="shutdown" href="https://{{ host }}:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
+<a id="rebootButton" href="#" role="button" title="Restart server" aria-label="Restart server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
+<a id="poweroffButton" class="shutdown" href="#" role="button" title="Power off server" aria-label="Power off server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
 <div class="account" id="account" hidden>
 <button type="button" id="accountButton" title="User account" aria-label="User account" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg></button>
 <div class="account-menu" id="accountMenu" hidden><span class="muted">Signed in as</span><strong id="accountName">administrator</strong><form id="signoutForm" method="post" action="/__valkyrie/logout"><button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m11-8h6v16h-6"/></svg>Sign out</button></form></div>
@@ -276,11 +276,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <button type="button" class="wmore" id="ctMore" hidden></button></section>
 </div>
 </section>
-<section id="dockerView" class="frameview" hidden>
-<header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://{{ host }}:9444/" rel="noreferrer">Open directly</a></div></header>
-<p class="frame-help">If the panel is blocked, verify the installer certificate and service using {% if repo %}<a href="https://github.com/{{ repo }}/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>{% else %}the setup guide in <code>alpine/installer/README.md</code>{% endif %}.</p>
-<iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
-</section>
+{% include "views/docker.html" %}
 <section id="vmView" class="frameview" hidden>
 <header><div><h2>Virtual machines</h2><p class="muted">Create, start and use QEMU/KVM virtual machines. Changes need the server administrator password.</p></div><div class="actions"><a id="vmDirect" href="https://{{ host }}:9446/" rel="noreferrer">Open directly</a></div></header>
 <p class="frame-help">If the panel stays empty, install the <code>vm</code> component with the installer and check <code>doas rc-service valkyrie-vm status</code>.</p>
@@ -298,7 +294,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
 <iframe id="terminalFrame" title="Valkyrie tmux terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
-</section><dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
+</section>{% include "views/power.html" %}<dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
 <div class="edhead"><div class="icon" id="edIcon"></div><div><h2 id="edTitle">Edit app</h2><p id="edSub"></p></div><button type="button" class="x" id="edClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
 <div class="edbody">
 <fieldset><legend>Card</legend><div class="row"><label>Name<input id="edName" maxlength="40" autocomplete="off"></label><label>Category<input id="edCat" maxlength="30" list="edCats" autocomplete="off"><datalist id="edCats"></datalist></label></div></fieldset>
@@ -336,12 +332,8 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
 })();
 if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
  // Opened by LAN IP (mDNS unavailable): the installer certificate also covers the server IP.
- const ipOrigin='https://'+location.hostname+':9444';
- $('dockerDirect').href=ipOrigin+'/';
  $('vmDirect').href='https://'+location.hostname+':9446/';
  $('filesDirect').href='https://'+location.hostname+':9447/';
- $('rebootButton').href=ipOrigin+'/power/reboot';
- $('poweroffButton').href=ipOrigin+'/power/poweroff';
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -747,7 +739,7 @@ function navigate(){
   $('dockerView').hidden=view!=='docker';
   $('vmView').hidden=view!=='vms';
   $('filesView').hidden=view!=='files';
-  document.documentElement.classList.toggle('frame-mode',['docker','vms','files'].includes(view));
+  document.documentElement.classList.toggle('frame-mode',['vms','files'].includes(view));
   document.documentElement.classList.toggle('files-mode',view==='files');
   $('filesDirect').hidden=view!=='files';
   for(const [key,id] of [['overview','homeTab'],['deployments','logTab'],['docker','installTab'],['vms','vmTab'],['files','filesTab']]){
@@ -759,7 +751,7 @@ function navigate(){
   else if(view==='overview')update();
   else if(view==='vms'){if(!$('vmFrame').hasAttribute('src'))$('vmFrame').src=adminOrigin(9446)+'/embedded';}
   else if(view==='files'){if(!$('filesFrame').hasAttribute('src'))$('filesFrame').src=adminOrigin(9447)+'/embedded';}
-  else if(!$('dockerFrame').hasAttribute('src'))$('dockerFrame').src=adminOrigin(9444)+'/embedded';
+  else if(view==='docker')window.dockerView.open();
   if(terminalRequested){openTerminal();history.replaceState(null,'','#'+view);}
 }
 $('logSearch').oninput=renderLogs;$('logFilter').onchange=renderLogs;

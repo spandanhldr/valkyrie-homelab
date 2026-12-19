@@ -108,7 +108,7 @@ func Sanitize(in []raw) []Container {
 
 // Client wraps the Docker socket. Requests are built here; callers pass no paths.
 type Client struct {
-	HTTP *http.Client
+	HTTP  *http.Client
 	mu    sync.Mutex
 	stats map[string]usage
 }
@@ -186,7 +186,7 @@ type statsJSON struct {
 
 type cpuStats struct {
 	CPUUsage struct {
-		Total float64 `json:"total_usage"`
+		Total  float64   `json:"total_usage"`
 		PerCPU []float64 `json:"percpu_usage"`
 	} `json:"cpu_usage"`
 	System float64 `json:"system_cpu_usage"`

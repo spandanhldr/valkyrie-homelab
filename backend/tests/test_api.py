@@ -62,6 +62,23 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.post('/v1/power', content=b'x' * 5000).status_code, 400)
         self.assertEqual(len(seen), 2)
 
+    def test_compose_forwarding(self):
+        sent = []
+        def deploy(body, raw):
+            sent.append(body)
+            return (202, {'ok': True}) if body['password'] == 'right' else (403, {'ok': False, 'error': 'Incorrect password'})
+        a, b = self.client({('POST', '/v1/compose/deploy'): deploy, ('GET', '/v1/compose/status'): (200, {'phase': 'Ready'}),
+                            ('GET', '/v1/compose/storage'): (200, {'ram': True, 'usb': False, 'ssd': False})})
+        with a, b, TestClient(main.app) as c:
+            ok = {'project': 'web', 'storage': 'ram', 'yaml': 'services: {}', 'password': 'right', 'extra': 'dropped'}
+            self.assertEqual(c.post('/v1/compose/deploy', json=ok).json(), {'ok': True})
+            self.assertEqual(c.post('/v1/compose/deploy', json={**ok, 'password': 'wrong'}).status_code, 403)
+            self.assertEqual(c.post('/v1/compose/deploy', json={'project': 'web'}).status_code, 400)
+            self.assertEqual(c.get('/v1/compose/status').json(), {'phase': 'Ready'})
+            self.assertTrue(c.get('/v1/compose/storage').json()['ram'])
+        self.assertNotIn('extra', sent[0])
+        self.assertFalse(sent[0]['restore'])
+
     def test_verify(self):
         a, b = self.client({('POST', '/internal/verify'): lambda body, raw: (200, {'ok': raw == b'pw'})})
         with a, b, TestClient(main.app) as c:

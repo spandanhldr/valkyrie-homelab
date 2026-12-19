@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"valkyrie.local/system-agent/internal/auth"
+	"valkyrie.local/system-agent/internal/compose"
 	"valkyrie.local/system-agent/internal/deploy"
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/peer"
@@ -57,7 +58,7 @@ func TestPowerNeedsPassword(t *testing.T) {
 		body string
 		want int
 	}{
-		{0, `{"action":"reboot","password":"right"}`, 403},          // root uses SSH, not this route
+		{0, `{"action":"reboot","password":"right"}`, 403}, // root uses SSH, not this route
 		{apiUID, `{"action":"reboot","password":"wrong"}`, 403},
 		{apiUID, `{"action":"reboot;sh","password":"right"}`, 400},
 		{apiUID, `{"action":"reboot","password":"right","extra":1}`, 400},
@@ -89,5 +90,25 @@ func TestVerifyLimits(t *testing.T) {
 	}
 	if calls != 5 {
 		t.Fatalf("PAM calls %d", calls)
+	}
+}
+
+func TestComposeDeployNeedsPassword(t *testing.T) {
+	a := &Agent{Auth: &auth.Verifier{Check: func(_ context.Context, p []byte) bool { return string(p) == "right" }},
+		Compose: compose.New("odin")}
+	s := rpc.New(apiUID)
+	a.ComposeRoutes(s)
+	body := `{"project":"web","storage":"ram","restore":false,"yaml":"services: {}","password":"wrong"}`
+	if w := call(s, apiUID, "POST", "/v1/compose/deploy", body); w.Code != 403 {
+		t.Fatalf("wrong password: %d", w.Code)
+	}
+	if w := call(s, apiUID, "POST", "/v1/compose/deploy", `{"project":"web","password":"right","command":"rm -rf /"}`); w.Code != 400 {
+		t.Fatalf("unknown field: %d", w.Code)
+	}
+	if w := call(s, apiUID, "POST", "/v1/compose/deploy", `{"project":"../etc","storage":"ram","yaml":"a","password":"right"}`); w.Code != 409 {
+		t.Fatalf("bad project: %d %s", w.Code, w.Body)
+	}
+	if w := call(s, apiUID, "GET", "/v1/compose/status", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"phase":"Ready"`) {
+		t.Fatalf("status: %d %s", w.Code, w.Body)
 	}
 }

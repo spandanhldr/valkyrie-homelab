@@ -34,6 +34,16 @@ func run(ctx context.Context, action string) error {
 	return cmd.Run()
 }
 
+// Pending reports a requested power action (so nothing new starts).
+func (c *Controller) Pending() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pending {
+		return "The server is shutting down or restarting."
+	}
+	return ""
+}
+
 var ErrPending = errors.New("A power action is already in progress.")
 
 // Do starts action once. The caller has already verified the password.

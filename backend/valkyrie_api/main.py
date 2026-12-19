@@ -190,6 +190,32 @@ async def power(request: Request):
     return {"ok": True}
 
 
+# --------------------------------------------------------------- compose ---
+@app.get("/v1/compose/storage")
+def compose_storage():
+    return agent.require("GET", "/v1/compose/storage")
+
+
+@app.get("/v1/compose/status")
+def compose_status():
+    return agent.require("GET", "/v1/compose/status")
+
+
+@app.post("/v1/compose/deploy")
+async def compose_deploy(request: Request):
+    """Upload a Compose file. The agent checks the password and runs docker compose."""
+    try:
+        data = await read_json(request, 300 * 1024)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    body = {"project": data.get("project"), "storage": data.get("storage"), "restore": bool(data.get("restore")),
+            "yaml": data.get("yaml"), "password": data.get("password")}
+    if not all(isinstance(body[k], str) for k in ("project", "storage", "yaml", "password")):
+        return fail(400, "Choose a project name, storage and Compose file, and enter your password.")
+    await asyncio.to_thread(agent.require, "POST", "/v1/compose/deploy", body, timeout=30)
+    return {"ok": True}
+
+
 # -------------------------------------------------------------- internal ---
 def verify(password):
     try:
