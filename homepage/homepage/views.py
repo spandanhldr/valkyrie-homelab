@@ -71,3 +71,25 @@ def novnc(request, path):
     response = HttpResponse(real.read_bytes(), content_type=kind)
     response['Cache-Control'] = 'private, max-age=3600'
     return response
+
+
+STATIC = ROOT / 'static'
+STATIC_TYPES = {'.js': 'text/javascript', '.css': 'text/css'}
+
+
+@require_safe
+def static(request, path):
+    """Vendored browser libraries shipped with the release (xterm.js)."""
+    if not NOVNC_PATH.fullmatch(path) or '..' in path:
+        raise Http404()
+    target = (STATIC / path)
+    kind = STATIC_TYPES.get(target.suffix)
+    try:
+        real = target.resolve(strict=True)
+    except OSError:
+        raise Http404()
+    if not kind or STATIC.resolve() not in real.parents or not real.is_file():
+        raise Http404()
+    response = HttpResponse(real.read_bytes(), content_type=kind)
+    response['Cache-Control'] = 'private, max-age=3600'
+    return response

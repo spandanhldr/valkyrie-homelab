@@ -42,6 +42,7 @@ type Agent struct {
 	Compose *compose.Manager
 	Files   *files.Manager
 	VMs     *vm.Manager
+	Admin   string
 }
 
 // password reads a JSON body with a password field and checks it with PAM.
@@ -228,7 +229,7 @@ func main() {
 		host = host[:i]
 	}
 	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
-		Files: files.NewManager(*admin), VMs: vm.New()}
+		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
 	defer a.Files.Stop()
 	a.VMs.Prepare()
 	go a.VMs.Autostart()
@@ -243,6 +244,7 @@ func main() {
 	a.ComposeRoutes(rs)
 	a.FileRoutes(rs)
 	a.VMRoutes(rs)
+	a.TerminalRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

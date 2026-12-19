@@ -441,6 +441,73 @@ async def vm_console(ws: WebSocket, name: str):
             pass
 
 
+# -------------------------------------------------------------- terminal ---
+@app.websocket("/v1/terminal")
+async def terminal(ws: WebSocket, cols: int = 100, rows: int = 30):
+    """Browser terminal: binary/text frames are keystrokes, {"type":"resize"} resizes.
+    The agent runs the administrator's tmux session in a PTY."""
+    try:
+        reader, writer = await asyncio.open_unix_connection(settings.AGENT_SOCKET)
+    except OSError:
+        await ws.close(code=1011)
+        return
+    try:
+        cols, rows = max(2, min(cols, 1000)), max(2, min(rows, 500))
+        writer.write(f"GET /v1/terminal?cols={cols}&rows={rows} HTTP/1.1\r\nHost: agent\r\n"
+                     "Connection: Upgrade\r\nUpgrade: valkyrie-pty\r\n\r\n".encode())
+        await writer.drain()
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
+        if not head.startswith(b"HTTP/1.1 101"):
+            await ws.close(code=1011, reason="Terminal unavailable.")
+            return
+        protocols = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol="valkyrie-terminal" if "valkyrie-terminal" in protocols else None)
+
+        def frame(kind, payload):
+            return bytes([kind]) + len(payload).to_bytes(2, "big") + payload
+
+        async def keys():
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    return
+                if msg.get("bytes") is not None:
+                    data = msg["bytes"]
+                    for i in range(0, len(data), 65535):
+                        writer.write(frame(0, data[i:i + 65535]))
+                elif msg.get("text"):
+                    try:
+                        m = json.loads(msg["text"])
+                        if m.get("type") == "resize":
+                            c, r = int(m["cols"]), int(m["rows"])
+                            if 2 <= c <= 1000 and 2 <= r <= 500:
+                                writer.write(frame(1, c.to_bytes(2, "big") + r.to_bytes(2, "big")))
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        pass
+                await writer.drain()
+
+        async def screen():
+            while True:
+                data = await reader.read(65536)
+                if not data:
+                    return
+                await ws.send_bytes(data)
+
+        tasks = [asyncio.create_task(keys()), asyncio.create_task(screen())]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, WebSocketDisconnect):
+        pass
+    finally:
+        writer.close()
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass
+
+
 # -------------------------------------------------------------- internal ---
 def verify(password):
     try:

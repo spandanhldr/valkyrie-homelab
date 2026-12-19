@@ -26,7 +26,7 @@ TICKET_LIFETIME = 30
 PROOF_RE = re.compile(r"[A-Za-z0-9_-]{43}")
 # Django serves pages only. Every data call goes to the Backend API.
 DASHBOARD = {"dashboard": "/", "dashboard/files": "/files/", "dashboard/vms": "/vms/"}
-NOVNC_PATH = re.compile(r"novnc/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}")
+ASSET_PATH = re.compile(r"(?:novnc|static)/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}")
 API_ENABLED = Path("/etc/valkyrie-api/enabled")
 API_SOCKET = "/run/valkyrie-api/api.sock"
 # /__valkyrie/api/v1/<path> -> Backend API /v1/<path>. The API keeps its own exact routes;
@@ -41,7 +41,7 @@ TERMINAL_LOGIN = (HERE / "portal-terminal.html").read_text()
 TERMINAL_SHIM = (HERE / "portal-terminal-shim.js").read_text()
 BRIDGE = (HERE / "portal-bridge.html").read_text()
 LOGIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-DASH_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444 https://valkyrie.local:9446 https://valkyrie.local:9447; form-action 'self'; base-uri 'none'; object-src 'none'"
+DASH_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444 https://valkyrie.local:9446 https://valkyrie.local:9447; form-action 'self'; base-uri 'none'; object-src 'none'"
 BRIDGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors " + ORIGIN + " " + TERM_ORIGIN + "; base-uri 'none'; form-action 'none'"
 TERM_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors " + ORIGIN + "; frame-src " + ORIGIN + "; base-uri 'none'; object-src 'none'; connect-src 'self' wss://valkyrie.local:9445; form-action 'none'"
 
@@ -441,8 +441,8 @@ class Gateway:
                 return await self.logout(request)
             if action=="terminal-ticket":
                 return await self.ticket(request)
-            # The noVNC client is loaded as JavaScript modules (no custom headers possible).
-            if NOVNC_PATH.fullmatch(action) and ".." not in action and request.method in ("GET", "HEAD"):
+            # Browser libraries (noVNC, xterm.js) load as scripts, which cannot send the proof header.
+            if ASSET_PATH.fullmatch(action) and ".." not in action and request.method in ("GET", "HEAD"):
                 if not self.cookie_record(request)[1]:
                     raise web.HTTPUnauthorized()
                 return await self.proxy_get(request, "/" + action)

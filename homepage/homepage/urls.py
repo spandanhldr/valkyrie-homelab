@@ -22,5 +22,6 @@ urlpatterns = [
     path("files/", views.files_page),
     path("vms/", views.vms_page),
     path("novnc/<path:path>", views.novnc),
+    path("static/<path:path>", views.static),
     path("favicon.ico", favicon),
 ]

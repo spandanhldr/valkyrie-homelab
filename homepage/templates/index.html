@@ -78,7 +78,8 @@ body{padding-top:40px}
 .terminal-actions a,.terminal-actions button{display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:#b9cde2;text-decoration:none}
 .terminal-actions button:hover,.terminal-actions a:hover{background:#203247;color:#e7edf7}
 .terminal-actions button:focus-visible,.terminal-actions a:focus-visible{outline:2px solid var(--accent)}
-#terminalFrame{border:0;flex:1;width:100%;min-height:0;background:#080e17}
+#terminalScreen{flex:1;width:100%;min-height:0;background:#080e17;padding:4px 0 0 8px;overflow:hidden}#terminalScreen .xterm{height:100%}
+#terminalStatus{position:absolute;inset:36px 0 0;display:grid;place-items:center;margin:0;color:var(--muted);background:#080e17cc;font-size:13px}
 @media(max-width:520px){.terminal-hint{display:none}:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
 
 .account{position:relative}
@@ -283,14 +284,13 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <iframe id="filesFrame" title="File manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>
-<div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Signed in with your console account · tmux survives disconnects</span>
+<div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Your admin account · the tmux session keeps running when you close this</span>
 <div class="terminal-actions">
-<a id="terminalDirect" href="https://{{ host }}:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
 <button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
 <button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
-<iframe id="terminalFrame" title="Valkyrie tmux terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
+<div id="terminalScreen" role="application" aria-label="Terminal"></div><p id="terminalStatus" role="status" hidden></p>
 </section>{% include "views/power.html" %}<dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
 <div class="edhead"><div class="icon" id="edIcon"></div><div><h2 id="edTitle">Edit app</h2><p id="edSub"></p></div><button type="button" class="x" id="edClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
 <div class="edbody">
@@ -648,7 +648,6 @@ async function getLogs(){
 }
 const secureHost='{{ host }}';
 const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
-const adminOrigin=port=>'https://'+secureHost+':'+port;
 const proofKey='valkyrie.dashboard.proof.v2';
 function authFetch(path,options={}){
   if(!secureDashboard){
@@ -705,13 +704,43 @@ function terminalState(){
   $('terminalMinimize').title=minLabel;$('terminalMinimize').setAttribute('aria-label',minLabel);
   $('terminalExpand').title=maxLabel;$('terminalExpand').setAttribute('aria-label',maxLabel);
 }
+/* Terminal: xterm.js here, a websocket to the Backend API, a PTY with tmux in the agent. */
+let term=null,termSocket=null,termFit=null;
+function loadAsset(tag,attrs){return new Promise((ok,fail)=>{const e=document.createElement(tag);Object.assign(e,attrs);e.onload=ok;e.onerror=fail;document.head.append(e);});}
+async function xtermReady(){
+  if(window.Terminal&&window.FitAddon)return;
+  await loadAsset('link',{rel:'stylesheet',href:'/__valkyrie/static/xterm/xterm.css'});
+  await loadAsset('script',{src:'/__valkyrie/static/xterm/xterm.js'});
+  await loadAsset('script',{src:'/__valkyrie/static/xterm/addon-fit.js'});
+}
+function terminalMessage(text){$('terminalStatus').textContent=text;$('terminalStatus').hidden=!text;}
+async function connectTerminal(){
+  terminalMessage('Connecting…');
+  try{await xtermReady();}catch(e){terminalMessage('Could not load the terminal. Refresh the page.');return;}
+  if(!term){
+    term=new Terminal({cursorBlink:true,fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',fontSize:13,
+      theme:{background:'#080e17',foreground:'#d7e3f1',cursor:'#73c8fa',selectionBackground:'#2a4a66'},scrollback:5000});
+    termFit=new FitAddon.FitAddon();term.loadAddon(termFit);term.open($('terminalScreen'));
+    term.onData(d=>{if(termSocket&&termSocket.readyState===1)termSocket.send(new TextEncoder().encode(d));});
+    term.onResize(({cols,rows})=>{if(termSocket&&termSocket.readyState===1)termSocket.send(JSON.stringify({type:'resize',cols,rows}));});
+    new ResizeObserver(()=>{if(terminalOpen&&!terminalMinimized)try{termFit.fit();}catch(e){}}).observe($('terminalScreen'));
+  }
+  try{termFit.fit();}catch(e){}
+  let proof='';try{proof=localStorage.getItem(proofKey)||'';}catch(e){}
+  const ws=new WebSocket(`wss://${location.host}/__valkyrie/api/v1/terminal?cols=${term.cols}&rows=${term.rows}`,['valkyrie-terminal','valkyrie.'+proof]);
+  ws.binaryType='arraybuffer';termSocket=ws;
+  ws.onopen=()=>{terminalMessage('');term.focus();};
+  ws.onmessage=e=>term.write(typeof e.data==='string'?e.data:new Uint8Array(e.data));
+  ws.onclose=()=>{if(termSocket===ws){termSocket=null;if(terminalOpen)terminalMessage('Disconnected. The tmux session is still running. Close and reopen the terminal to reconnect.');}};
+}
+function disconnectTerminal(){if(termSocket){const ws=termSocket;termSocket=null;ws.close();}terminalMessage('');if(term){term.reset();}}
 function openTerminal(){
   if(!secureDashboard){
     location.assign('https://'+secureHost+'/#'+currentView()+'/terminal');
     return;
   }
   if(!terminalOpen){
-    $('terminalFrame').src=adminOrigin(9445)+'/';
+    connectTerminal();
     terminalOpen=true;
   }
   terminalMinimized=false;terminalState();
@@ -721,7 +750,7 @@ $('terminalMinimize').onclick=()=>{terminalMinimized=!terminalMinimized;terminal
 $('terminalExpand').onclick=()=>{terminalExpanded=!terminalExpanded;terminalMinimized=false;terminalState();};
 $('terminalClose').onclick=()=>{
   terminalOpen=false;terminalMinimized=false;terminalExpanded=false;
-  $('terminalFrame').removeAttribute('src');terminalState();$('terminalButton').focus();
+  disconnectTerminal();terminalState();$('terminalButton').focus();
 };
 // Files and VMs are full pages served by Django; they run in same-origin frames and
 // call the Backend API with this page's session (window.authFetch).

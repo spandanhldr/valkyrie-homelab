@@ -71,12 +71,13 @@ class HomepageTests(unittest.TestCase):
         c=Client(HTTP_HOST='valkyrie.local')
         page=c.get('/').content
         for item in (b'href="#docker"',b'id="dockerView"',b"authFetch('api/v1/compose/deploy'",b"authFetch('api/v1/compose/status')",
-                     b'id="terminalPanel"',b'id="terminalFrame"',b'id="terminalClose"',
-                     b'id="terminalMinimize"',b'id="terminalExpand"',b'tmux keeps running',
-                     b'adminOrigin(9445)',b'secureDashboard',b'sandbox="allow-scripts allow-same-origin allow-forms"'):
+                     b'id="terminalPanel"',b'id="terminalScreen"',b'id="terminalClose"',b'/__valkyrie/api/v1/terminal?cols=',b'/__valkyrie/static/xterm/xterm.js',
+                     b'id="terminalMinimize"',b'id="terminalExpand"',b'tmux',
+                     b'secureDashboard'):
             self.assertIn(item,page)
         self.assertNotIn(b'id="terminalButton" href="https://',page)
-        self.assertNotIn(b':9444',page)
+        for old in (b':9444',b':9445',b':9446',b':9447',b'terminalFrame',b'adminOrigin'):
+            self.assertNotIn(old,page)
         self.assertNotIn(b'dockerFrame',page)
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
@@ -112,6 +113,14 @@ class HomepageTests(unittest.TestCase):
                 self.assertEqual((ok.status_code,ok['Content-Type']),(200,'text/javascript'))
                 for bad in ('/novnc/../secret.js','/novnc/core/../../secret.js','/novnc/core/missing.js','/novnc/core/rfb.py'):
                     self.assertEqual(c.get(bad).status_code,404,bad)
+
+    def test_vendored_xterm(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        r=c.get('/static/xterm/xterm.js')
+        self.assertEqual((r.status_code,r['Content-Type']),(200,'text/javascript'))
+        self.assertEqual(c.get('/static/xterm/xterm.css')['Content-Type'],'text/css')
+        for bad in ('/static/xterm/LICENSE','/static/../homepage/settings.py','/static/xterm/missing.js'):
+            self.assertEqual(c.get(bad).status_code,404,bad)
 
     def test_files_page(self):
         r=Client(HTTP_HOST='valkyrie.local').get('/files/')
