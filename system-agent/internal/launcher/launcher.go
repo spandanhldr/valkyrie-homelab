@@ -44,6 +44,9 @@ type Launcher struct {
 	failed string
 }
 
+// errNoKey: the homepage component has not been installed yet. Cached releases still run.
+var errNoKey = errors.New("no deploy key")
+
 var (
 	repoRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$`)
 	shaRE  = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -84,6 +87,9 @@ func (l *Launcher) git(ctx context.Context, args ...string) ([]byte, error) {
 
 // fetch returns a release zip newer than the running one, or nil.
 func (l *Launcher) fetch(ctx context.Context) ([]byte, error) {
+	if _, err := os.Stat(filepath.Join(l.Dir, "deploy_key")); err != nil {
+		return nil, errNoKey
+	}
 	remote := "git@github.com:" + l.Repo + ".git"
 	out, err := l.git(ctx, "ls-remote", "--exit-code", remote, l.Ref)
 	if err != nil {
@@ -326,7 +332,10 @@ func (l *Launcher) Run(ctx context.Context) {
 		_, paused := os.Stat(filepath.Join(l.Dir, "paused"))
 		if time.Now().After(nextCheck) && paused != nil {
 			nextCheck = time.Now().Add(l.Poll)
-			if blob, err := l.fetch(ctx); err != nil {
+			if blob, err := l.fetch(ctx); errors.Is(err, errNoKey) {
+				// Checked again every 10 seconds, so a new deploy key is used at once.
+				nextCheck = time.Time{}
+			} else if err != nil {
 				l.event("Update check failed: %v", err)
 			} else if blob != nil {
 				l.update(blob, current, backup)

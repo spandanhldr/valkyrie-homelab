@@ -1,12 +1,18 @@
 # 05 · Operations, troubleshooting and recovery
 
-[Home](../README.md) · [Previous: Docker installer](04-docker-installer.md)
+[Home](../README.md) · [Previous: Console and Docker install](04-docker-installer.md)
 
-## Backend API and System Agent
+## How the services fit together
 
-If installation stops with an APK dependency error, use the [API package troubleshooting steps](../alpine/services/README.md#apk-dependency-not-found). The Uvicorn package is named `uvicorn` on Alpine.
+| Service | What it is | Check |
+| --- | --- | --- |
+| `valkyrie-agent` | System agent (root): homepage launcher, Docker, Compose, files, terminal, VMs, power | `doas rc-service valkyrie-agent status`, `/var/log/valkyrie-agent.log` |
+| `valkyrie-api` | Backend API (`valapi`) | `doas rc-service valkyrie-api status`, `/var/log/valkyrie-api.log` |
+| `valkyrie-portal` | Session gateway | `doas rc-service valkyrie-portal status`, `/var/log/valkyrie-portal.log` |
+| `valkyrie-https` | nginx on 80/443 | `doas rc-service valkyrie-https status` |
+| Django | Started by the agent as `valhome` | `/var/log/valkyrie-home.log` |
 
-If you selected the optional `api` component, check `doas rc-service valkyrie-api status` and `doas rc-service valkyrie-agent status`. The [component guide](../alpine/services/README.md) includes private-socket health checks, exact SSH recovery commands, and USB persistence verification. An unavailable enabled backend intentionally blocks new browser logins until repaired or explicitly disabled over SSH; the existing Linux-password login remains available in legacy mode. After both console and API are updated, the power action is delegated to the root-only agent; an agent outage fails the action rather than falling back. Follow the component guide for explicit rollback.
+If the agent is down, nobody can sign in (passwords are checked by the agent) and the dashboard pages are missing. If the API is down, sign-in fails closed and the dashboard reports *Backend API unavailable*. Details: [core](../alpine/core/README.md#troubleshooting), [console](../alpine/console/README.md#11-troubleshooting).
 
 ## Daily health checks
 
@@ -19,10 +25,11 @@ df -h
 free -h
 doas rc-status
 doas docker ps
-doas rc-service valkyrie-home status
+doas rc-service valkyrie-agent status
+doas rc-service valkyrie-api status
+doas rc-service valkyrie-portal status
+doas rc-service valkyrie-https status
 doas rc-service portainer-usb status
-doas rc-service valkyrie-install status
-doas rc-service valkyrie-terminal status
 ```
 
 A service can be intentionally absent if you skipped its installation guide. Check memory use and USB free space. Diskless services can run out of RAM even if the SSD has free space. Docker's data root and default containerd storage share RAM unless separately configured.
@@ -32,10 +39,11 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Network and SSH | Client can SSH to the IP; `sshd` is started |
 | mDNS | Client can resolve and reach valkyrie.local; Avahi is started |
 | Docker | `doas docker version` includes Server |
-| Homepage | `wget -qO- http://127.0.0.1/api/services/` returns JSON with scan time and live `system` metrics |
+| Homepage | `wget -qO /dev/null http://127.0.0.1/ && echo ok` prints `ok` (on the server only) |
+| Dashboard | `https://valkyrie.local/` signs in; Overview shows live metrics |
 | Portainer | Container is running and the administration page opens on 9443 |
-| Installer | HTTPS on 9444 opens, password prompt works, mounted destinations are available |
-| Terminal | HTTPS on 9445 opens, SSH login prompts for bubun password |
+| Docker install | Storage destinations RAM/USB/SSD show as available |
+| Terminal | The header terminal opens a shell as bubun |
 | Current release | `doas tail -n 30 /var/log/valkyrie-home.log` reports Healthy homepage and Saved on USB |
 
 ### Deployment history
@@ -65,7 +73,7 @@ sync
 Check the boot archive when adding custom startup services:
 
 ```sh
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-host|valkyrie-home|valkyrie-install|valkyrie-terminal|portainer-usb'
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-(agent|api|host|install|portal|https)|portainer-usb'
 ```
 
 Do not include large Docker state directories in lbu. Application data and container images need separate persistence and backups.
@@ -73,7 +81,9 @@ Do not include large Docker state directories in lbu. Application data and conta
 | What to back up | Location |
 | --- | --- |
 | Boot media, configuration and cached APKs | Entire boot USB |
-| Homepage cached releases and discovery metadata | `/media/usb/valkyrie-home/` |
+| Homepage cached releases | `/media/usb/valkyrie-home/` |
+| App card edits and discovery state | `/media/usb/valkyrie-api/` |
+| VM disks, ISOs and TPM state | `/mnt/ssd/valkyrie-vms/` (shut the VM down first) |
 | Portainer saved image and database image | `/media/usb/portainer-usb/` |
 | USB Compose stacks | `/media/usb/valkyrie-stacks/` |
 | SSD Compose stacks and durable app data | `/mnt/ssd/valkyrie-stacks/` and other explicit bind mounts |
@@ -87,7 +97,7 @@ To recover from boot USB failure, restore a verified backup or follow the fresh 
 
 ### Homepage
 
-Update the source in Git and wait for CI/CD. If a new published release fails health checks, the launcher tries the previous cached release and suppresses retries of that SHA until a new commit or service restart.
+Update the source in Git and wait for CI/CD. If a new published release fails health checks, the agent tries the previous cached release and suppresses retries of that SHA until a new commit or service restart.
 
 For a healthy but unwanted release, use `git revert <source-commit-sha>` in your development checkout and push to master. Review the revert before pushing.
 
@@ -105,9 +115,9 @@ doas rm /etc/valkyrie-host/paused
 
 Include the pause file in lbu and commit if it must persist across reboot. When removing a persistent pause, remove its lbu inclusion before committing again.
 
-### Host scripts and Compose installer
+### Core services and console
 
-Host-level changes under alpine are reviewed and installed manually. The fresh homepage setup script should not be rerun blindly on an existing host, especially after customizing the OpenRC service. Back up its installed files, retain the existing deploy key, and plan a service restart for reviewed host-code changes. Update the Docker installer using [guide 04](04-docker-installer.md#1-install-or-update-the-service). A service restart can trigger restore of marked projects.
+`alpine/`, `backend/` and `system-agent/` are trusted host code. Review the change, copy all three folders from the same revision and re-run the [installer](../alpine/README.md) over SSH, choosing *Update its files* for `core` and/or `console`. If the new core fails its health check, the installer restarts the previous services and saves nothing. Restarting the agent shuts running VMs down cleanly and restores marked Compose projects.
 
 ### Alpine packages and Portainer
 
@@ -168,57 +178,39 @@ If setup failed earlier, inspect the existing data image and image archive befor
 ### Homepage does not start
 
 ```sh
-doas rc-service valkyrie-home status
+doas rc-service valkyrie-agent status
 doas tail -n 60 /var/log/valkyrie-home.log
 doas netstat -lntp | grep ':80 '
 ls -lh /media/usb/valkyrie-home/
 wget -S -O /dev/null http://127.0.0.1/
 ```
 
-The launcher needs port 80 free, a writable `/media/usb`, a valid archive or accessible GitHub release, and the configured Alpine dependencies. Check the GitHub Actions run and deploy/homepage branch if the first release never arrived. Confirm the read-only deploy key is still attached. If GitHub host verification changes, verify the published SSH host fingerprint before updating known_hosts; never disable verification to make the fetch work.
+The agent needs port `127.0.0.1:80` free, a writable `/media/usb`, a cached release or a reachable GitHub release, and `py3-django`. `no deploy key` in the agent log means the homepage component is not installed. Check the GitHub Actions run and the `deploy/homepage` branch if the first release never arrived, and that the read-only deploy key is still attached. If GitHub host verification changes, verify the published SSH host fingerprint before updating `/etc/valkyrie-host/known_hosts`; never disable verification.
 
-A cached release should allow startup without GitHub. A local config override can affect health checks if malformed or if it specifies an IP not assigned to the server. Check that configuration before attempting recovery.
+If the resource cards stay dimmed or show `—`, the API could not read that metric; check `/var/log/valkyrie-api.log`. A missing SSD in the Storage card usually means it is not mounted. If the GPU card is missing, check `ls /sys/class/drm/` shows a `card0` and `cat /sys/class/drm/card0/device/uevent` names a driver (`i915`, `xe` or `amdgpu`). Install firmware with `doas apk add linux-firmware-i915` or `linux-firmware-amdgpu`, then `doas lbu commit` and reboot. If an old page persists after a verified deployment, refresh with Ctrl+F5.
 
-If the resource cards on the Overview stay dimmed or show `—`, the homepage could not read that metric; check `wget -qO- http://127.0.0.1/api/services/` for a `null` section and the launcher log for errors. A missing SSD in the Storage card usually means it is not mounted. If the GPU card is missing, check `ls /sys/class/drm/` shows a `card0` and `cat /sys/class/drm/card0/device/uevent` names a driver (`i915`, `xe` or `amdgpu`); without a loaded GPU driver there is nothing to monitor. Install firmware with `doas apk add linux-firmware-i915` or `linux-firmware-amdgpu`, then `doas lbu commit` and reboot. See [Live host resources](03-homepage-cicd.md#live-host-resources).
+### Files
 
-If the deployment tab reports an unavailable launcher log, follow [the permission fix](03-homepage-cicd.md#3-enable-readable-deployment-history). If an old favicon or page persists after a verified deployment, refresh with Ctrl+F5.
-
-### File manager
-
-For the desktop-style file manager, install or update the trusted `files` component over SSH once using the [file manager installation steps](../alpine/files/README.md#install-or-update). After migration, visual changes under `homepage/files-ui.html` deploy automatically; backend/authentication changes still require a manual service update. See the [file manager troubleshooting table](../alpine/files/README.md#troubleshooting). Quick checks: `doas rc-service valkyrie-files status`, `doas tail /var/log/valkyrie-files.log`. Remember the home folder is RAM: its files do not survive a reboot.
+The Files view works on the admin user's home folder as that user. Remember the home folder is RAM: its files do not survive a reboot unless you keep them under `/media/usb` or `/mnt/ssd` and link them. Errors: `/var/log/valkyrie-agent.log`.
 
 ### Virtual machines
 
-See the [VM troubleshooting table](../alpine/vm/README.md#troubleshooting). Quick checks: `doas rc-service valkyrie-vm status`, `doas tail /var/log/valkyrie-vm.log`, and for one VM `doas tail /run/valkyrie-vms/sock/<vm>/qemu.log`.
+See the [VM troubleshooting table](../alpine/vm/README.md#troubleshooting). Quick checks: `doas tail /var/log/valkyrie-agent.log`, and for one VM `doas tail /run/valkyrie-vms/sock/<vm>/qemu.log`.
 
-### Installer is unavailable or rejects the password
-
-```sh
-doas rc-service valkyrie-install status
-doas tail -n 50 /var/log/valkyrie-install.log
-ip -4 addr show
-doas ls -l /etc/pam.d/valkyrie-install
-doas cat /etc/pam.d/valkyrie-install
-```
-
-The setup requires 192.168.1.100 and the bubun account. Verify the client URL and certificate. The password is the Alpine account password, distinct from Portainer's admin password or the root password. After five failures, wait one minute before trying again. If needed, inspect the PAM and Linux-PAM package configuration using the local console. Never disable authentication or switch the page to plain HTTP.
-
-If opening via IP, use `https://192.168.1.100:9444/`. Requests enforce the configured host and origin.
-
-### Terminal button or power controls do not work
-
-The new top bar can deploy before the trusted host services are installed. Follow [the manual host update](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off). Check:
+### Sign-in is refused
 
 ```sh
-doas rc-service valkyrie-install status
-doas rc-service valkyrie-terminal status
-doas rc-service sshd status
-doas tail -n 50 /var/log/valkyrie-terminal.log
-doas tail -n 50 /var/log/valkyrie-install.log
-doas netstat -lntp | grep -E ':(9444|9445) '
+doas rc-service valkyrie-agent status
+doas rc-service valkyrie-api status
+doas ls -l /etc/valkyrie-install/auth.py /etc/pam.d/valkyrie-install
+doas tail -n 30 /var/log/valkyrie-agent.log
 ```
 
-Check the respective certificate fingerprints from SSH before entering passwords. The terminal accepts the SSH login for bubun; password authentication must be enabled for that account on local SSH. Power controls reject an incorrect password or a running Compose operation. Use SSH to check state if the server disconnects after confirming a requested reboot. Do not repeatedly submit a power action if its outcome is unknown.
+The password is bubun's Alpine password, not Portainer's or root's. After five failures, wait one minute. Never disable authentication or switch the console to plain HTTP.
+
+### Terminal, reboot or power-off do not work
+
+Check the agent and API (above). The terminal needs `tmux` (`apk info -e tmux`). Reboot and power-off refuse a wrong password or a running Docker install. Use SSH to check the state if the server disconnects after a confirmed reboot; do not submit a power action again if its outcome is unknown.
 
 ### USB or SSD storage is disabled
 
@@ -228,11 +220,11 @@ df -h
 doas ls -ld /media/usb /mnt/ssd
 ```
 
-USB must be the writable boot volume with the valkyrie boot archive. SSD must be a mounted supported Linux filesystem. Both mount roots and existing project directories must meet the installer's root-ownership/write-permission checks. Do not make them world writable or use the unmounted directory for data. Check [SSD mounting](04-docker-installer.md#make-an-existing-ssd-available).
+USB must be the writable boot volume with the valkyrie boot archive. SSD must be a mounted supported Linux filesystem. Both mount roots and existing project directories must be owned by root and not writable by group or others. Do not make them world writable or use the unmounted directory for data. Check [SSD mounting](../alpine/console/README.md#63-make-an-existing-ssd-available).
 
 ### Everything disappeared after reboot
 
-First check whether the correct boot USB/hostname was loaded and the apkovl archive and APK cache exist. Run `doas rc-status` and inspect storage mounts. Alpine system edits require lbu commit. Docker containers, writable layers and normal volumes in RAM naturally disappear after reboot. Portainer restores via its separate OpenRC service; Compose projects restore via the installer only if successfully saved to persistent storage with the marker enabled. Check the exact project data paths before creating replacement containers.
+First check whether the correct boot USB/hostname was loaded and the apkovl archive and APK cache exist. Run `doas rc-status` and inspect storage mounts. Alpine system edits require lbu commit. Docker containers, writable layers and normal volumes in RAM naturally disappear after reboot. Portainer restores via its separate OpenRC service; Compose projects are restored by the system agent only if successfully saved to persistent storage with the marker enabled. Check the exact project data paths before creating replacement containers.
 
 ## Safe shutdown
 

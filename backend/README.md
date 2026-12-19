@@ -1,73 +1,45 @@
-# Valkyrie Backend API
+# Valkyrie Backend API and session gateway
 
-[Home](../README.md) · [System Agent](../system-agent/README.md) · [Install on Alpine](../alpine/services/README.md)
+[Home](../README.md) · [System agent](../system-agent/README.md) · [Install on Alpine](../alpine/core/README.md) · [Console](../alpine/console/README.md)
 
-An independent, unprivileged Python/FastAPI backend. Django remains the homepage frontend. This service samples system resources, reads Docker inventory through the Go agent, and relays internal password verification to the agent. The trusted HTTPS gateway owns browser sessions and origin proof checks. Trusted host application sources are also grouped here by purpose. They are independently installed and run with their existing service identities, not imported into the unprivileged FastAPI process. Fixed power execution has moved to the Go agent when both console and API are upgraded; other privileged operations retain their existing services.
+The unprivileged middle layer of Valkyrie. The browser calls this API (through the HTTPS session gateway); the API asks the [system agent](../system-agent/README.md) to do host operations. Django in [homepage/](../homepage/) only serves pages.
 
 ## Source layout
 
 | Path | Purpose |
 | --- | --- |
-| `backend.py` | FastAPI application, versioned read endpoints and internal PAM verification bridge |
-| `metrics.py` | CPU, GPU, RAM, storage and network sampling |
-| `requirements.txt` | Runtime dependencies for development/CI |
-| `requirements-dev.txt` | Test dependencies |
-| `tests/` | API contract, outage and Unix socket tests |
-| `authentication/` | Fixed-account PAM helper |
-| `gateway/` | Trusted HTTPS login, session/terminal bridge and installed login pages |
-| `launcher/` | Root-owned deployment launcher, metadata and pinned GitHub host key; starts Django as an unprivileged account |
-| `docker/` | Trusted Compose installer, restore, password-confirmed power UI and agent client |
-| `files/` | Home-scoped file service, recovery UI and trusted authentication shell |
-| `terminal/` | Native terminal connector and tests |
-| `virtualization/` | QEMU/KVM manager and recovery/management UI |
+| `backend.py` | Entry point (`python3 backend.py`), serves `valkyrie_api` on `/run/valkyrie-api/api.sock` |
+| `valkyrie_api/main.py` | FastAPI routes under `/v1/`: health, metrics, overview, Docker, Compose, apps, files, VMs (with console websocket), terminal websocket, power, deployments; `/internal/verify` for the gateway |
+| `valkyrie_api/agent.py` | Client for the agent's Unix socket (JSON calls and streaming) |
+| `valkyrie_api/metrics.py` | CPU, GPU, RAM, storage and network sampling |
+| `valkyrie_api/discovery.py`, `apps.py` | App discovery (local ports, containers, VM forwards) and app cards (names, logos, hidden) |
+| `valkyrie_api/settings.py` | Paths, overridable with `VALKYRIE_*` environment variables for tests |
+| `gateway/portal.py`, `portal-login.html` | HTTPS session gateway behind nginx (root): sign-in, sessions, pages from Django, streaming API proxy and websocket relay |
+| `authentication/auth.py` | Fixed-account PAM helper, run only by the agent |
+| `tests/`, `gateway/test_portal.py` | Tests |
 
 ## Security and runtime
 
-The installed service runs as dedicated non-login user `valapi`, not in the Docker group. It listens solely on `/run/valkyrie-api/api.sock` (0600), with a protected parent directory. The HTTPS gateway forwards only explicitly allowed authenticated dashboard reads; the password verification route is not browser-accessible. No passwords or session tokens are persisted by this backend. An enabled agent outage fails authentication closed.
-
-Keep the private socket and endpoint contract aligned with [the independent Go agent](../system-agent/README.md). Do not add a TCP listener or a generic agent proxy. Never run the FastAPI process as root. The agent rejects power requests from its UID, even if forged HTTP headers claim root. Trusted legacy scripts preserve their existing permission boundaries; the homepage CI/CD cannot install them.
+- The API runs as the dedicated non-login user `valapi` (not in the `docker` group) and listens only on `/run/valkyrie-api/api.sock` (0600). It never runs as root and has no TCP listener.
+- It cannot change the host: it can only call the agent's fixed routes. Dangerous routes (power, Compose install) carry the password to the agent, which checks it. The API stores no passwords or session tokens.
+- File downloads need a single-use ticket that expires after 30 seconds; previews are served inline only for images, video and audio (never SVG).
+- The gateway owns browser sessions (cookie plus per-tab proof), checks `Origin` on changes, forwards only `/__valkyrie/api/v1/…` with a short header allowlist, never forwards `/internal/…`, and fails closed if the API is down.
 
 ## Develop and test
 
-**On a development computer**, from the repository root, using Python 3.12 or newer:
+**On a development computer** (Linux or macOS; WSL on Windows), from the repository root, with Python 3.12 or newer:
 
 ```sh
 cd backend
-python -m venv .venv
-```
-
-Activate the environment:
-
-- Linux/macOS: `source .venv/bin/activate`
-- Windows PowerShell: `.\.venv\Scripts\Activate.ps1`
-
-Then:
-
-```sh
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
+(cd gateway && python -m unittest -v test_portal)
 ```
 
-Other backend components can be tested separately (from the repository root, with the environment active and Node.js installed):
-
-```sh
-python -m pip install aiohttp
-(cd backend/gateway && python -m unittest -v test_portal && node --test test_portal_client.js)
-(cd backend/docker && python -m unittest -v test_controls)
-(cd backend/files && python -m unittest -v test_fmd && node --test test_ui.js test_shell.js)
-(cd backend/virtualization && python -m unittest -v test_vmd)
-(cd backend/terminal && python -m unittest -v test_terminal_connector)
-sh alpine/services/test-source-layout.sh
-```
-
-These commands are for a Linux/macOS shell; on Windows, run each test from its listed directory or use WSL.
-
-The API tests use mocked agent calls. The live Unix socket test needs a non-root Linux/Unix environment; it is skipped when the environment prohibits Unix sockets. No real host login or Docker operation is performed.
-
-The [Backend API workflow](../.github/workflows/backend.yml) tests this project independently of Go builds. The Homepage workflow remains the only automatic host deployment. Python dependency installation on Alpine is via APK packages, not the development requirements file.
+Expected: `OK` for both (the Unix socket test is skipped as root). The tests use a fake agent; no real PAM, Docker or host change. The [Backend API workflow](../.github/workflows/backend.yml) runs them, checks the installer scripts and resolves the core packages on Alpine. On the server, Python packages come from Alpine (`apk`), never pip.
 
 ## Install or upgrade on Alpine
 
-Follow [the Alpine integration guide](../alpine/services/README.md). Copy `alpine/`, `backend/` and `system-agent/` alongside each other from the same reviewed revision and select `api`. Runtime source is copied to `/etc/valkyrie-api/` and persisted using lbu. Check `doas rc-service valkyrie-api status` over SSH. The source relocation alone does not require a reinstall of an already working service. Select both `console` and `api` to activate the agent-backed power actions. See the [component guide](../alpine/services/README.md).
-
-
+Choose **core** (API and agent) and **console** (gateway) in the [installer](../alpine/README.md), with `alpine/`, `backend/` and `system-agent/` from the same revision. Details and verification: [alpine/core/README.md](../alpine/core/README.md).

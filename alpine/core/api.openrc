@@ -1,15 +1,16 @@
 #!/sbin/openrc-run
-description="Valkyrie unprivileged Backend API (private Unix socket)"
+description="Valkyrie Backend API (FastAPI, unprivileged, private Unix socket)"
 command=/usr/bin/python3
 command_args="-E -s -B /etc/valkyrie-api/backend.py"
 command_user=valapi:valapi
 command_background=yes
 pidfile=/run/valkyrie-api.pid
+output_log=/var/log/valkyrie-api.log
 error_log=/var/log/valkyrie-api.log
 depend() {
     need valkyrie-agent
 }
 start_pre() {
     checkpath --directory --mode 0700 --owner valapi:valapi /run/valkyrie-api || return 1
-    checkpath --file --mode 0600 --owner valapi:valapi "$error_log"
+    checkpath --file --mode 0600 --owner valapi:valapi /var/log/valkyrie-api.log
 }

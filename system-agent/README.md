@@ -1,26 +1,41 @@
-# Valkyrie System Agent
+# Valkyrie system agent
 
-[Home](../README.md) · [Backend API](../backend/README.md) · [Install on Alpine](../alpine/services/README.md)
+[Home](../README.md) · [Backend API](../backend/README.md) · [Install on Alpine](../alpine/core/README.md)
 
-The independent Go system agent is a narrow privileged broker for the Valkyrie backend. It uses only the Go standard library. It currently implements fixed PAM password verification and read-only Docker inventory, plus two fixed root-peer-only power operations (reboot and poweroff). Arbitrary commands, arbitrary Docker forwarding and storage modification are not part of the agent interface.
+The privileged layer of Valkyrie: a Go program (standard library only) that runs as root and does only explicitly permitted operations for the [Backend API](../backend/README.md).
+
+## What it does
+
+| Area | Operations |
+| --- | --- |
+| Sign-in | PAM password check through `/etc/valkyrie-install/auth.py` (5 tries per minute) |
+| Docker | Read-only, sanitized container inventory and stats |
+| Compose | Install a validated project to RAM, USB or SSD; restore marked projects at start |
+| Files | List, read, upload, rename, move, copy, delete, zip, inside the admin user's home only, done by a helper process running as that user |
+| Terminal | A pseudo-terminal with `tmux new-session -A -s valkyrie` as the admin user |
+| VMs | Create, start, stop, edit, delete QEMU VMs (QEMU runs as `valvm`); ISOs; console relay to the VM's VNC socket |
+| Power | Reboot and power-off, after a password check, never during a Compose install |
+| Homepage | Downloads releases from `deploy/homepage` with the read-only deploy key, runs Django as `valhome` on `127.0.0.1:80`, health-checks, rolls back, keeps two releases on the USB |
+
+## Security boundary
+
+- Socket `/run/valkyrie-agent/agent.sock` (0660, root:valapi); each connection's user is checked with `SO_PEERCRED`. Routes are registered per role: the API user gets the dashboard routes; root (for local checks) gets only health.
+- Fixed routes, no query strings unless allowed, JSON bodies with unknown fields refused. No shell endpoint, no generic Docker or HTTP forwarding.
+- Files use `openat2(RESOLVE_BENEATH)` so no path can leave the home folder, even through symbolic links.
+- Never expose the socket over TCP. The agent is never installed or updated by the homepage release branch.
 
 ## Source layout
 
 | Path | Purpose |
 | --- | --- |
-| `go.mod` | Independent Go module |
-| `cmd/valkyrie-agent/main.go` | Agent executable, Unix peer validation and fixed operations |
-| `cmd/valkyrie-agent/main_test.go` | Mock PAM, Docker sanitization and operation allowlist and mocked power/peer authorization tests |
-
-## Security boundary
-
-The agent runs as root, with a private Unix socket `/run/valkyrie-agent/agent.sock` (0660, root:valapi) and Linux kernel peer UID validation. The unprivileged backend is the intended client. Docker requests use a fixed read-only endpoint and return a sanitized inventory. Password verification is bounded and rate-limited and invokes the existing fixed-account PAM helper via stdin. No browser request is forwarded blindly to the agent. The root-only internal power endpoint checks the kernel-supplied UID: the unprivileged API cannot call it. The existing trusted installer verifies the current password and checks its Compose/restore lock before sending a fixed action; when enabled, an agent failure is reported rather than falling back to a direct command.
-
-Do not expose the socket over TCP, add a shell execution endpoint, or make its directory publicly accessible. The agent cannot be deployed automatically from a homepage release.
+| `cmd/valkyrie-agent/` | Program: routes (`main.go`), VMs (`vms.go`), terminal (`terminal.go`) |
+| `internal/rpc`, `peer`, `auth` | HTTP over the Unix socket, peer check, PAM |
+| `internal/docker`, `compose`, `power`, `deploy`, `state` | Docker, Compose, power, deployment history, state saved to the USB |
+| `internal/files`, `terminal`, `vm`, `launcher` | Files, terminal, VMs, homepage launcher |
 
 ## Build and test
 
-**On a Linux development computer**, from the repo root, with a Go compiler compatible with `go.mod`:
+**On a Linux development computer**, from the repository root, with Go 1.23 or newer:
 
 ```sh
 cd system-agent
@@ -30,13 +45,8 @@ go vet ./...
 go build -trimpath -ldflags='-s -w' -o /tmp/valkyrie-agent ./cmd/valkyrie-agent
 ```
 
-This builds a standalone Linux executable; never run a development build as root on a production host. Tests exercise operation limits and mock or sanitized data, not real PAM credentials or privileged actions.
-
-The [System Agent workflow](../.github/workflows/system-agent.yml) builds and tests the project independently of Python. It has read-only repository permission and does not publish or install the root service.
+Expected: every package `ok`. Tests use temporary folders and fakes, not real PAM, Docker or QEMU. Never run a development build as root on the production server. The [System Agent workflow](../.github/workflows/system-agent.yml) builds and tests it and publishes nothing.
 
 ## Install or upgrade on Alpine
 
-Follow [the Alpine integration guide](../alpine/services/README.md). The installer builds the agent from reviewed local sources, runs the Go tests, installs source and service configuration, then verifies the private API stack health and saves it to the boot USB. The installed executable remains `/etc/valkyrie-agent/agent`; status: `doas rc-service valkyrie-agent status`.
-
-No reinstall is needed solely because the sources moved. To activate agent-backed power management, upgrade both `console` and `api` using a matching checkout. The installer verifies the root-only health endpoint without executing a power command.
-
+Choose **core** in the [installer](../alpine/README.md). It builds the agent on the server from the copied source after running the tests, installs `/etc/valkyrie-agent/agent` and saves it to the boot USB. Check with `doas rc-service valkyrie-agent status`. Details: [alpine/core/README.md](../alpine/core/README.md).

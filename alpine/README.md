@@ -2,17 +2,17 @@
 
 [Home](../README.md) · [Alpine install guide](../docs/01-alpine-install.md) · [Operations](../docs/05-operations.md)
 
-This folder holds the **Alpine-specific installer and service configuration**. The independent Backend API and System Agent source projects are siblings of this folder. Copy the three folders together as described in Step 2. From `alpine/`, the guided install command remains:
+This folder holds the **Alpine-specific installer and service configuration**. The application sources are the sibling folders `backend/` and `system-agent/`; copy all three together as described in Step 2. From `alpine/`, the guided install command is:
 
 ```sh
 doas sh install.sh
 ```
 
-The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard, the secure HTTPS console, QEMU/KVM virtual machines, a browser file manager, and the optional private Backend API and System Agent. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer asks a few questions (each with a default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console and the virtual machine host. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+
+Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the browser calls the **Backend API** (FastAPI, unprivileged user `valapi`); the API asks the **system agent** (Go, root) over a private Unix socket to do the few explicitly permitted host operations; the agent works on **Alpine Linux** (Docker, hardware, OS). The only LAN ports are SSH (22), HTTPS (443, with 80 redirecting) and Portainer (9443).
 
 ## Contents
-
-- [Backend API and System Agent · install, verify and rollback](services/README.md)
 
 - [What you need first](#what-you-need-first)
 - [Step 1 · Make your own private copy of this repository](#step-1--make-your-own-private-copy-of-this-repository)
@@ -41,13 +41,13 @@ Check from your PC that `ssh <admin>@<server-ip>` works. The installer verifies 
 | Hostname | `valkyrie` | Must match the name chosen in `setup-alpine` (default = current name) |
 | Admin user | `bubun` | The user created in `setup-alpine`; its Alpine password logs in to the dashboard |
 | LAN IP | `192.168.1.100` | The address reserved in your router (default = current address) |
-| GitHub repository | `alice/valkyrie-homelab` | Your private copy from Step 1 (only for the homepage) |
+| GitHub repository | `alice/valkyrie-homelab` | Your private copy from Step 1 (for core and homepage) |
 
 The examples are the reference server's values. Use your own; nothing in this folder needs editing by hand.
 
 ## Step 1 · Make your own private copy of this repository
 
-**On your PC.** The dashboard (homepage) keeps itself up to date by downloading releases from *your* GitHub repository using a read-only key. Skip this step if you only want Docker and Portainer.
+**On your PC.** The dashboard keeps itself up to date by downloading releases from *your* GitHub repository using a read-only key. Skip this step if you only want Docker and Portainer.
 
 Install [Git](https://git-scm.com/downloads) and [GitHub CLI](https://cli.github.com/), then:
 
@@ -86,7 +86,7 @@ Choose a new destination directory if `/tmp/valkyrie-source` already exists; adj
 └── system-agent/
 ```
 
-Use all three directories from the same reviewed GitHub revision. Only `base`, `docker` and `portainer` can be installed from Alpine-only source. The `homepage`, `console`, `vm` and `files` components require the matching sibling `backend/`; `api` additionally requires `system-agent/`. Missing files are rejected at pre-flight before installation. The original in-server service names and paths have not changed.
+Use all three directories from the same reviewed GitHub revision. Only `base`, `docker` and `portainer` can be installed from `alpine/` alone; `core` and `console` need `backend/` and `system-agent/`. Missing files are reported at pre-flight, before anything changes.
 
 `-O` is needed because a fresh Alpine SSH server has no SFTP yet. `/tmp` is in RAM, so this copy disappears on reboot; that is intended—copy it again whenever you want to re-run or update.
 
@@ -107,11 +107,11 @@ What happens:
 1. **Pre-flight checks**: Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP.
 2. **Questions**: hostname, admin user, IP, which components, your GitHub repository.
 3. **Plan**: a summary of what will be installed. Type `y` to continue.
-4. **Components** are installed in order: `base` → `docker` → `portainer` → `homepage` → `console` → `vm` → `files` → `api`. For `vm` it also checks VT-x/AMD-V and offers to enable IOMMU (with a backup of the boot files).
+4. **Components** are installed in order: `base` → `docker` → `portainer` → `core` → `homepage` → `console` → `vm`. The core step builds and tests the system agent (a few minutes). For `vm` it also checks VT-x/AMD-V and offers to enable IOMMU (with a backup of the boot files).
 5. **Connecting GitHub** (homepage only, one time): the installer prints a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter in the installer. It checks the key and continues.
 6. **Summary**: your addresses and the HTTPS certificate fingerprint.
 
-The whole run typically takes 5–15 minutes, mostly downloading packages and the Portainer image; building the Go agent may take additional time.
+The whole run typically takes 10–20 minutes, mostly downloading packages and the Portainer image and building the agent.
 
 ## Step 4 · Open the dashboard and test a reboot
 
@@ -121,11 +121,12 @@ On your PC or phone (same network):
 | --- | --- |
 | `https://<hostname>.local/` | Dashboard. Sign in with the admin user and its Alpine password. |
 | `https://<hostname>.local:9443/` | Portainer. **Create its admin account within 5 minutes** of installation, otherwise run `doas rc-service portainer-usb restart` and try again. |
-| `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the Compose installer guide](installer/README.md#5-install-your-first-docker-application)). |
+| `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the console guide](console/README.md#5-install-your-first-docker-application)). |
 | `https://<hostname>.local/#vms` | Create and run virtual machines from ISO files with a browser console (see [the VM guide](vm/README.md)). |
-| `https://<hostname>.local/#files` | Desktop-style home folder browser with Places, multiple views, copy/cut/paste and drag-and-drop uploads (see [the file manager guide](files/README.md)). |
+| `https://<hostname>.local/#files` | Your home folder: browse, preview, copy/move and drag-and-drop uploads, as the admin user. |
+| Terminal button in the header | A tmux shell as the admin user. |
 
-The browser warns that the certificate is self-signed. Compare the SHA-256 fingerprint it shows with the one printed by the installer before you type a password. If `<hostname>.local` does not open (some Windows/Android setups lack mDNS), use `https://<server-ip>/`.
+The browser warns that the certificate is self-signed. Compare the SHA-256 fingerprint it shows with the one printed by the installer before you type a password. If `<hostname>.local` does not open (some Windows/Android setups lack mDNS), add `<server-ip> <hostname>.local` to that device's hosts file; `https://<server-ip>/` only redirects to the name.
 
 Finally prove everything survives a restart:
 
@@ -153,13 +154,12 @@ See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file i
 The installer is safe to run again at any time:
 
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
-- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `homepage` the installer offers *Update its files*, which refreshes only the launcher code (`host.py`, `metadata.py`, GitHub's pinned key) and restarts it, and updates the secure console if it is too old to save app card edits. The deploy key and settings stay untouched.
+- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `core`, `homepage`, `console` or `vm` it offers *Update its files*. The deploy key and the certificate are never replaced.
 - **Add a component later**: run it again and answer `y` for the new one.
-- **Update the console, VM manager or trusted file manager backend** after pulling and copying a newer version of the matching source directories: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first. After the one-time file service migration, compatible frontend changes in `homepage/files-ui.html` deploy automatically with the homepage; no installer is needed for those changes.
-- **Backend API and System Agent updates**: choose `api` after copying all three matching source directories. This explicitly restarts the trusted services and may sign out browser sessions. Merely moving source folders does not require reinstallation on an already working host. To activate agent-backed reboot/poweroff, also choose **console: Update its files**.
-- **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.
+- **Update the core services or the console** after copying a newer matching `alpine/`, `backend/` and `system-agent/`: run it again and choose *Update its files*. Services restart for a few seconds and everybody is signed out; restarting the agent shuts running VMs down cleanly first.
+- **Homepage updates** need no installer: push to `master`, wait about 2 minutes, refresh the browser. The homepage only contains Django pages; it can never change the root services.
 
-Servers set up before this installer existed (with the individual scripts) are recognised as installed; running the installer on them does not change anything unless you choose to update the console.
+**Servers from before the system agent** (with the services on ports 9444–9447 and the old `valkyrie-home` launcher) show `core`, `homepage` and `console` as not installed. Choose them: the core step stops and removes the old services (after a clean VM shutdown), keeps all data, and restarts the old services if the new ones fail their health check. The steps are in [core/README.md](core/README.md#moving-from-the-old-services).
 
 ## What each component does
 
@@ -168,11 +168,10 @@ Servers set up before this installer existed (with the individual scripts) are r
 | `base` | Community package repository; OpenSSH with the SFTP add-on, started at boot (your `sshd_config` is not changed); Avahi + D-Bus so `<hostname>.local` works on your LAN | 22, 5353/udp | Package list, service settings |
 | `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB/SSD storage |
 | `portainer` | Portainer CE via [portainer-usb.sh](portainer-usb.sh), database in a 512 MiB ext4 image file on the USB | 9443 | `/media/usb/portainer-usb/` |
-| `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](../backend/launcher/host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
-| `console` | Self-signed TLS certificate, PAM login gateway, Compose installer, ttyd + tmux terminal, nginx, via [installer/setup.sh](installer/setup.sh) | 80→443, 443, 9444, 9445 | Certificate and service files in `/etc` |
-| `vm` | KVM module, QEMU, OVMF, noVNC, dnsmasq, `valvm` account, VM manager via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | 9446 | Service in `/etc`; VM disks on the SSD |
-| `files` | Trusted file manager backend for the admin user's home folder, running as that user, via [files/setup.sh](files/setup.sh). Guide: [files/README.md](files/README.md) | 9447 | Service and recovery UI in `/etc`; deployed frontend from homepage release; home folder is RAM |
-| `api` | Private FastAPI backend and Go agent, via [services/setup-api-stack.sh](services/setup-api-stack.sh). Guide: [services/README.md](services/README.md) | None (Unix sockets only) | Backend files, agent executable, and service configuration in `/etc` |
+| `core` | System agent (root) and Backend API (`valapi`) via [core/setup.sh](core/setup.sh); PAM password check; replaces the old services. Guide: [core/README.md](core/README.md) | None (Unix sockets only) | Agent, API and service files in `/etc`; API state in `/media/usb/valkyrie-api/` |
+| `homepage` | Django, the read-only deploy key and GitHub's pinned host key via [homepage/setup.sh](homepage/setup.sh); the agent downloads and runs each release as `valhome` | 127.0.0.1:80 (not on the LAN) | Deploy key; last two releases in `/media/usb/valkyrie-home/` |
+| `console` | Self-signed certificate, session gateway, nginx via [console/setup.sh](console/setup.sh). Guide: [console/README.md](console/README.md) | 80→443, 443 | Certificate and service files in `/etc` |
+| `vm` | KVM module, QEMU, OVMF, swtpm, noVNC, dnsmasq, `valvm` account via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | – | Modules list; VM disks on the SSD |
 
 The dashboard and console are for your **local network only**. Do not forward these ports on your router.
 
@@ -180,17 +179,15 @@ The dashboard and console are for your **local network only**. Do not forward th
 
 | Path | Purpose |
 | --- | --- |
-| `services/` | API stack setup and Alpine/OpenRC wiring; application source is in the sibling `backend/` and `system-agent/` projects. |
 | `install.sh` | **Start here.** Guided/unattended installer that runs the scripts below in the right order. |
 | `valkyrie.conf.example` | Answers file for `install.sh --config`. |
-| `setup.sh`, `openrc` | Alpine installation and service definition for the [homepage launcher](../backend/launcher/); deploy logic and pinned GitHub SSH key are in backend. |
 | `portainer-usb.sh` | Portainer installer with USB-backed data. |
-| `installer/` | Alpine setup and service definitions for the secure console: Compose installer, login gateway, terminal, power controls and nginx. Detailed usage in [installer/README.md](installer/README.md). |
-| `vm/` | QEMU/KVM installation, service definition and Ethernet bridge helper. VM manager source: `backend/virtualization/`. Guide: [vm/README.md](vm/README.md). |
-| `files/` | File manager setup and service definition. Source: `backend/files/`. Guide: [files/README.md](files/README.md). |
-| `services/test-source-layout.sh` | Installer source staging tests; application tests live under `backend/` and `system-agent/`. |
+| `core/` | System agent and Backend API: setup, OpenRC services, source staging and its test. Guide: [core/README.md](core/README.md). |
+| `homepage/` | Deploy key setup and GitHub's pinned SSH host key (`known_hosts`). |
+| `console/` | nginx, session gateway service and certificate setup. Guide: [console/README.md](console/README.md). |
+| `vm/` | QEMU/KVM host packages, VT-x/IOMMU checks and the Ethernet bridge helper. Guide: [vm/README.md](vm/README.md). |
 
-The component scripts are written for the reference server (`valkyrie`, `bubun`, `192.168.1.100`, `spandanhldr/valkyrie-homelab`). `install.sh` copies them to a private temporary folder with your hostname, admin user, IP and repository substituted, then runs that copy; the files in this folder are never modified. Do not run the component scripts directly on a server with different values.
+The component scripts are written for the reference server (`valkyrie`, `bubun`, `192.168.1.100`, `spandanhldr/valkyrie-homelab`). `install.sh` copies them, with the sign-in gateway and the PAM helper, to a private temporary folder with your hostname, admin user, IP and repository substituted, then runs that copy; the files in this folder are never modified. Do not run the component scripts directly on a server with different values.
 
 ## Troubleshooting the installer
 
@@ -205,16 +202,9 @@ The component scripts are written for the reference server (`valkyrie`, `bubun`,
 | `No community repository` | `doas setup-apkrepos -c`, then re-run. |
 | WinSCP: *Cannot initialize SFTP protocol* | Run the installer's `base` component (or `doas apk add openssh-sftp-server && doas lbu commit`). If the installer warned about a missing `Subsystem sftp` line, add `Subsystem sftp /usr/lib/ssh/sftp-server` to `/etc/ssh/sshd_config`, then `doas rc-service sshd restart` and `doas lbu commit`. Meanwhile use protocol **SCP**. |
 | `Deploy key not accepted yet` | Add the printed `ssh-ed25519 …` line as a read-only deploy key in **your** repository, make sure the Homepage workflow ran once (branch `deploy/homepage` exists), then re-run. |
-| `Port 80 busy` | Another web server is running. Stop it (`doas netstat -lntp \| grep ':80 '`) and re-run. |
+| `… did not become healthy` (core) | The old services were restarted and nothing was saved. Read `/var/log/valkyrie-agent.log` and `/var/log/valkyrie-api.log`; see [core troubleshooting](core/README.md#troubleshooting). |
+| `'x' needs 'y'` | Add the named component, or install it first. |
 | `Existing installation or incomplete setup found` (Portainer) | An earlier attempt left `/media/usb/portainer-usb` or `/etc/init.d/portainer-usb`. Inspect before deleting; see [guide 02](../docs/02-docker-portainer.md). |
-| A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-home.log`, `/var/log/valkyrie-install.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
+| A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-agent.log`, `/var/log/valkyrie-api.log`, `/var/log/valkyrie-home.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
 
 More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-operations.md).
-
-
-## Backend API and System Agent
-
-The API installer requires `py3-fastapi`, `uvicorn` (not `py3-uvicorn`) and `py3-psutil` from the configured repositories. See [APK dependency troubleshooting](services/README.md#apk-dependency-not-found) if package selection fails.
-
-Choose the `api` component (requires the existing secure console). Follow the [dedicated guide](services/README.md) for existing and fresh installations, verification and recovery. The component creates no new externally accessible port.
-

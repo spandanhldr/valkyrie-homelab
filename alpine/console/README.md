@@ -1,0 +1,380 @@
+# Console: HTTPS sign-in, Docker install, terminal and power
+
+[Home](../../README.md) · [Installer](../README.md) · [Core](../core/README.md) · [Virtual machines](../vm/README.md) · [Operations](../../docs/05-operations.md)
+
+The **console** component is the only way into the dashboard from your network. It runs nginx on port 443 (port 80 only redirects to it) and the Valkyrie session gateway behind it. After you sign in, every dashboard feature (overview, apps, Docker install, files, virtual machines, terminal, reboot and power-off) goes through the same address, `https://valkyrie.local/`. There are no other dashboard ports; the old ports 9444–9447 are retired.
+
+```text
+Browser ──HTTPS 443──▶ nginx ──▶ session gateway ──▶ Django pages (127.0.0.1:80, user valhome)
+                                                  └─▶ Backend API (FastAPI, user valapi) ──▶ System agent (root) ──▶ Alpine
+```
+
+The examples use the reference server (`valkyrie`, admin `bubun`, `192.168.1.100`). The installer applies your own values.
+
+## Contents
+
+1. [Install or update](#1-install-or-update)
+2. [Sign in and check the certificate](#2-sign-in-and-check-the-certificate)
+3. [Session security](#3-session-security)
+4. [Terminal](#4-terminal)
+5. [Install your first Docker application](#5-install-your-first-docker-application)
+6. [Choose and prepare storage](#6-choose-and-prepare-storage)
+7. [Create a persistent application and test reboot restore](#7-create-a-persistent-application-and-test-reboot-restore)
+8. [Update, stop or restore projects](#8-update-stop-or-restore-projects)
+9. [How a Docker install runs](#9-how-a-docker-install-runs)
+10. [Reboot and power off](#10-reboot-and-power-off)
+11. [Troubleshooting](#11-troubleshooting)
+12. [Files on the server](#12-files-on-the-server)
+
+## 1. Install or update
+
+Use the [installer](../README.md) and choose **console**. It needs the **core** and **homepage** components. Run it over SSH, not the browser terminal: the gateway restarts and signs everybody out.
+
+```sh
+doas sh /tmp/valkyrie-source/alpine/install.sh
+```
+
+What [setup.sh](setup.sh) does:
+
+- installs `nginx`, `py3-aiohttp` and `openssl`;
+- creates a self-signed certificate for `valkyrie.local` and the LAN IP in `/etc/valkyrie-install/` (an existing certificate is kept, so the fingerprint you checked before stays the same);
+- installs the gateway ([portal.py](../../backend/gateway/portal.py) and its sign-in page) to `/etc/valkyrie-portal/` as the `valkyrie-portal` service, listening only on `/run/valkyrie-portal/gateway.sock` (owner root, group nginx);
+- installs [https-nginx.conf](https-nginx.conf) as the `valkyrie-https` service, allowing only your LAN subnet (worked out from the server's address);
+- saves everything to the boot USB and checks the boot archive.
+
+Verify on the server:
+
+```sh
+doas rc-service valkyrie-portal status
+doas rc-service valkyrie-https status
+doas netstat -lntp | grep -E ':(80|443|944[4-7]) '
+```
+
+Expected: nginx on `192.168.1.100:80` and `192.168.1.100:443`; nothing on 9444–9447. Django listens on `127.0.0.1:80` only.
+
+## 2. Sign in and check the certificate
+
+Open [https://valkyrie.local/](https://valkyrie.local/). The browser warns that the certificate is self-signed. Before typing a password, compare the SHA-256 fingerprint the browser shows with the one from the server:
+
+```sh
+doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
+```
+
+Sign in as **bubun** with its Alpine password. The password is checked by the system agent through PAM (`/etc/pam.d/valkyrie-install`); it is not the root password and not Portainer's password. Five attempts per minute are allowed.
+
+If `valkyrie.local` does not resolve on a device (no mDNS), add `192.168.1.100 valkyrie.local` to that device's hosts file. Opening `https://192.168.1.100/` redirects to the name, because the session is tied to it.
+
+## 3. Session security
+
+- Sign-in sets a path-scoped, HttpOnly, Secure, SameSite=Strict cookie. The dashboard also keeps a second secret (the *proof*) in the browser's local storage and sends it with every request; the cookie alone is not enough. Websockets (terminal, VM console) carry the proof as a subprotocol.
+- Changes (POST, PUT, DELETE) must come from `https://valkyrie.local`.
+- The gateway forwards only `/__valkyrie/api/v1/...` to the Backend API, with only a few safe headers. Internal routes (`/internal/...`) are never reachable from the browser. File downloads use a single-use ticket valid for 30 seconds.
+- A session lasts up to 24 hours, or 8 hours without use. Sign-out, a gateway restart or a reboot ends it, and closes open terminals and consoles (tmux sessions keep running).
+- Reboot, power-off and every Docker install ask for the password again.
+
+## 4. Terminal
+
+Click the terminal button in the header. A panel opens with a shell as **bubun** inside the tmux session `valkyrie`. Close the panel and open it again (even from another device) to return to the same session; it survives browser disconnects but not a reboot. The shell is started by the system agent on a private pseudo-terminal; there is no ttyd and no separate port.
+
+Use SSH, not the browser terminal, to run the installer: it restarts the services the terminal depends on.
+
+## 5. Install your first Docker application
+
+The first example uses RAM so you can safely learn the interface before storing anything on USB or SSD.
+
+### 5.1 Create a Compose file on your computer
+
+Open a text editor (for example Notepad), paste the following, and save it as **demo-web.yaml**. On Windows, choose All files as the file type so Notepad does not append .txt. YAML indentation must use spaces.
+
+```yaml
+services:
+  web:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+```
+
+This downloads a lightweight Nginx container and maps server TCP 8088 to container TCP 80. Before installing, ensure port 8088 is unused on Valkyrie with `doas netstat -lntp | grep ':8088 ' || true`. If it is occupied, use a different free port in the Compose file.
+
+### 5.2 Upload and install in the browser
+
+| Form field | Value |
+| --- | --- |
+| Project name | `demo-web` |
+| Project storage | RAM · temporary |
+| Start after reboot | Not available for RAM |
+| Compose file | Select demo-web.yaml |
+| Trust checkbox | Check after reviewing the YAML |
+
+1. Expand Preview file locally if you want to inspect the contents.
+2. Click **Install project**.
+3. The confirmation dialog shows your project name, storage and file. Enter the current password of Alpine user **bubun**. Click **Install** in that dialog.
+4. Watch the live output through Validate, Pull images and Start services.
+5. Wait for **Installed**, with 3 / 3 stages complete.
+
+Open [http://valkyrie.local:8088/](http://valkyrie.local:8088/). You should see the Nginx welcome page. The homepage may discover port 8088 after its next scan.
+
+In the server terminal, inspect the app without exposing passwords:
+
+```sh
+doas docker compose -p demo-web -f /run/valkyrie-stacks/demo-web/compose.yaml ps
+```
+
+Expected result: a running web container with port 8088 published.
+
+To remove just this disposable demo's containers and network, run:
+
+```sh
+doas docker compose -p demo-web -f /run/valkyrie-stacks/demo-web/compose.yaml down
+```
+
+The Compose file remains in RAM until reboot or manual cleanup. No volume-removal option is used. RAM projects are deliberately temporary.
+
+## 6. Choose and prepare storage
+
+### 6.1 What RAM, USB and SSD mean
+
+| Selection | The installer creates | Typical use | Reboot restore |
+| --- | --- | --- | --- |
+| RAM | `/run/valkyrie-stacks/<project>/compose.yaml` | Quick tests | Unavailable |
+| USB | `/media/usb/valkyrie-stacks/<project>/compose.yaml` | Small, non-sensitive projects or simple static files | Optional |
+| SSD | `/mnt/ssd/valkyrie-stacks/<project>/compose.yaml` | Databases and persistent application files | Optional |
+
+The selection controls the project directory, including relative bind mounts such as ./data. It does **not** move Docker's global image store, container writable layers or default named volumes. In this diskless configuration they normally reside in RAM. Absolute bind paths and external volume definitions remain as authored. For persistent data, use a bind mount on suitable persistent storage. See [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/).
+
+For example:
+
+```yaml
+volumes:
+  - ./data:/application/data
+```
+
+For project myapp on SSD, this maps the server directory /mnt/ssd/valkyrie-stacks/myapp/data into the container path /application/data. Choose the actual path documented by your application's image. The same relative mapping uses the USB project directory if USB is selected. Standard Docker named volumes do not automatically become persistent through this storage selector.
+
+### 6.2 Enable USB storage
+
+On the server:
+
+```sh
+mount | grep ' /media/usb '
+df -h /media/usb
+ls -ld /media/usb
+ls -lh /media/usb/valkyrie.apkovl.tar.gz
+```
+
+The boot volume must actually be mounted from a block device, read-write, using vfat or ext4; its root must be owned by root and not group/world writable. If it is mounted read-only and is confirmed to be the correct healthy boot USB, remount it:
+
+```sh
+doas mount -o remount,rw /media/usb
+mount | grep ' /media/usb '
+```
+
+Refresh the browser. USB should now be available. Do not use a fallback directory when the drive is absent or remount fails. Check for filesystem errors first.
+
+The boot USB is normally FAT and cannot preserve Linux ownership/permissions per file. Local users may read stored Compose configuration. Use SSD for databases or sensitive configuration, and leave space for boot packages and backups. Portainer's special ext4 image-file storage is a separate setup; Docker install does not automatically create an ext4 image for every USB project.
+
+### 6.3 Make an existing SSD available
+
+Docker install supports a mounted block device with ext4, XFS or Btrfs. The expected mount path is /mnt/ssd. It will not partition or format a disk for you.
+
+On the server, identify the actual SSD and its filesystem:
+
+```sh
+lsblk -o NAME,SIZE,MODEL,FSTYPE,MOUNTPOINTS
+doas blkid
+```
+
+If those commands are unavailable, install the tools with `doas apk add lsblk util-linux-misc`. If the SSD is blank or has no prepared filesystem, stop before mounting; prepare it in a separate disk-management procedure after backing up and identifying the exact target. This guide will never format a device by guessing a disk name.
+
+For an existing, compatible **ext4** data partition that is not mounted elsewhere, copy its UUID from blkid. Then:
+
+```sh
+doas apk add e2fsprogs
+doas mkdir -p /mnt/ssd
+doas cp /etc/fstab /etc/fstab.before-ssd
+doas vi /etc/fstab
+```
+
+In vi, press i to insert text. Add a new line with the actual partition UUID and keep the existing entries. Replace the uppercase placeholder below.
+
+```fstab
+UUID=YOUR_EXISTING_EXT4_UUID /mnt/ssd ext4 defaults,nofail 0 2
+```
+
+Press Esc, type :wq and press Enter to save. Then run:
+
+```sh
+doas mount /mnt/ssd
+mount | grep ' /mnt/ssd '
+df -h /mnt/ssd
+doas ls -ld /mnt/ssd
+```
+
+Do not continue if mount fails or the mount check returns nothing. The mounted filesystem must be root-owned and not group/world writable. If ownership is different, inspect and understand existing data and permissions before making changes; do not recursively chmod/chown existing application data.
+
+Once the mount is correct, save configuration across reboot:
+
+```sh
+doas apk cache sync
+doas lbu commit
+```
+
+Refresh the Docker install page; SSD should now be selectable. Verify the mount again after the next reboot before trusting it with durable application data. For XFS/Btrfs, use the correct filesystem-specific tools and fstab options instead of copying the ext4 example.
+
+## 7. Create a persistent application and test reboot restore
+
+This example intentionally stores a small static website in a bind mount on USB. If your SSD is mounted, you may substitute SSD in the UI and /mnt/ssd/valkyrie-stacks in the server commands. Do not proceed until the selected drive is verified as mounted read-write.
+
+### 7.1 Create the project
+
+On your computer, create **demo-persistent.yaml**:
+
+```yaml
+services:
+  web:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8089:80"
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+```
+
+Check port 8089 is free. On the server, create the website directory and file on the verified USB:
+
+```sh
+doas sh -ec '
+    grep -Eq "^/dev/[^ ]+ /media/usb (vfat|ext4) rw(,| )" /proc/mounts
+    mkdir -p /media/usb/valkyrie-stacks/demo-persistent/site
+    printf "%s\n" "<h1>Valkyrie persistent storage test</h1>" > /media/usb/valkyrie-stacks/demo-persistent/site/index.html
+'
+```
+
+In your browser choose project name **demo-persistent**, select **USB · persistent**, check **Start after reboot**, upload demo-persistent.yaml, approve the trusted file, and confirm using the bubun password. Wait for Installed.
+
+Open [http://valkyrie.local:8089/](http://valkyrie.local:8089/). It should display the custom heading instead of the Nginx welcome page.
+
+### 7.2 Verify what was saved
+
+On the server:
+
+```sh
+doas ls -la /media/usb/valkyrie-stacks/demo-persistent
+doas cat /media/usb/valkyrie-stacks/demo-persistent/site/index.html
+doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml ps
+```
+
+Expect to see compose.yaml, a hidden .restore marker and the site/ directory. The marker is created only on a successful persistent install when Start after reboot is selected.
+
+### 7.3 Reboot and verify recovery
+
+When no other important jobs are running:
+
+```sh
+sync
+doas reboot
+```
+
+Reconnect after the server boots. Confirm:
+
+```sh
+doas rc-service docker status
+doas rc-service valkyrie-agent status
+mount | grep ' /media/usb '
+doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml ps
+```
+
+Allow time for images to download if Docker lost its in-RAM images. Open port 8089 again, and confirm the custom heading remains. The **Docker install** page shows the latest output, including the restore output.
+
+The system agent recreates marked projects when it starts. A project on a missing drive is skipped. It does not silently write to an unmounted SSD directory. Data in a plain Docker named volume is still not recovered by this mechanism.
+
+## 8. Update, stop or restore projects
+
+### 8.1 Update an existing app using the browser
+
+Back up important application data first. Edit your Compose YAML on the client, upload it again using the **same project name and storage**, and select the desired Start after reboot setting. Review the file and enter the password. Compose may recreate containers. A failed validation keeps the previous saved configuration. Once a valid file replaces the previous YAML, subsequent pull/start failure may leave a partial update; there is no automated rollback. Keep previous YAML files and backups separately.
+
+If you use the same project name on another mounted destination and the original Compose file is found, Docker install refuses the operation. Choose a unique name or plan a proper data migration. It does not copy data from USB to SSD.
+
+### 8.2 Stop the persistent demo and prevent autostart
+
+To stop the example and keep its data, in the server terminal:
+
+```sh
+doas sh -ec '
+    grep -Eq "^/dev/[^ ]+ /media/usb (vfat|ext4) rw(,| )" /proc/mounts
+    rm -f /media/usb/valkyrie-stacks/demo-persistent/.restore
+    docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml down
+'
+```
+
+Confirm the USB is mounted before touching the marker. This removes only the auto-restore marker and the demo containers/network, keeping compose.yaml and the site files. For another app, use its exact name/path.
+
+To start the demo manually without enabling future automatic restore:
+
+```sh
+doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml up -d
+```
+
+Enable restore again by uploading the same project with Start after reboot checked. There is currently no separate stop/delete/migrate control on the Docker install page. Use Portainer or trusted SSH commands for advanced management. Never remove volumes or bind-mounted directories unless you intend to delete that application data.
+
+## 9. Understand progress and authentication
+
+| Stage | What the server runs |
+| --- | --- |
+| Validate | `docker compose config --quiet` against uploaded YAML |
+| Pull images | `docker compose pull --ignore-buildable` |
+| Start services | `docker compose up -d --wait --wait-timeout 120` |
+
+The service adds the project name, file path, and plain progress output options to those Compose commands. The bar represents the number of completed stages, not the exact percentage of image bytes. Each command can run up to 30 minutes before termination; startup waits up to 120 seconds for the Compose readiness condition. At restore, it validates the saved file, uses local images when available and starts the project, pulling missing images as needed. Only one job runs at a time.
+
+One self-contained .yaml or .yml file up to 256 KiB can be uploaded. Additional .env files, build directories, configs or included Compose files are not uploaded by this UI. If a Compose file requires them, arrange them securely on the server or use another deployment workflow. The latest live output is kept in RAM (up to 65,536 characters), rather than a durable per-job history.
+
+The password dialog checks the current Alpine password for bubun through PAM. This is different from the Portainer admin password or the root password. There is no password stored in project files by the installer. The temporary credential for reading live status is held by the running page, expires after one hour, and is replaced when another authorized watcher signs in; it cannot install another app. Each new install requires the password.
+
+If you close the page, installation continues on the server. Return to Docker install, click **View latest output**, and enter your password again. A service restart or machine reboot interrupts current in-memory work, so wait until a deployment completes before restarting.
+
+## 9. How a Docker install runs
+
+| Stage | What the system agent runs |
+| --- | --- |
+| Validate | `docker compose config --quiet` |
+| Pull images | `docker compose pull --ignore-buildable` |
+| Start services | `docker compose up -d --wait --wait-timeout 120` |
+
+The agent adds the project name, the file path and plain progress output. The bar counts completed stages, not image bytes. Each command can run for up to 30 minutes. Only one install or restore runs at a time, and none starts while a reboot or power-off is pending.
+
+One self-contained `.yaml` or `.yml` file up to 256 KiB can be uploaded. `.env` files, build directories and included Compose files are not uploaded; put them on the server yourself if a file needs them. The latest output (up to 64 KiB) is kept in RAM and shown on the page; closing the page does not stop the install.
+
+Every install asks for the Alpine password of bubun again. No password is stored.
+
+## 10. Reboot and power off
+
+The header has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the bubun password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
+
+## 11. Troubleshooting
+
+| Problem | Check |
+| --- | --- |
+| Page does not open | `doas rc-service valkyrie-https status` and `doas rc-service valkyrie-portal status`. Is your device on the server's subnet? `grep allow /etc/valkyrie-https/nginx.conf` |
+| *Dashboard unavailable* after sign-in | Django is down: `doas tail -n 30 /var/log/valkyrie-home.log`, `doas rc-service valkyrie-agent status` |
+| *Backend API unavailable* | `doas rc-service valkyrie-api status`, `doas tail -n 30 /var/log/valkyrie-api.log` |
+| Password rejected | Use bubun's Alpine password. Too many tries: wait one minute. If the agent is down, every password is refused: `doas rc-service valkyrie-agent status` |
+| Certificate error that cannot be skipped | The browser may have cached an older certificate for the name: remove it, or check the date and time on the server and device |
+| USB or SSD not selectable | See [section 6](#6-choose-and-prepare-storage); the folder must be on a mounted, root-owned filesystem |
+| Validation, pull or start fails | Read the output on the page. Run the same command over SSH, for example `doas docker compose -p NAME -f /media/usb/valkyrie-stacks/NAME/compose.yaml config` |
+| Uploads stop at a fixed size | Use the matching nginx configuration: the `/__valkyrie/api/` block must have `client_max_body_size 0` |
+
+Logs: `/var/log/valkyrie-portal.log`, `/var/log/valkyrie-https.log`, `/var/log/valkyrie-api.log`, `/var/log/valkyrie-agent.log`.
+
+## 12. Files on the server
+
+| Path | Purpose | On the boot USB |
+| --- | --- | --- |
+| `/etc/valkyrie-portal/portal.py`, `portal-login.html` | Session gateway and sign-in page | Yes |
+| `/etc/valkyrie-https/nginx.conf`, `/etc/init.d/valkyrie-https` | nginx for ports 80 and 443 | Yes |
+| `/etc/init.d/valkyrie-portal` | Gateway service | Yes |
+| `/etc/valkyrie-install/cert.pem`, `key.pem` | TLS certificate and key | Yes |
+| `/run/valkyrie-portal/gateway.sock` | Gateway socket for nginx | No (RAM) |
+| `/run/valkyrie-stacks/`, `/media/usb/valkyrie-stacks/`, `/mnt/ssd/valkyrie-stacks/` | Docker install projects (RAM, USB, SSD) | USB folder only |

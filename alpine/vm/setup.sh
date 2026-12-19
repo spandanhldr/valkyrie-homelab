@@ -1,15 +1,12 @@
 #!/bin/sh
-# Install the Valkyrie VM manager (QEMU/KVM, port 9446). Run by install.sh (component "vm")
-# from its prepared copy, as root over SSH. Requires the secure console (component "console").
+# Prepare the host for virtual machines: QEMU, UEFI firmware, TPM, noVNC, KVM and optional
+# IOMMU. The VMs themselves are run by the system agent (component "core"); there is no
+# separate VM service. Run by install.sh (component "vm") from its prepared copy, as root.
 #
 #   VALKYRIE_IOMMU=ask|yes|no   enable IOMMU kernel options on the boot USB (default: ask)
 set -eu
 cd "$(dirname "$0")"
-SOURCES="$(pwd)/../../backend/virtualization"
-for f in vmd.py index.html; do test -f "$SOURCES/$f" || { echo "Missing $SOURCES/$f; copy the matching backend/ beside alpine/."; exit 1; }; done
 umask 022
-dir=/etc/valkyrie-vm
-svc=/etc/init.d/valkyrie-vm
 usb=/media/usb
 archive=$usb/valkyrie.apkovl.tar.gz
 iommu_mode=${VALKYRIE_IOMMU:-ask}
@@ -20,9 +17,7 @@ die()  { printf '✗ %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || die 'Run with doas.'
 [ -s "$archive" ] || die "Boot archive $archive missing."
-for f in /etc/valkyrie-install/cert.pem /etc/valkyrie-install/key.pem /etc/valkyrie-install/ip /etc/valkyrie-install/auth.py; do
-    [ -s "$f" ] || die "Secure console not installed ($f missing). Install the console component first."
-done
+[ -x /etc/valkyrie-agent/agent ] || die 'Install the core component first.'
 
 # ------------------------------------------------------------ virtualization ---
 say '--- Checking CPU virtualization (VT-x / AMD-V)'
@@ -129,30 +124,12 @@ if ! id valvm >/dev/null 2>&1; then
     adduser -S -D -H -h /nonexistent -s /sbin/nologin valvm
 fi
 
-# ---------------------------------------------------------------- service ---
-say '--- Installing the VM manager service'
-if [ -e "$svc" ]; then rc-service valkyrie-vm stop || true; fi
-mkdir -p "$dir"
-chmod 700 "$dir"
-for f in vmd.py index.html; do
-    cp "$SOURCES/$f" "$dir/$f"
-    chmod 600 "$dir/$f"
-done
-cp openrc "$svc"
-chmod 755 "$svc"
-rc-update add valkyrie-vm default
-rc-service valkyrie-vm start
-sleep 2
-rc-service valkyrie-vm status
-for path in "$dir/vmd.py" "$dir/index.html" "$svc" /etc/runlevels/default/valkyrie-vm /etc/modules /etc/passwd /etc/group /etc/shadow; do
+# -------------------------------------------------------------------- save ---
+for path in /etc/modules /etc/passwd /etc/group /etc/shadow; do
     [ -e "$path" ] && lbu include "$path"
 done
 apk cache sync || warn 'apk cache sync failed'
 lbu commit
 sync
-saved=$(tar -tzf "$archive")
-for path in "$dir/vmd.py" "$svc" /etc/runlevels/default/valkyrie-vm; do
-    echo "$saved" | grep -Fq "${path#/}" || die "Boot archive missing $path. Check lbu before reboot."
-done
-say "  ✓ VM manager running: https://valkyrie.local:9446/ (also in the dashboard sidebar)"
-
+# The agent checks KVM, UEFI, TPM and noVNC on every request: no restart needed.
+say "  ✓ Virtual machines ready: https://valkyrie.local/#vms"

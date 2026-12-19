@@ -236,17 +236,15 @@ func main() {
 	a.VMs.Prepare()
 	go a.VMs.Autostart()
 	if *repo != "" {
-		if _, err := os.Stat("/etc/valkyrie-host/deploy_key"); err == nil {
-			l, err := launcher.New(*repo)
-			if err != nil {
-				log.Fatal(err)
-			}
-			homepageDone := make(chan struct{})
-			go func() { l.Run(ctx); close(homepageDone) }()
-			defer func() { <-homepageDone }()
-		} else {
-			log.Printf("homepage: no deploy key in /etc/valkyrie-host; install the homepage component first")
+		// Runs the cached release at once; checks GitHub once the homepage component
+		// has created /etc/valkyrie-host/deploy_key (no agent restart needed).
+		l, err := launcher.New(*repo)
+		if err != nil {
+			log.Fatal(err)
 		}
+		homepageDone := make(chan struct{})
+		go func() { l.Run(ctx); close(homepageDone) }()
+		defer func() { <-homepageDone }()
 	}
 	a.Power.Busy = a.Compose.Busy
 	a.Compose.Blocked = a.Power.Pending

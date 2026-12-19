@@ -8,4 +8,4 @@ API_SOCKET = os.environ.get("VALKYRIE_API_SOCKET", "/run/valkyrie-api/api.sock")
 STATE = Path(os.environ.get("VALKYRIE_API_STATE", "/var/lib/valkyrie-api"))
 # Dashboard settings travel with the homepage release (CI/CD); a server override wins.
 CONFIG_FILES = [Path(p) for p in os.environ.get(
-    "VALKYRIE_CONFIG", "/etc/valkyrie-host/local.json:/run/valkyrie-home/app/config.json").split(":") if p]
+    "VALKYRIE_CONFIG", "/etc/valkyrie-api/local.json:/run/valkyrie-home/app/config.json").split(":") if p]
