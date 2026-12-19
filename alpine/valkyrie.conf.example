@@ -1,0 +1,30 @@
+# Valkyrie installer answers — for unattended installs.
+#
+#   cp valkyrie.conf.example my-valkyrie.conf
+#   vi my-valkyrie.conf
+#   doas sh install.sh --config my-valkyrie.conf --check   # verify, changes nothing
+#   doas sh install.sh --config my-valkyrie.conf --yes
+#
+# Plain KEY=value lines only; this file is read, never executed.
+# After an install the answers are kept in /etc/valkyrie/valkyrie.conf (also on the USB).
+
+# Must equal the server's current hostname (setup-alpine asked for it).
+# Browsers reach the server as https://<hostname>.local
+VALKYRIE_HOSTNAME=valkyrie
+
+# Existing non-root user created by setup-alpine. Signs in to the dashboard,
+# terminal and power controls with its Alpine password. Home must be /home/<user>.
+VALKYRIE_ADMIN=bubun
+
+# The server's LAN IPv4 address. Reserve it for this server in your router (DHCP reservation).
+VALKYRIE_IP=192.168.1.100
+
+# Your private GitHub copy of valkyrie-homelab, as owner/name. The homepage
+# downloads its updates from this repository's deploy/homepage branch using a
+# read-only deploy key. Needed for the homepage and console components.
+VALKYRIE_REPO=spandanhldr/valkyrie-homelab
+
+# Any of: base docker portainer homepage console (installed in that order).
+# Already-installed portainer/homepage are always left untouched;
+# listing "console" again refreshes its files from this folder.
+VALKYRIE_COMPONENTS="base docker portainer homepage console"

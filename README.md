@@ -9,15 +9,23 @@ The project is a private monorepo with separate deployment workflows for indepen
 
 ## Start here
 
+New server? Two steps:
+
+1. **[01 · Install Alpine Linux](docs/01-alpine-install.md)** in diskless mode (boot USB, `setup-alpine`, admin user, fixed LAN IP).
+2. **[Run the Valkyrie installer](alpine/README.md)**: copy the `alpine/` folder to the server and run `doas sh install.sh`. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the dashboard and the secure HTTPS console in the right order.
+
+The guides below explain each part in depth, and how to do it by hand.
+
 | Guide | What you will accomplish |
 | --- | --- |
+| [**Installer** · alpine/README.md](alpine/README.md) | One guided (or config-file driven) install of everything below on a fresh diskless Alpine. Re-runnable for adding components and updating the console. |
 | [01 · Install Alpine Linux](docs/01-alpine-install.md) | Prepare the boot USB, connect Wi-Fi or Ethernet, configure SSH, admin access, mDNS and persistent settings. |
 | [02 · Install Docker and Portainer](docs/02-docker-portainer.md) | Start Docker automatically, install USB-backed Portainer and verify container management. |
 | [03 · Install the homepage and CI/CD](docs/03-homepage-cicd.md) | Connect the private GitHub repository, deploy Django on port 80, enable deployment logs and update from master. |
 | [04 · Install and use the Docker installer](alpine/installer/README.md) | Complete installer setup and upgrades, copyable examples, password authentication, RAM/USB/SSD preparation, reboot restore, terminal, power controls, and troubleshooting. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
-Follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
+If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
 
 ## Reference environment
 
@@ -34,7 +42,7 @@ Follow the guides in order on a fresh server. The homepage can also run without 
 | Source branch | `master` |
 | Published homepage branch | `deploy/homepage` |
 
-The examples intentionally use this hostname, account and IP. To reproduce the setup on another machine, use those values on an isolated LAN where the IP is free. If you use another address, account or repository, review the hardcoded values in the Alpine scripts, installer, dashboard links and deployment workflow before installation.
+These are the reference server's values and appear in the examples. Your server can use any hostname, admin account, LAN IP and private GitHub repository: [the installer](alpine/README.md) asks for them and applies them to its own copy of the host scripts, and the dashboard reads its hostname and repository automatically. Only when following the manual guides do you need to substitute your values in the commands yourself.
 
 ## Services
 
@@ -77,6 +85,9 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | --- | --- |
 | [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
 | [homepage/config.json](homepage/config.json) | Configured app links, categories, scan interval and excluded ports |
+| [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
+| [alpine/install.sh](alpine/install.sh) | Guided/unattended installer that runs the component scripts below in order with your values |
+| [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |
 | [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |
 | [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
 | [alpine/installer/README.md](alpine/installer/README.md) | Complete install/usage guide for the HTTPS Compose uploader, PAM authentication, browser terminal, power controls and project restore |

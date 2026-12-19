@@ -129,3 +129,31 @@ class DeploymentTests(unittest.TestCase):
         c=Client(HTTP_HOST='valkyrie.local')
         self.assertIn(b'/favicon.ico?v=2', c.get('/').content)
         self.assertEqual(c.get('/favicon.ico?v=2')['Content-Type'],'image/svg+xml')
+
+
+class PortableHostTests(unittest.TestCase):
+    """Other installs use their own hostname and fork, not the reference server's."""
+    def test_hostname_and_repo(self):
+        from homepage import views
+        c=Client(HTTP_HOST='localhost')
+        with patch('homepage.views.socket.gethostname',return_value='Odin'), \
+             patch.object(views,'repository',return_value='alice/my-lab'):
+            page=c.get('/').content
+        self.assertIn(b"const secureHost='odin.local'",page)
+        self.assertIn(b'https://odin.local:9444/power/reboot',page)
+        self.assertIn(b'github.com/alice/my-lab/actions',page)
+        self.assertNotIn(b'valkyrie.local',page)
+        self.assertNotIn(b'spandanhldr',page)
+        self.assertNotIn(b'192.168.1.100',page)
+
+    def test_repository_validation(self):
+        from homepage import views
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)/'homepage'; base.mkdir()
+            release=Path(tmp)/'release.json'
+            with patch.object(views,'__file__',str(base/'views.py')):
+                self.assertEqual(views.repository(),'')
+                release.write_text(json.dumps({'repository':'alice/my-lab'}))
+                self.assertEqual(views.repository(),'alice/my-lab')
+                release.write_text(json.dumps({'repository':'x/y"><script>'}))
+                self.assertEqual(views.repository(),'')

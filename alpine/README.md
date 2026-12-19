@@ -1,0 +1,186 @@
+# alpine/ · Turn a fresh diskless Alpine into a Valkyrie server
+
+[Home](../README.md) · [Alpine install guide](../docs/01-alpine-install.md) · [Operations](../docs/05-operations.md)
+
+This folder holds everything that runs **on the server**. You only need one command from it:
+
+```sh
+doas sh install.sh
+```
+
+The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard and the secure HTTPS console. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+
+## Contents
+
+- [What you need first](#what-you-need-first)
+- [Step 1 · Make your own private copy of this repository](#step-1--make-your-own-private-copy-of-this-repository)
+- [Step 2 · Copy this folder to the server](#step-2--copy-this-folder-to-the-server)
+- [Step 3 · Run the installer](#step-3--run-the-installer)
+- [Step 4 · Open the dashboard and test a reboot](#step-4--open-the-dashboard-and-test-a-reboot)
+- [Unattended install with a config file](#unattended-install-with-a-config-file)
+- [Running it again, adding components, updating](#running-it-again-adding-components-updating)
+- [What each component does](#what-each-component-does)
+- [What is in this folder](#what-is-in-this-folder)
+- [Troubleshooting the installer](#troubleshooting-the-installer)
+
+## What you need first
+
+Finish [guide 01 · Install Alpine Linux in diskless mode](../docs/01-alpine-install.md). In short, on the server's own screen and keyboard:
+
+1. Boot the **Alpine Linux Extended (x86_64)** USB.
+2. Run `setup-alpine` and answer: your hostname (for example `valkyrie`), DHCP networking, a root password, **create an admin user** (for example `bubun`), `openssh`, disk **`none`**, configuration storage **`usb`**, APK cache **`/media/usb/cache`**.
+3. Run `lbu commit` and reboot once to prove the settings survive.
+4. In your router, **reserve a fixed LAN IP** for the server (DHCP reservation), then reboot so it gets it.
+
+Check from your PC that `ssh <admin>@<server-ip>` works. The installer verifies all of this again and tells you exactly what to fix if something is missing.
+
+| You will be asked for | Example | Where it comes from |
+| --- | --- | --- |
+| Hostname | `valkyrie` | Must match the name chosen in `setup-alpine` (default = current name) |
+| Admin user | `bubun` | The user created in `setup-alpine`; its Alpine password logs in to the dashboard |
+| LAN IP | `192.168.1.100` | The address reserved in your router (default = current address) |
+| GitHub repository | `alice/valkyrie-homelab` | Your private copy from Step 1 (only for the homepage) |
+
+The examples are the reference server's values. Use your own; nothing in this folder needs editing by hand.
+
+## Step 1 · Make your own private copy of this repository
+
+**On your PC.** The dashboard (homepage) keeps itself up to date by downloading releases from *your* GitHub repository using a read-only key. Skip this step if you only want Docker and Portainer.
+
+Install [Git](https://git-scm.com/downloads) and [GitHub CLI](https://cli.github.com/), then:
+
+```sh
+gh auth login
+git clone https://github.com/spandanhldr/valkyrie-homelab.git
+cd valkyrie-homelab
+gh repo create valkyrie-homelab --private --source . --remote mine --push
+```
+
+(If you were given the code another way, e.g. as a ZIP, unpack it, `git init`, commit, and use the same `gh repo create` line.)
+
+Then on GitHub, in **your** repository:
+
+1. **Actions** tab → enable workflows if asked.
+2. **Actions → Homepage → Run workflow** on `master`. Wait for a green tick.
+3. **Code → branches**: a branch named `deploy/homepage` now exists. The server downloads from it.
+
+From now on, everything you push to `master` in `homepage/` is tested and published automatically.
+
+## Step 2 · Copy this folder to the server
+
+**On your PC**, from the folder containing your copy (replace the user and IP):
+
+```sh
+scp -O -r valkyrie-homelab/alpine bubun@192.168.1.100:/tmp/valkyrie-setup
+```
+
+`-O` is needed because Alpine's SSH server has no SFTP by default. `/tmp` is in RAM, so this copy disappears on reboot; that is intended—copy it again whenever you want to re-run or update.
+
+## Step 3 · Run the installer
+
+**On the server**, over SSH (not the browser terminal, which restarts during setup):
+
+```sh
+ssh bubun@192.168.1.100
+doas sh /tmp/valkyrie-setup/install.sh --check   # optional: only checks, changes nothing
+doas sh /tmp/valkyrie-setup/install.sh
+```
+
+What happens:
+
+1. **Pre-flight checks**: Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP.
+2. **Questions**: hostname, admin user, IP, which components, your GitHub repository.
+3. **Plan**: a summary of what will be installed. Type `y` to continue.
+4. **Components** are installed in order: `base` → `docker` → `portainer` → `homepage` → `console`.
+5. **Connecting GitHub** (homepage only, one time): the installer prints a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter in the installer. It checks the key and continues.
+6. **Summary**: your addresses and the HTTPS certificate fingerprint.
+
+The whole run takes 5–15 minutes, mostly downloading packages and the Portainer image.
+
+## Step 4 · Open the dashboard and test a reboot
+
+On your PC or phone (same network):
+
+| Open | What it is |
+| --- | --- |
+| `https://<hostname>.local/` | Dashboard. Sign in with the admin user and its Alpine password. |
+| `https://<hostname>.local:9443/` | Portainer. **Create its admin account within 5 minutes** of installation, otherwise run `doas rc-service portainer-usb restart` and try again. |
+| `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the Compose installer guide](installer/README.md#5-install-your-first-docker-application)). |
+
+The browser warns that the certificate is self-signed. Compare the SHA-256 fingerprint it shows with the one printed by the installer before you type a password. If `<hostname>.local` does not open (some Windows/Android setups lack mDNS), use `https://<server-ip>/`.
+
+Finally prove everything survives a restart:
+
+```sh
+doas reboot
+```
+
+After 1–2 minutes the dashboard, Portainer and your saved answers are back.
+
+## Unattended install with a config file
+
+For a second server or a rebuild, put the answers in a file instead of typing them:
+
+```sh
+cp /tmp/valkyrie-setup/valkyrie.conf.example /tmp/my.conf
+vi /tmp/my.conf
+doas sh /tmp/valkyrie-setup/install.sh --config /tmp/my.conf --check
+doas sh /tmp/valkyrie-setup/install.sh --config /tmp/my.conf --yes
+```
+
+See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file is read as plain `KEY=value` text and never executed. With `--yes` the installer never waits for input: if GitHub does not accept the deploy key yet, it prints the key and stops; add the key and run the same command again.
+
+## Running it again, adding components, updating
+
+The installer is safe to run again at any time:
+
+- Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
+- Finished components are detected. `base` and `docker` are skipped; `portainer` and `homepage` are **never** reinstalled (their data and keys stay untouched).
+- **Add a component later**: run it again and answer `y` for the new one.
+- **Update the console** (login gateway, Compose installer, terminal, power pages) after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds.
+- **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.
+
+Servers set up before this installer existed (with the individual scripts) are recognised as installed; running the installer on them does not change anything unless you choose to update the console.
+
+## What each component does
+
+| Component | Installs | Ports | Kept on the USB |
+| --- | --- | --- | --- |
+| `base` | Community package repository, Avahi + D-Bus so `<hostname>.local` works on your LAN | 5353/udp | Package list, service settings |
+| `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB/SSD storage |
+| `portainer` | Portainer CE via [portainer-usb.sh](portainer-usb.sh), database in a 512 MiB ext4 image file on the USB | 9443 | `/media/usb/portainer-usb/` |
+| `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
+| `console` | Self-signed TLS certificate, PAM login gateway, Compose installer, ttyd + tmux terminal, nginx, via [installer/setup.sh](installer/setup.sh) | 80→443, 443, 9444, 9445 | Certificate and service files in `/etc` |
+
+The dashboard and console are for your **local network only**. Do not forward these ports on your router.
+
+## What is in this folder
+
+| Path | Purpose |
+| --- | --- |
+| `install.sh` | **Start here.** Guided/unattended installer that runs the scripts below in the right order. |
+| `valkyrie.conf.example` | Answers file for `install.sh --config`. |
+| `setup.sh`, `openrc`, `host.py`, `metadata.py`, `known_hosts` | Homepage launcher: polls your repository and runs the dashboard as an unprivileged user. `known_hosts` pins GitHub's SSH key. |
+| `portainer-usb.sh` | Portainer installer with USB-backed data. |
+| `installer/` | Secure console: Compose installer, login gateway, terminal, power controls and nginx. Detailed usage in [installer/README.md](installer/README.md). |
+| `installer/test_*` | Automated tests, run on a development machine; not copied to the server's `/etc`. |
+
+The component scripts are written for the reference server (`valkyrie`, `bubun`, `192.168.1.100`, `spandanhldr/valkyrie-homelab`). `install.sh` copies them to a private temporary folder with your hostname, admin user, IP and repository substituted, then runs that copy; the files in this folder are never modified. Do not run the component scripts directly on a server with different values.
+
+## Troubleshooting the installer
+
+| Message | Fix |
+| --- | --- |
+| `Run as root from your admin account` | Prefix with `doas`. |
+| `The root filesystem is '…', not RAM` | Alpine was installed to a disk ("sys" mode). This project needs diskless mode; reinstall following guide 01 with disk `none`. |
+| `No FAT boot USB mounted at /media/usb` | Boot from the Alpine USB. Check with `mount \| grep /media/usb`. |
+| `The boot USB has no saved configuration` | `doas setup-lbu` (choose `usb`), `doas setup-apkcache` (choose `/media/usb/cache`), `doas lbu commit`. |
+| `This server's hostname is 'x', not 'y'` | Accept the current hostname, or change it as shown, reboot, and re-run. |
+| `No network interface has the address …` | Create the DHCP reservation in your router and reboot, or enter the address the server actually has. |
+| `No community repository` | `doas setup-apkrepos -c`, then re-run. |
+| `Deploy key not accepted yet` | Add the printed `ssh-ed25519 …` line as a read-only deploy key in **your** repository, make sure the Homepage workflow ran once (branch `deploy/homepage` exists), then re-run. |
+| `Port 80 busy` | Another web server is running. Stop it (`doas netstat -lntp \| grep ':80 '`) and re-run. |
+| `Existing installation or incomplete setup found` (Portainer) | An earlier attempt left `/media/usb/portainer-usb` or `/etc/init.d/portainer-usb`. Inspect before deleting; see [guide 02](../docs/02-docker-portainer.md). |
+| A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-home.log`, `/var/log/valkyrie-install.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
+
+More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-operations.md).

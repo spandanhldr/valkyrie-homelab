@@ -6,6 +6,9 @@ Install Docker Compose applications from a browser, choose where the project is 
 
 If hostname resolution is unavailable, use [https://192.168.1.100:9444/](https://192.168.1.100:9444/).
 
+> [!TIP]
+> **New server?** Install this together with everything else using the guided [Valkyrie installer](../README.md) (`doas sh install.sh`, component `console`); it applies your own hostname, admin user and IP. This page remains the reference for using the Compose installer, storage, restore, the terminal and power controls. Addresses and commands here use the reference values `valkyrie.local`, `bubun` and `192.168.1.100`; substitute your own.
+
 > [!IMPORTANT]
 > This installer targets the project's diskless Alpine Linux host with OpenRC. It runs with Docker administration privileges. Use only trusted Compose files and a trusted local network. Verify the HTTPS certificate before entering your password. Never forward port 9444 to the Internet.
 

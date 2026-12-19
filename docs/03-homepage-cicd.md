@@ -49,13 +49,15 @@ The nginx gateway redirects HTTP to HTTPS, and Django listens only on loopback. 
 
 On your desktop/laptop, follow [the checkout and file transfer instructions](02-docker-portainer.md#2-obtain-the-reviewed-installation-files) if you have not done so.
 
-This guide uses the existing private repository `spandanhldr/valkyrie-homelab` on branch `master`. If reproducing it with a different GitHub repository, copy the trusted source and create a new private repository. Update the repository references in `alpine/host.py`, `alpine/setup.sh`, the homepage's GitHub links, and the commands in these guides, then push to master. Do not copy any secret from the server into the new repository.
+This guide uses the existing private repository `spandanhldr/valkyrie-homelab` on branch `master`. To run your own server, create your own private copy as described in [alpine/README.md · Step 1](../alpine/README.md#step-1--make-your-own-private-copy-of-this-repository). The [installer](../alpine/README.md) asks for that repository and writes it into the server's launcher; the dashboard's GitHub links follow the repository recorded by the CI workflow in each release (`release.json`), so no source file needs editing. If you install by hand instead, replace `spandanhldr/valkyrie-homelab` in your server's copy of `alpine/host.py` and `alpine/setup.sh`. Do not copy any secret from the server into the repository.
 
 Open [repository settings](https://github.com/spandanhldr/valkyrie-homelab/settings/actions) and ensure GitHub Actions is enabled and repository policy permits the publish job's contents-write permission. The workflow itself grants only necessary permissions.
 
 In the GitHub [Actions tab](https://github.com/spandanhldr/valkyrie-homelab/actions/workflows/homepage.yml), select the Homepage workflow, choose **Run workflow** on master if no successful run exists, and wait for both test and publish steps to pass. Confirm that the branch `deploy/homepage` exists. Never manually edit the publication branch.
 
 ## 2. Install the trusted local launcher
+
+> The [installer](../alpine/README.md)'s `homepage` component runs these steps, including the deploy-key pause. The manual procedure follows.
 
 In the Alpine SSH session, with `/tmp/valkyrie-setup` containing the reviewed alpine folder:
 

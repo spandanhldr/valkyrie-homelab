@@ -125,11 +125,11 @@ body{padding-top:40px}
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
 <div class="hosttools" aria-label="Host actions">
 <a id="terminalButton" href="#overview/terminal" title="Open terminal panel" aria-label="Open terminal panel" aria-controls="terminalPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
-<a id="rebootButton" href="https://valkyrie.local:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
-<a id="poweroffButton" class="shutdown" href="https://valkyrie.local:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
+<a id="rebootButton" href="https://{{ host }}:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
+<a id="poweroffButton" class="shutdown" href="https://{{ host }}:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
 <div class="account" id="account" hidden>
 <button type="button" id="accountButton" title="User account" aria-label="User account" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg></button>
-<div class="account-menu" id="accountMenu" hidden><span class="muted">Signed in as</span><strong id="accountName">bubun</strong><form id="signoutForm" method="post" action="/__valkyrie/logout"><button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m11-8h6v16h-6"/></svg>Sign out</button></form></div>
+<div class="account-menu" id="accountMenu" hidden><span class="muted">Signed in as</span><strong id="accountName">administrator</strong><form id="signoutForm" method="post" action="/__valkyrie/logout"><button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m11-8h6v16h-6"/></svg>Sign out</button></form></div>
 </div></div></div>
 <aside id="sidebar"><span id="brand" hidden>{{ title }}</span>
 <div class="sidebar-heading"><button type="button" id="sidebarToggle" aria-controls="sidebarNav" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 7-5 5 5 5m6-10-5 5 5 5"/></svg></button></div>
@@ -140,7 +140,7 @@ body{padding-top:40px}
 </nav></aside><main>
 <section id="logs" hidden>
 <header><div><div class="eyebrow">HOMEPAGE / PRODUCTION</div><h2>Deployment logs</h2></div>
-<div class="actions"><a href="https://github.com/spandanhldr/valkyrie-homelab/actions/workflows/homepage.yml" target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a>
+<div class="actions">{% if repo %}<a href="https://github.com/{{ repo }}/actions/workflows/homepage.yml" target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a>{% endif %}
 <button id="reloadLogs"><svg viewBox="0 0 24 24"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg>Refresh</button></div></header>
 <div class="current"><div><span class="muted">Active deployment</span><strong id="revision">Checking…</strong></div><div><span class="muted">Release branch</span><code>deploy/homepage</code></div><div><span class="muted">Last checked</span><span id="checked">—</span></div></div>
 <div class="controls"><input type="search" id="logSearch" placeholder="Search deployment ID, author or message" aria-label="Search deployment logs">
@@ -159,14 +159,14 @@ body{padding-top:40px}
 <footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
 </section>
 <section id="dockerView" hidden>
-<header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://valkyrie.local:9444/" rel="noreferrer">Open directly</a></div></header>
-<p class="frame-help">If the panel is blocked, verify the installer certificate and service using <a href="https://github.com/spandanhldr/valkyrie-homelab/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>.</p>
+<header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://{{ host }}:9444/" rel="noreferrer">Open directly</a></div></header>
+<p class="frame-help">If the panel is blocked, verify the installer certificate and service using {% if repo %}<a href="https://github.com/{{ repo }}/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>{% else %}the setup guide in <code>alpine/installer/README.md</code>{% endif %}.</p>
 <iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>
 <div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Signed in with your console account · tmux survives disconnects</span>
 <div class="terminal-actions">
-<a id="terminalDirect" href="https://valkyrie.local:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
+<a id="terminalDirect" href="https://{{ host }}:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
 <button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
 <button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -191,10 +191,12 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
     try{localStorage.setItem(storageKey,collapsed?'1':'0');}catch(e){}
   });
 })();
-if(location.hostname==='192.168.1.100'){
- $('dockerDirect').href='https://192.168.1.100:9444/';
- $('rebootButton').href='https://192.168.1.100:9444/power/reboot';
- $('poweroffButton').href='https://192.168.1.100:9444/power/poweroff';
+if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
+ // Opened by LAN IP (mDNS unavailable): the installer certificate also covers the server IP.
+ const ipOrigin='https://'+location.hostname+':9444';
+ $('dockerDirect').href=ipOrigin+'/';
+ $('rebootButton').href=ipOrigin+'/power/reboot';
+ $('poweroffButton').href=ipOrigin+'/power/poweroff';
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -249,9 +251,11 @@ async function update(){if(fetching)return;fetching=true;try{const r=await authF
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
 $('online').textContent=items.filter(x=>x.status==='online').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
+const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){
+  if(!repo)return element('span',null,label);
   const link=element('a',null,label);
-  link.href='https://github.com/spandanhldr/valkyrie-homelab/commit/'+sha;
+  link.href='https://github.com/'+repo+'/commit/'+sha;
   link.title=sha;link.target='_blank';link.rel='noopener noreferrer';return link;
 }
 function renderLogs(){
@@ -292,7 +296,7 @@ async function getLogs(){
   }catch(e){$('logWarning').textContent='Could not refresh deployment logs. Displayed data may be stale.';}
   finally{loadingLogs=false;$('reloadLogs').disabled=false;}
 }
-const secureHost='valkyrie.local';
+const secureHost='{{ host }}';
 const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
 const adminOrigin=port=>'https://'+secureHost+':'+port;
 const proofKey='valkyrie.dashboard.proof.v2';

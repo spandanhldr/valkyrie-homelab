@@ -109,6 +109,8 @@ The result must show UID 0. Use the bubun password when prompted. Keep direct ro
 
 ## 4. Enable packages and mDNS
 
+> The [installer](../alpine/README.md)'s `base` component performs this step for you. Do it by hand only if you are not using the installer.
+
 In the Alpine SSH session:
 
 ```sh
@@ -173,4 +175,7 @@ Wait for the server to boot from the USB, reconnect via SSH, and confirm hostnam
 - [Alpine local backup](https://wiki.alpinelinux.org/wiki/Alpine_local_backup)
 - [Alpine networking](https://wiki.alpinelinux.org/wiki/Configure_Networking)
 
-Continue to [02 · Docker and Portainer](02-docker-portainer.md).
+## Next
+
+- **Recommended:** run the [Valkyrie installer](../alpine/README.md). It sets up Avahi, Docker, Portainer, the homepage and the secure console in one guided run, using the hostname, user and IP you chose here.
+- **Manual alternative:** continue with [02 · Docker and Portainer](02-docker-portainer.md), then guides 03 and 04.

@@ -50,7 +50,7 @@ jobs:
           fi
           # Include only public identifiers. No credentials or commit body enter the dashboard.
           git read-tree "$tree"
-          meta=$(python -c 'import os,json; print(json.dumps(dict(source=os.environ["GITHUB_SHA"], actor=os.environ["GITHUB_ACTOR"])))' | git hash-object -w --stdin)
+          meta=$(python -c 'import os,json; print(json.dumps(dict(source=os.environ["GITHUB_SHA"], actor=os.environ["GITHUB_ACTOR"], repository=os.environ["GITHUB_REPOSITORY"])))' | git hash-object -w --stdin)
           git update-index --add --cacheinfo "100644,$meta,release.json"
           tree=$(git write-tree)
           release=$(git commit-tree "$tree" "$@" -m "Homepage from $GITHUB_SHA")
