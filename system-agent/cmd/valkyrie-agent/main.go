@@ -25,6 +25,7 @@ import (
 	"valkyrie.local/system-agent/internal/deploy"
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/files"
+	"valkyrie.local/system-agent/internal/launcher"
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
@@ -181,6 +182,7 @@ func main() {
 		return
 	}
 	admin := flag.String("admin", "bubun", "administrator account (files and terminal run as this user)")
+	repo := flag.String("repo", "", "GitHub owner/name of the homepage releases (empty: do not run the homepage)")
 	flag.Parse()
 	if os.Geteuid() != 0 {
 		log.Fatal("agent requires root")
@@ -233,6 +235,19 @@ func main() {
 	defer a.Files.Stop()
 	a.VMs.Prepare()
 	go a.VMs.Autostart()
+	if *repo != "" {
+		if _, err := os.Stat("/etc/valkyrie-host/deploy_key"); err == nil {
+			l, err := launcher.New(*repo)
+			if err != nil {
+				log.Fatal(err)
+			}
+			homepageDone := make(chan struct{})
+			go func() { l.Run(ctx); close(homepageDone) }()
+			defer func() { <-homepageDone }()
+		} else {
+			log.Printf("homepage: no deploy key in /etc/valkyrie-host; install the homepage component first")
+		}
+	}
 	a.Power.Busy = a.Compose.Busy
 	a.Compose.Blocked = a.Power.Pending
 	go a.Compose.RestoreAll()
