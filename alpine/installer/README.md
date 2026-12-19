@@ -654,6 +654,26 @@ doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-install|valk
 
 Both services should be started and listening on the configured LAN address. The two certificates have different keys and fingerprints. Verify each certificate against the matching fingerprint using the procedure in section 4 before entering the password. For the terminal, substitute /etc/valkyrie-terminal/cert.pem in that procedure. If a certificate unexpectedly changes, do not enter credentials.
 
+**If the terminal shows permission denied for stderr and then crashes**
+
+This happens when an old service definition tries to redirect stderr as valterm before the log file exists or when the file is owned by root. The corrected OpenRC service creates the log with ownership valterm:valterm and mode 0640 on each start. This is needed on diskless Alpine because /var/log is in RAM.
+
+For an existing installation, apply the updated terminal setup from a fresh reviewed master checkout using section 12.1. For an immediate repair without downloading or reinstalling packages, use the server SSH terminal:
+
+
+```sh
+if ! grep -Fq 'checkpath --file --mode 0640 --owner valterm:valterm "$error_log"' /etc/init.d/valkyrie-terminal; then
+    doas sed -i '/^start_pre() {/a\    checkpath --file --mode 0640 --owner valterm:valterm "$error_log" || return 1' /etc/init.d/valkyrie-terminal
+fi
+doas rc-service valkyrie-terminal restart
+doas rc-service valkyrie-terminal status
+doas ls -l /var/log/valkyrie-terminal.log
+doas lbu include /etc/init.d/valkyrie-terminal
+doas lbu commit
+```
+
+Expect `status: started` and a log owned by `valterm:valterm` with permissions `-rw-r-----`. If the status is still crashed, run `doas tail -n 50 /var/log/valkyrie-terminal.log` and investigate the new error. The service script, not the temporary log, is saved to USB. No certificate regeneration or administrator privilege for ttyd is needed.
+
 ### 12.3 Open the terminal
 
 1. Open the homepage and click the rectangular terminal icon in the top bar. It opens [https://valkyrie.local:9445/](https://valkyrie.local:9445/) in a new browser tab. The IP version is https://192.168.1.100:9445/.
