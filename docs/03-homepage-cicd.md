@@ -22,6 +22,8 @@ How the numbers are measured (server side, `homepage/homepage/metrics.py`, using
 | GPU | Intel/AMD: world-readable files under `/sys/class/drm/card*`. NVIDIA: `nvidia-smi`, if installed in `/usr/bin` | **AMD** (`amdgpu`): busy %, clock, VRAM, temperature, power. **Intel** (`i915`): busy % estimated from RC6 sleep residency, plus clock; integrated GPUs have no dedicated VRAM, so that row is hidden. **NVIDIA**: busy %, VRAM, temperature, power, clock (the proprietary driver is rarely available on Alpine). The first GPU fills the ring; further GPUs appear as bars below it. If the driver exposes no busy figure, the ring shows clock speed as a share of the maximum. |
 | Network | Byte counters of physical interfaces, rate from the change between requests | Loopback and virtual `veth*`, `docker*`, `br-*`, `tun*`, `tap*`, `wg*` interfaces are excluded to avoid double counting container traffic. |
 
+When the [VM manager](../alpine/vm/README.md) is installed, the Overview also lists every virtual machine (state, CPU, memory, forwarded ports, uptime) below these cards, and the sidebar gains **Virtual machines**. The homepage only reads the manager's public summary file `/run/valkyrie-vms/status.json`; it cannot control VMs.
+
 The metrics are added as a `system` object to the existing `/api/services/` response, so the HTTPS portal allowlist and the trusted installer need **no** update; the change arrives through the normal homepage CI/CD release. Only aggregate numbers and mount paths are returned—no process names, IP addresses or device serials. To check on the server:
 
 ```sh

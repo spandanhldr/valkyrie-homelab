@@ -8,7 +8,7 @@ This folder holds everything that runs **on the server**. You only need one comm
 doas sh install.sh
 ```
 
-The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard and the secure HTTPS console. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer asks a few questions (each with a sensible default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the dashboard, the secure HTTPS console and QEMU/KVM virtual machines. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
 
 ## Contents
 
@@ -91,7 +91,7 @@ What happens:
 1. **Pre-flight checks**: Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP.
 2. **Questions**: hostname, admin user, IP, which components, your GitHub repository.
 3. **Plan**: a summary of what will be installed. Type `y` to continue.
-4. **Components** are installed in order: `base` → `docker` → `portainer` → `homepage` → `console`.
+4. **Components** are installed in order: `base` → `docker` → `portainer` → `homepage` → `console` → `vm`. For `vm` it also checks VT-x/AMD-V and offers to enable IOMMU (with a backup of the boot files).
 5. **Connecting GitHub** (homepage only, one time): the installer prints a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter in the installer. It checks the key and continues.
 6. **Summary**: your addresses and the HTTPS certificate fingerprint.
 
@@ -106,6 +106,7 @@ On your PC or phone (same network):
 | `https://<hostname>.local/` | Dashboard. Sign in with the admin user and its Alpine password. |
 | `https://<hostname>.local:9443/` | Portainer. **Create its admin account within 5 minutes** of installation, otherwise run `doas rc-service portainer-usb restart` and try again. |
 | `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the Compose installer guide](installer/README.md#5-install-your-first-docker-application)). |
+| `https://<hostname>.local/#vms` | Create and run virtual machines from ISO files with a browser console (see [the VM guide](vm/README.md)). |
 
 The browser warns that the certificate is self-signed. Compare the SHA-256 fingerprint it shows with the one printed by the installer before you type a password. If `<hostname>.local` does not open (some Windows/Android setups lack mDNS), use `https://<server-ip>/`.
 
@@ -137,7 +138,7 @@ The installer is safe to run again at any time:
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
 - Finished components are detected. `base` and `docker` are skipped; `portainer` and `homepage` are **never** reinstalled (their data and keys stay untouched).
 - **Add a component later**: run it again and answer `y` for the new one.
-- **Update the console** (login gateway, Compose installer, terminal, power pages) after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds.
+- **Update the console or VM manager** after pulling a newer version of this folder: run it again and answer `y` to *Update its files*. Services restart for a few seconds; updating the VM manager shuts running VMs down cleanly first.
 - **Homepage updates** need no installer: push to `master`, wait ~2 minutes, refresh the browser.
 
 Servers set up before this installer existed (with the individual scripts) are recognised as installed; running the installer on them does not change anything unless you choose to update the console.
@@ -151,6 +152,7 @@ Servers set up before this installer existed (with the individual scripts) are r
 | `portainer` | Portainer CE via [portainer-usb.sh](portainer-usb.sh), database in a 512 MiB ext4 image file on the USB | 9443 | `/media/usb/portainer-usb/` |
 | `homepage` | Unprivileged `valhome` account, read-only deploy key, release poller [host.py](host.py) via [setup.sh](setup.sh) | 80 | Last two working releases in `/media/usb/valkyrie-home/` |
 | `console` | Self-signed TLS certificate, PAM login gateway, Compose installer, ttyd + tmux terminal, nginx, via [installer/setup.sh](installer/setup.sh) | 80→443, 443, 9444, 9445 | Certificate and service files in `/etc` |
+| `vm` | KVM module, QEMU, OVMF, noVNC, dnsmasq, `valvm` account, VM manager via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | 9446 | Service in `/etc`; VM disks on the SSD |
 
 The dashboard and console are for your **local network only**. Do not forward these ports on your router.
 
@@ -163,7 +165,8 @@ The dashboard and console are for your **local network only**. Do not forward th
 | `setup.sh`, `openrc`, `host.py`, `metadata.py`, `known_hosts` | Homepage launcher: polls your repository and runs the dashboard as an unprivileged user. `known_hosts` pins GitHub's SSH key. |
 | `portainer-usb.sh` | Portainer installer with USB-backed data. |
 | `installer/` | Secure console: Compose installer, login gateway, terminal, power controls and nginx. Detailed usage in [installer/README.md](installer/README.md). |
-| `installer/test_*` | Automated tests, run on a development machine; not copied to the server's `/etc`. |
+| `vm/` | Virtual machine manager (QEMU/KVM), its setup script and the Ethernet bridge helper. Guide: [vm/README.md](vm/README.md). |
+| `installer/test_*`, `vm/test_*` | Automated tests, run on a development machine; not copied to the server. |
 
 The component scripts are written for the reference server (`valkyrie`, `bubun`, `192.168.1.100`, `spandanhldr/valkyrie-homelab`). `install.sh` copies them to a private temporary folder with your hostname, admin user, IP and repository substituted, then runs that copy; the files in this folder are never modified. Do not run the component scripts directly on a server with different values.
 

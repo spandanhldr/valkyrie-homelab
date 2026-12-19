@@ -1,4 +1,4 @@
-from .discovery import FEED
+from .discovery import FEED, vm_status
 import json
 import re
 import socket
@@ -40,6 +40,7 @@ def services(request):
     data = snapshot()
     # Live host metrics ride on the existing endpoint, so the HTTPS portal allowlist needs no change.
     data['system'] = system()
+    data['vms'] = vm_status()
     response = JsonResponse(data)
     response['Cache-Control'] = 'no-store'
     return response

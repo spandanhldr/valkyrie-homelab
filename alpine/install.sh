@@ -14,7 +14,7 @@ umask 022
 SRC=$(cd "$(dirname "$0")" && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
-ALL_COMPONENTS="base docker portainer homepage console"
+ALL_COMPONENTS="base docker portainer homepage console vm"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
@@ -46,6 +46,7 @@ Components (installed in this order):
   portainer  Portainer CE with its database in an image file on the boot USB
   homepage   Django dashboard, auto-updated from your private GitHub fork (deploy key)
   console    HTTPS login, Compose installer, browser terminal, reboot/power-off buttons
+  vm         QEMU/KVM virtual machines with browser console (port 9446); checks VT-x, offers IOMMU
 EOF
 }
 
@@ -123,6 +124,7 @@ V_ADMIN=$(conf_get VALKYRIE_ADMIN "$src_conf");      [ -n "$V_ADMIN" ] || V_ADMI
 V_IP=$(conf_get VALKYRIE_IP "$src_conf");            [ -n "$V_IP" ] || V_IP=$(detect_ip)
 V_REPO=$(conf_get VALKYRIE_REPO "$src_conf");        [ -n "$V_REPO" ] || V_REPO=$(detect_repo)
 V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf")
+V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
 
 # -------------------------------------------------------------- detection ---
 is_installed() {
@@ -132,6 +134,7 @@ is_installed() {
         portainer) [ -e /etc/init.d/portainer-usb ] ;;
         homepage)  [ -e /etc/init.d/valkyrie-home ] && [ -e /etc/runlevels/default/valkyrie-home ] ;;
         console)   [ -e /etc/init.d/valkyrie-portal ] && [ -e /etc/init.d/valkyrie-https ] && [ -e /etc/init.d/valkyrie-install ] ;;
+        vm)        [ -e /etc/init.d/valkyrie-vm ] && [ -e /etc/runlevels/default/valkyrie-vm ] ;;
     esac
 }
 describe() {
@@ -141,6 +144,7 @@ describe() {
         portainer) echo 'Portainer CE on port 9443, database kept on the boot USB' ;;
         homepage)  echo 'Dashboard (port 80), auto-updated from your private GitHub fork' ;;
         console)   echo 'HTTPS login, Compose installer (9444), browser terminal (9445), power buttons' ;;
+        vm)        echo 'Virtual machines with QEMU/KVM (9446): create from ISO, browser console, NAT/bridge/routed networking' ;;
     esac
 }
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -203,7 +207,7 @@ if [ "$INTERACTIVE" = 1 ]; then
         if is_installed "$c"; then
             case "$c" in
                 portainer|homepage) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
-                console) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
+                console|vm) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
@@ -227,6 +231,7 @@ need() { # need COMPONENT REQUIRED
 }
 selected portainer && need portainer docker
 selected console && { need console base; need console docker; need console homepage; }
+selected vm && need vm console
 
 say
 say "${B}Plan${N}"
@@ -270,6 +275,7 @@ VALKYRIE_ADMIN=$V_ADMIN
 VALKYRIE_IP=$V_IP
 VALKYRIE_REPO=$V_REPO
 VALKYRIE_COMPONENTS="$1"
+VALKYRIE_IOMMU=$V_IOMMU
 EOF
     chmod 644 "$SAVED_CONF"
     lbu include "$SAVED_CONF"
@@ -369,6 +375,19 @@ install_console() {
     ok "Console ready: https://$V_HOST.local/"
 }
 
+install_vm() {
+    step 'Virtual machines: QEMU/KVM manager'
+    # Dashboards from before the VM manager cannot frame port 9446: refresh the console first.
+    if ! grep -q ':9446' /etc/valkyrie-portal/portal.py 2>/dev/null && ! selected console; then
+        say 'Updating the secure console so the dashboard can show the VM manager…'
+        sh "$STAGE/installer/setup.sh"
+    fi
+    iommu=$V_IOMMU
+    [ "$INTERACTIVE" = 0 ] && [ "$iommu" = ask ] && iommu=no
+    VALKYRIE_IOMMU=$iommu sh "$STAGE/vm/setup.sh"
+    ok "VM manager ready: https://$V_HOST.local/#vms"
+}
+
 for c in $ALL_COMPONENTS; do
     if selected "$c"; then
         "install_$c"
@@ -383,6 +402,7 @@ is_installed console && say "  Dashboard     https://$V_HOST.local/   (sign in a
 is_installed console || { is_installed homepage && say "  Dashboard     http://$V_HOST.local/"; }
 is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
 is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
+is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
 if [ -s /etc/valkyrie-install/cert.pem ]; then
     say
     say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'

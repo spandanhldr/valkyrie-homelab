@@ -1,6 +1,6 @@
 # Valkyrie Homelab
 
-A self-hosted home server built on **diskless Alpine Linux**, Docker Engine, Portainer and a lightweight Django dashboard. Valkyrie boots from a USB drive, runs its operating system in RAM and keeps persistent services and configuration on selected storage.
+A self-hosted home server built on **diskless Alpine Linux**, Docker Engine, QEMU/KVM virtual machines, Portainer and a lightweight Django dashboard. Valkyrie boots from a USB drive, runs its operating system in RAM and keeps persistent services and configuration on selected storage.
 
 The project is a private monorepo with separate deployment workflows for independent applications. This guide reproduces the existing Valkyrie setup on a fresh x86-64 Alpine installation, without requiring an internal system disk or a paid server OS.
 
@@ -12,7 +12,7 @@ The project is a private monorepo with separate deployment workflows for indepen
 New server? Two steps:
 
 1. **[01 · Install Alpine Linux](docs/01-alpine-install.md)** in diskless mode (boot USB, `setup-alpine`, admin user, fixed LAN IP).
-2. **[Run the Valkyrie installer](alpine/README.md)**: copy the `alpine/` folder to the server and run `doas sh install.sh`. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the dashboard and the secure HTTPS console in the right order.
+2. **[Run the Valkyrie installer](alpine/README.md)**: copy the `alpine/` folder to the server and run `doas sh install.sh`. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the dashboard, the secure HTTPS console and the virtual machine manager in the right order.
 
 The guides below explain each part in depth, and how to do it by hand.
 
@@ -54,6 +54,7 @@ These are the reference server's values and appear in the examples. Your server 
 | Deployment logs | [https://valkyrie.local/#deployments](https://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 | Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
+| Virtual machines | [Integrated view](https://valkyrie.local/#vms) or [direct](https://valkyrie.local:9446/) | QEMU/KVM manager: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
 | Browser terminal | Dashboard bottom panel or [direct](https://valkyrie.local:9445/) | Shared console login; private ttyd Unix socket and reconnectable tmux |
 | Reboot / power off | [Reboot](https://valkyrie.local:9444/power/reboot) / [Power off](https://valkyrie.local:9444/power/poweroff) | Confirm each action with the current Alpine administrator password |
 
@@ -86,6 +87,7 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 | [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
 | [homepage/config.json](homepage/config.json) | Configured app links, categories, scan interval and excluded ports |
 | [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
+| [alpine/vm/](alpine/vm/README.md) | Virtual machine manager (QEMU/KVM), VT-x/IOMMU setup and Ethernet bridge helper |
 | [alpine/install.sh](alpine/install.sh) | Guided/unattended installer that runs the component scripts below in order with your values |
 | [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |
 | [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |

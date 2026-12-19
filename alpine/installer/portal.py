@@ -31,7 +31,7 @@ TERMINAL_LOGIN = (HERE / "portal-terminal.html").read_text()
 TERMINAL_SHIM = (HERE / "portal-terminal-shim.js").read_text()
 BRIDGE = (HERE / "portal-bridge.html").read_text()
 LOGIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-DASH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444; form-action 'self'; base-uri 'none'; object-src 'none'"
+DASH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444 https://valkyrie.local:9446; form-action 'self'; base-uri 'none'; object-src 'none'"
 BRIDGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors " + ORIGIN + " " + TERM_ORIGIN + "; base-uri 'none'; form-action 'none'"
 TERM_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors " + ORIGIN + "; frame-src " + ORIGIN + "; base-uri 'none'; object-src 'none'; connect-src 'self' wss://valkyrie.local:9445; form-action 'none'"
 

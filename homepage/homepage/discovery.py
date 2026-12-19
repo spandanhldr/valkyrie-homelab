@@ -33,8 +33,8 @@ def read_config():
     config['exclude_ports'] = [int(port) for port in config['exclude_ports']]
     if any(not 1 <= port <= 65535 for port in config['exclude_ports']):
         raise ValueError('Invalid excluded port.')
-    # The HTTPS dashboard, installer and terminal are reserved, including with local config overrides.
-    config['exclude_ports'] = sorted(set(config['exclude_ports']) | {443, 9444, 9445})
+    # The HTTPS dashboard, installer, terminal and VM manager are reserved, even with local config overrides.
+    config['exclude_ports'] = sorted(set(config['exclude_ports']) | {443, 9444, 9445, 9446})
     for item in config['links']:
         item.setdefault('icon','WEB')
         item.setdefault('category','Other')
@@ -90,6 +90,38 @@ def docker_names():
         return {int(k): v for k,v in names.items()}, status
     except (ValueError, OSError):
         return {}, "Unavailable"
+
+VM_STATUS = Path('/run/valkyrie-vms/status.json')
+
+
+def vm_status():
+    """Read-only summary written by the trusted VM manager. None when it is not installed."""
+    try:
+        data = json.loads(VM_STATUS.read_text())
+        fresh = time.time() - float(data.get('updated', 0)) < 30
+        vms = []
+        for vm in data.get('vms', [])[:64]:
+            net = vm.get('network') or {}
+            vms.append({'name': str(vm.get('name', ''))[:40], 'state': str(vm.get('state', 'unknown'))[:20],
+                        'cpus': vm.get('cpus'), 'memory': vm.get('memory'), 'cpu': vm.get('cpu'),
+                        'rss': vm.get('rss'), 'started': vm.get('started'), 'accel': vm.get('accel'),
+                        'storage': vm.get('storage'), 'autostart': bool(vm.get('autostart')),
+                        'network': {'mode': net.get('mode'), 'ip': net.get('ip', ''),
+                                    'forwards': [f for f in net.get('forwards', []) if isinstance(f, dict)][:16]}})
+        return {'fresh': fresh, 'vms': vms}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def vm_names():
+    """Host ports forwarded into VMs (NAT mode), so discovery can label them by VM."""
+    names = {}
+    for vm in (vm_status() or {}).get('vms', []):
+        for f in vm['network']['forwards']:
+            if f.get('proto') == 'tcp' and isinstance(f.get('host'), int):
+                names[f['host']] = f"{vm['name']} · port {f.get('guest')}"
+    return names
+
 
 def probe(target, port, scheme):
     conn = None
@@ -165,6 +197,7 @@ def scan():
         try:
             ports = listeners(config, excluded)
             names, docker = docker_names()
+            vm_ports = vm_names()
             # Docker may publish through NAT without a userspace listening socket.
             for p in names:
                 if p not in excluded:
@@ -179,6 +212,9 @@ def scan():
                     continue
                 name = names.get(port)
                 previous = discovered.get(port, {})
+                if port in vm_ports:
+                    discovered[port] = {'name': vm_ports[port], 'port': port, 'scheme': scheme, 'category': 'Virtual machines', 'icon': 'VM'}
+                    continue
                 discovered[port] = {'name': name or previous.get('name') or f'Web service {port}', 'port': port, 'scheme': scheme, 'category': 'Discovered', 'icon': 'WEB'}
             items = []
             for p, item in {**known, **discovered}.items():
