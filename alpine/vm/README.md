@@ -4,7 +4,7 @@
 
 Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM tab or Proxmox. You create a VM from an installer ISO, install the OS through a console in your browser, and the dashboard shows running VMs on its overview page.
 
-- **Open:** dashboard sidebar → **Virtual machines** (`https://<hostname>.local/#vms`), or directly at `https://<hostname>.local:9446/`.
+- **Open:** dashboard sidebar → **Virtual machines** (`https://<hostname>.local/#vms`).
 - **Engine:** QEMU with KVM hardware acceleration, falling back to (slow) software emulation when VT-x/AMD-V is off.
 - **Storage:** VM disks (qcow2, thin-provisioned) and ISOs on the SSD (persistent) or in RAM (throwaway test VMs).
 - **Networking, chosen per VM:** NAT with port forwards, a bridge on Ethernet, or a routed LAN IP that also works over Wi-Fi.
@@ -25,7 +25,7 @@ Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM 
 
 ## Install
 
-VMs are the installer component `vm`. It needs the secure console (`console`) first, because it reuses its certificate and password check.
+VMs are run by the system agent (component `core`). The installer component `vm` prepares the host for them: KVM, QEMU, firmware, TPM and the browser console. It needs `core` first.
 
 **On your PC**, copy the current `alpine/` folder to the server, then **on the server over SSH**:
 
@@ -42,11 +42,13 @@ Answer `y` for **vm** (or *Update its files* if it is already installed). The in
 2. offers to enable IOMMU on the boot USB (see below);
 3. installs `qemu-system-x86_64`, `qemu-img`, `ovmf` (UEFI and Secure Boot firmware), `swtpm` (virtual TPM 2.0), `novnc` (browser console), `dnsmasq`, `iproute2` and `iptables`;
 4. creates the unprivileged `valvm` account that QEMU runs as;
-5. installs and starts the `valkyrie-vm` service on port 9446 and saves everything to the boot USB.
+5. saves everything to the boot USB. There is no separate VM service or port: the agent checks KVM, UEFI, TPM and noVNC on every request, so the new capabilities appear without a restart.
 
 Unattended: add `vm` to `VALKYRIE_COMPONENTS` in your config file and set `VALKYRIE_IOMMU=yes` or `no`.
 
-Expected result: `doas rc-service valkyrie-vm status` shows *started*, and the sidebar's **Virtual machines** page asks for your password.
+Expected result: the sidebar's **Virtual machines** page shows *KVM* (or *Emulated*), UEFI, TPM and Console as available.
+
+Servers from before the system agent ran a `valkyrie-vm` service on port 9446. The core component stops it (shutting VMs down cleanly) and the agent uses the same VM folders and `vm.json` files, so existing VMs appear unchanged.
 
 ## CPU virtualization (VT-x / AMD-V) and IOMMU
 
@@ -70,13 +72,13 @@ If the server ever fails to boot after this, put the USB stick in another comput
 
 ## Prepare the SSD
 
-VMs on the SSD survive reboots; VMs in RAM do not. The VM manager uses `/mnt/ssd` when a Linux filesystem (`ext4`, `xfs` or `btrfs`) is mounted there, the same rule as the Docker installer. Follow [Make an existing SSD available](../installer/README.md#63-make-an-existing-ssd-available). Disks and ISOs then go to `/mnt/ssd/valkyrie-vms/`.
+VMs on the SSD survive reboots; VMs in RAM do not. The VM manager uses `/mnt/ssd` when a Linux filesystem (`ext4`, `xfs` or `btrfs`) is mounted there, the same rule as the Docker installer. Follow [Make an existing SSD available](../console/README.md#63-make-an-existing-ssd-available). Disks and ISOs then go to `/mnt/ssd/valkyrie-vms/`.
 
 Without an SSD you can still create **RAM** VMs to try things out. RAM storage is a separate RAM disk capped at **half of the server's memory** (the rest stays with the host, which also runs from RAM); it only uses memory for what is actually stored. An ISO plus a VM disk must fit in that half, so RAM is fine for small Linux test VMs but not for Windows, which needs a 32–64 GB disk: use the SSD for Windows.
 
 ## Create your first VM
 
-1. **Unlock:** open **Virtual machines** and enter the Alpine administrator password. The page stays unlocked in that browser tab for 30 minutes.
+1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
 2. **Add an installer ISO:** under *Installation media*, pick **SSD** and choose an `.iso` file (e.g. Ubuntu Server, Debian, Windows). A progress bar shows the upload. For very large files you can instead copy them over SSH:
    ```sh
    scp -O ubuntu-24.04-live-server-amd64.iso bubun@192.168.1.100:/tmp/
@@ -159,40 +161,37 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 
 ## Security model
 
-- The VM manager is a **trusted root service** installed only by the installer, never by the homepage's CI/CD. Every change requires the Alpine administrator password (PAM). A correct password unlocks a random 30-minute token held only in memory; five wrong passwords lock unlocking for a minute.
+- VMs are managed by the **system agent** (root), installed only by you over SSH, never by the homepage's CI/CD. The dashboard reaches it only through the signed-in session and the Backend API.
 - **QEMU runs as the unprivileged `valvm` user** inside QEMU's seccomp sandbox (no spawning of programs, no privilege changes).
-- The VM control (QMP) and screen (VNC) sockets are Unix sockets in a root-only folder; **no TCP ports are opened** for consoles. The browser console is a websocket that the manager relays only after a single-use, 30-second ticket and an `Origin` check.
-- Port 9446 uses the installer's existing certificate (compare its fingerprint before typing a password) and only accepts the server's own address as `Host`/`Origin`.
-- The dashboard gets a read-only summary (`/run/valkyrie-vms/status.json`) with names, state, sizes and forwarded ports. No MAC addresses, file paths or ISO names.
+- The VM control (QMP) and screen (VNC) sockets are Unix sockets in a root-only folder; **no TCP ports are opened** for consoles. The browser console is a websocket on the dashboard address: the gateway checks the session and its proof, the API passes it to the agent, and the agent connects it to the VM's VNC socket.
+- The overview gets names, state, sizes and forwarded ports only.
 - NAT port forwards are limited to ports 1024–65535, excluding Valkyrie's own ports. Keep everything on your LAN; do not forward these ports on your router.
 
 ## Files and services
 
 | Path | Contents | Survives reboot |
 | --- | --- | --- |
-| `/etc/valkyrie-vm/` | `vmd.py` (manager), `index.html` (UI) | Yes (boot USB) |
-| `/etc/init.d/valkyrie-vm` | OpenRC service | Yes |
+| `/etc/valkyrie-agent/agent` | System agent (runs the VMs) | Yes (boot USB) |
 | `/mnt/ssd/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI), `tpm/` (TPM 2.0 state) | Yes (SSD) |
 | `/mnt/ssd/valkyrie-vms/iso/` | Installer ISOs | Yes (SSD) |
 | `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
 | `/run/valkyrie-vms/sock/<vm>/` | QMP/VNC sockets, `qemu.log`, routed-mode `dhcp.log` | No |
-| `/var/log/valkyrie-vm.log` | Manager log | No (RAM) |
+| `/var/log/valkyrie-agent.log` | Agent log, including VM events | No (RAM) |
 
 Back up a VM by shutting it down and copying its folder from `/mnt/ssd/valkyrie-vms/`.
 
-Unit tests (development machine): `cd backend/virtualization && python3 -m unittest test_vmd`.
+Unit tests (development machine): `cd system-agent && go test ./internal/vm/`.
 
 ## Troubleshooting
 
 | Problem | Check |
 | --- | --- |
-| Sidebar page empty | `doas rc-service valkyrie-vm status`, `doas tail /var/log/valkyrie-vm.log`. If you installed the console before the VM manager existed, re-run the installer with `vm`; it refreshes the console so the dashboard may embed port 9446. |
-| Certificate warning on 9446 | Same certificate as port 9444. Open `https://<hostname>.local:9446/` once and compare the fingerprint the installer printed. |
+| Page shows an error | `doas rc-service valkyrie-agent status`, `doas rc-service valkyrie-api status`, `doas tail /var/log/valkyrie-agent.log`. |
 | "Not enough free RAM" | Stop another VM, lower this VM's memory, or stop containers. The host OS lives in RAM too. |
 | "Not enough space in RAM storage" when uploading an ISO | RAM storage holds at most half of the server memory, shared by RAM ISOs and RAM VM disks. Delete RAM ISOs/VMs you no longer need, or mount the SSD and upload there. |
 | VM is very slow / card says *Emulated* | VT-x/AMD-V is off. See [above](#cpu-virtualization-vt-x--amd-v-and-iommu). |
 | "QEMU stopped: …" | The last lines of `/run/valkyrie-vms/sock/<vm>/qemu.log` are shown. A missing ISO: Edit → Boot ISO: None. A taken host port: change the forward. |
-| Console says disconnected | The VM stopped, or the 30-second console ticket expired; press **Console** again. Only one console per click. |
+| Console says disconnected | The VM stopped, or you signed out; press **Console** again. |
 | Routed VM unreachable | The IP must be free and outside the router's DHCP pool. Check `/run/valkyrie-vms/sock/<vm>/dhcp.log` for `DHCPACK` and that the guest uses DHCP. Some routers' "client isolation" blocks proxy ARP; disable it for the server. |
 | Bridge option greyed out | `br0` does not exist; create it on Ethernet with `bridge.sh`. |
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |

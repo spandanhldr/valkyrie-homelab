@@ -1,282 +1,275 @@
-// Linux-only privileged broker. No general command or Docker proxy endpoints.
+// Valkyrie system agent: the only privileged Valkyrie process. It serves a fixed set
+// of operations to the unprivileged FastAPI backend over a private Unix socket.
+// There is no generic command, path or Docker forwarding.
 package main
 
 import (
-    "bytes"
-    "context"
-    "encoding/json"
-    "errors"
-    "io"
-    "log"
-    "net"
-    "net/http"
-    "os"
-    "os/exec"
-    "os/user"
-    "strconv"
-    "strings"
-    "sync"
-    "syscall"
-    "time"
-    "unicode/utf8"
+	"context"
+	"flag"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"os/user"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"valkyrie.local/system-agent/internal/auth"
+	"valkyrie.local/system-agent/internal/compose"
+	"valkyrie.local/system-agent/internal/deploy"
+	"valkyrie.local/system-agent/internal/docker"
+	"valkyrie.local/system-agent/internal/files"
+	"valkyrie.local/system-agent/internal/launcher"
+	"valkyrie.local/system-agent/internal/peer"
+	"valkyrie.local/system-agent/internal/power"
+	"valkyrie.local/system-agent/internal/rpc"
+	"valkyrie.local/system-agent/internal/state"
+	"valkyrie.local/system-agent/internal/vm"
 )
 
 const socketPath = "/run/valkyrie-agent/agent.sock"
 
-type peerListener struct {
-    *net.UnixListener
-    uid uint32
+type Agent struct {
+	Auth    *auth.Verifier
+	Docker  *docker.Client
+	Power   *power.Controller
+	History deploy.Paths
+	Compose *compose.Manager
+	Files   *files.Manager
+	VMs     *vm.Manager
+	Admin   string
 }
 
-// The kernel supplies peer credentials, not a client-controlled HTTP header.
-func (l peerListener) Accept() (net.Conn, error) {
-    for {
-        c, err := l.AcceptUnix()
-        if err != nil { return nil, err }
-        raw, err := c.SyscallConn()
-        var cred *syscall.Ucred
-        if err == nil {
-            err = raw.Control(func(fd uintptr) {
-                cred, _ = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
-            })
-        }
-        if err == nil && cred != nil && (cred.Uid == l.uid || cred.Uid == 0) { return &peerConn{Conn:c, uid:cred.Uid}, nil }
-        c.Close()
-    }
+// password reads a JSON body with a password field and checks it with PAM.
+func (a *Agent) checked(w http.ResponseWriter, r *http.Request, limit int64, body any, password *string) bool {
+	if err := rpc.ReadJSON(w, r, limit, body); err != nil {
+		rpc.JSON(w, 400, rpc.Error("Invalid request."))
+		return false
+	}
+	pw := []byte(*password)
+	defer clear(pw)
+	*password = ""
+	if !a.Auth.Verify(r.Context(), pw) {
+		rpc.JSON(w, 403, rpc.Error("Incorrect password, or too many attempts. Wait a minute and try again."))
+		return false
+	}
+	return true
 }
 
-type peerConn struct {
-    net.Conn
-    uid uint32
-}
-type peerUIDKey struct{}
-
-func connectionContext(ctx context.Context, conn net.Conn) context.Context {
-    if peer, ok := conn.(*peerConn); ok {
-        return context.WithValue(ctx, peerUIDKey{}, peer.uid)
-    }
-    return ctx
-}
-func isRootPeer(ctx context.Context) bool {
-    uid, ok := ctx.Value(peerUIDKey{}).(uint32)
-    return ok && uid == 0
-}
-
-// Only the trusted root installer can request these two fixed actions.
-type powerController struct {
-    mu sync.Mutex
-    pending bool
-    run func(context.Context, string) error
-}
-
-func runPower(ctx context.Context, action string) error {
-    var path string
-    switch action {
-    case "reboot": path = "/sbin/reboot"
-    case "poweroff": path = "/sbin/poweroff"
-    default: return errors.New("invalid power action")
-    }
-    ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-    defer cancel()
-    cmd := exec.CommandContext(ctx, path)
-    cmd.Env = []string{"PATH=/sbin:/usr/sbin:/bin:/usr/bin", "LANG=C"}
-    return cmd.Run()
-}
-
-func (p *powerController) serve(w http.ResponseWriter, r *http.Request) {
-    if !isRootPeer(r.Context()) {
-        jsonReply(w,403,map[string]bool{"ok":false}); return
-    }
-    if p == nil {
-        jsonReply(w,503,map[string]bool{"ok":false}); return
-    }
-    if r.Method == "GET" {
-        jsonReply(w,200,map[string]bool{"ok":true}); return
-    }
-    body, err := io.ReadAll(http.MaxBytesReader(w,r.Body,8))
-    action := string(body)
-    if err != nil || (action != "reboot" && action != "poweroff") {
-        jsonReply(w,400,map[string]bool{"ok":false}); return
-    }
-    p.mu.Lock()
-    if p.pending {
-        p.mu.Unlock()
-        jsonReply(w,409,map[string]bool{"ok":false}); return
-    }
-    p.pending = true
-    p.mu.Unlock()
-    if err := p.run(r.Context(),action); err != nil {
-        log.Printf("Power action failed: %s",action)
-        p.mu.Lock()
-        p.pending = false
-        p.mu.Unlock()
-        jsonReply(w,500,map[string]bool{"ok":false}); return
-    }
-    log.Printf("Power action requested: %s",action)
-    jsonReply(w,202,map[string]bool{"ok":true})
+func (a *Agent) Routes(s *rpc.Server) {
+	s.Handle("GET /v1/health", rpc.API|rpc.Root, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, map[string]any{"version": 2, "ok": true})
+	})
+	// Raw password body (bounded); used by the HTTPS gateway's sign-in, via the backend.
+	s.Handle("POST /internal/verify", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		p, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512))
+		defer clear(p)
+		if err != nil {
+			rpc.JSON(w, 400, map[string]bool{"ok": false})
+			return
+		}
+		rpc.JSON(w, 200, map[string]bool{"ok": a.Auth.Verify(r.Context(), p)})
+	})
+	s.Handle("GET /v1/docker/containers", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		items, err := a.Docker.List(r.Context())
+		if err != nil {
+			rpc.JSON(w, 503, map[string]any{"available": false, "containers": []docker.Container{}})
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"available": true, "containers": items})
+	})
+	s.Handle("GET /v1/deployments", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.History.Read())
+	})
+	s.Handle("POST /v1/power", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Action   string `json:"action"`
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, 1024, &body, &body.Password) {
+			return
+		}
+		if _, ok := power.Commands[body.Action]; !ok {
+			rpc.JSON(w, 400, rpc.Error("Unknown power action."))
+			return
+		}
+		if err := a.Power.Do(context.WithoutCancel(r.Context()), body.Action); err != nil {
+			rpc.JSON(w, 409, rpc.Error(err.Error()))
+			return
+		}
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
 }
 
-type binding struct {
-    Host int `json:"host"`
-    Guest int `json:"guest"`
-    Proto string `json:"proto"`
-}
-type container struct {
-    Name string `json:"name"`
-    Image string `json:"image"`
-    State string `json:"state"`
-    Status string `json:"status"`
-    Project string `json:"project"`
-    Ports []binding `json:"ports"`
-}
-type dockerContainer struct {
-    Names []string
-    Image, State, Status string
-    Labels map[string]string
-    Ports []struct {
-        PrivatePort, PublicPort int
-        Type string
-    }
-}
-
-func clip(s string, n int) string {
-    if !utf8.ValidString(s) { return "" }
-    r := []rune(s)
-    if len(r) > n { return string(r[:n]) }
-    return s
-}
-
-func sanitize(raw []dockerContainer) []container {
-    result := make([]container, 0)
-    if len(raw) > 200 { raw = raw[:200] }
-    for _, c := range raw {
-        if len(c.Names) == 0 { continue }
-        name := clip(strings.TrimPrefix(c.Names[0], "/"), 80)
-        if name == "" { continue }
-        item := container{Name:name, Image:clip(c.Image,120), State:clip(c.State,20),
-            Status:clip(c.Status,60), Project:clip(c.Labels["com.docker.compose.project"],60),
-            Ports:make([]binding,0)}
-        seen := map[binding]bool{}
-        for _, p := range c.Ports {
-            if p.PublicPort < 1 || p.PublicPort > 65535 || p.PrivatePort < 1 || p.PrivatePort > 65535 ||
-                (p.Type != "tcp" && p.Type != "udp") { continue }
-            b := binding{p.PublicPort,p.PrivatePort,p.Type}
-            if !seen[b] && len(item.Ports)<12 { item.Ports=append(item.Ports,b); seen[b]=true }
-        }
-        result = append(result,item)
-    }
-    return result
+func (a *Agent) ComposeRoutes(s *rpc.Server) {
+	s.Handle("GET /v1/compose/storage", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Compose.Available())
+	})
+	s.Handle("GET /v1/compose/status", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Compose.Status())
+	})
+	// Installing Compose projects can give containers full control of the host, so it
+	// needs the administrator password every time, checked here.
+	s.Handle("POST /v1/compose/deploy", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Project  string `json:"project"`
+			Storage  string `json:"storage"`
+			Restore  bool   `json:"restore"`
+			YAML     string `json:"yaml"`
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, compose.MaxYAML+8192, &body, &body.Password) {
+			return
+		}
+		req := compose.Request{Project: body.Project, Storage: body.Storage, Restore: body.Restore, YAML: []byte(body.YAML)}
+		if err := a.Compose.Start(req); err != nil {
+			rpc.JSON(w, 409, rpc.Error(err.Error()))
+			return
+		}
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
 }
 
-func dockerClient() *http.Client {
-    return &http.Client{Timeout:4*time.Second, CheckRedirect:func(*http.Request,[]*http.Request)error {
-        return http.ErrUseLastResponse
-    }, Transport:&http.Transport{
-        DialContext:func(ctx context.Context, _, _ string)(net.Conn,error){
-            return (&net.Dialer{Timeout:2*time.Second}).DialContext(ctx,"unix","/var/run/docker.sock")
-        }, DisableKeepAlives:true,
-    }}
-}
-
-func inventory(ctx context.Context, client *http.Client) ([]container,error) {
-    // Fixed method, path and parameters. No inspect, exec, or arbitrary forwarding.
-    req, err := http.NewRequestWithContext(ctx,"GET","http://docker/containers/json?all=1",nil)
-    if err != nil { return nil,err }
-    res, err := client.Do(req)
-    if err != nil { return nil,err }
-    defer res.Body.Close()
-    if res.StatusCode != 200 { return nil,errors.New("Docker unavailable") }
-    const limit = 4<<20
-    body,err := io.ReadAll(io.LimitReader(res.Body,limit+1))
-    if err != nil || len(body)>limit { return nil,errors.New("Docker response too large") }
-    var raw []dockerContainer
-    if err=json.Unmarshal(body,&raw); err != nil { return nil,err }
-    return sanitize(raw),nil
-}
-
-type verifier struct {
-    mu sync.Mutex
-    attempts []time.Time
-    check func(context.Context,[]byte)bool
-}
-func (v *verifier) verify(ctx context.Context, p []byte) bool {
-    if len(p)<1 || len(p)>512 || bytes.ContainsAny(p,"\x00\r\n") || !utf8.Valid(p) { return false }
-    if !v.mu.TryLock() { return false }
-    defer v.mu.Unlock()
-    now:=time.Now()
-    recent:=v.attempts[:0]
-    for _, t:=range v.attempts { if now.Sub(t)<time.Minute { recent=append(recent,t) } }
-    v.attempts=recent
-    if len(recent)>=5 { return false }
-    v.attempts=append(v.attempts,now)
-    ok:=v.check(ctx,p)
-    log.Printf("PAM verification: success=%t",ok)
-    return ok
-}
-
-func pam(ctx context.Context, password []byte) bool {
-    ctx,cancel:=context.WithTimeout(ctx,12*time.Second)
-    defer cancel()
-    cmd:=exec.CommandContext(ctx,"/usr/bin/python3","-IB","/etc/valkyrie-install/auth.py")
-    cmd.Env=[]string{"PATH=/usr/bin:/bin","LANG=C"}
-    input:=append(append([]byte(nil),password...),'\n')
-    defer clear(input)
-    cmd.Stdin=bytes.NewReader(input)
-    return cmd.Run()==nil
-}
-
-func jsonReply(w http.ResponseWriter, status int, v any) {
-    w.Header().Set("Content-Type","application/json")
-    w.Header().Set("Cache-Control","no-store")
-    w.WriteHeader(status)
-    _ = json.NewEncoder(w).Encode(v)
-}
-
-func handler(v *verifier, client *http.Client, power *powerController) http.Handler {
-    // Exact allowlist; no prefix routing or user-controlled command arguments.
-    return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-        if r.URL.RawQuery!="" || r.URL.RawPath!="" { http.NotFound(w,r); return }
-        switch {
-        case r.Method=="GET" && r.URL.Path=="/v1/health":
-            jsonReply(w,200,map[string]any{"version":1,"ok":true})
-        case r.Method=="GET" && r.URL.Path=="/v1/docker/containers":
-            items,err:=inventory(r.Context(),client)
-            if err!=nil { jsonReply(w,503,map[string]any{"available":false,"containers":[]container{}}); return }
-            jsonReply(w,200,map[string]any{"available":true,"containers":items})
-        case (r.Method=="POST" && r.URL.Path=="/internal/power") ||
-            (r.Method=="GET" && r.URL.Path=="/internal/power/health"):
-            power.serve(w,r)
-        case r.Method=="POST" && r.URL.Path=="/internal/verify":
-            p,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,512))
-            defer clear(p)
-            if err!=nil { jsonReply(w,400,map[string]bool{"ok":false}); return }
-            jsonReply(w,200,map[string]bool{"ok":v.verify(r.Context(),p)})
-        default:
-            http.NotFound(w,r)
-        }
-    })
+// FileRoutes forwards file manager operations to the helper running as the administrator.
+func (a *Agent) FileRoutes(s *rpc.Server) {
+	for _, op := range []string{"list", "mkdir", "rename", "delete", "move", "copy", "exists", "preview", "stat"} {
+		op := op
+		s.Handle("POST /v1/files/"+op, rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+			a.Files.Forward(w, r, op, nil)
+		})
+	}
+	pathQuery := func(r *http.Request, keys ...string) (url.Values, bool) {
+		q := r.URL.Query()
+		out := url.Values{}
+		for k, v := range q {
+			if len(v) != 1 || !slices.Contains(keys, k) {
+				return nil, false
+			}
+			out.Set(k, v[0])
+		}
+		return out, true
+	}
+	for _, op := range []string{"read", "zip"} {
+		op := op
+		s.Handle("GET /v1/files/"+op, rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+			q, ok := pathQuery(r, "path")
+			if !ok {
+				rpc.JSON(w, 400, rpc.Error("Invalid request."))
+				return
+			}
+			a.Files.Forward(w, r, op, q)
+		})
+	}
+	s.Handle("PUT /v1/files/upload", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+		q, ok := pathQuery(r, "dir", "name", "replace", "mtime")
+		if !ok || r.ContentLength < 0 {
+			rpc.JSON(w, 400, rpc.Error("Invalid upload."))
+			return
+		}
+		a.Files.Forward(w, r, "upload", q)
+	})
 }
 
 func main() {
-    if os.Geteuid()!=0 { log.Fatal("agent requires root") }
-    account,err:=user.Lookup("valapi")
-    if err!=nil { log.Fatal(err) }
-    uid,err:=strconv.ParseUint(account.Uid,10,32)
-    if err!=nil || uid==0 { log.Fatal("invalid API uid") }
-    gid,err:=strconv.Atoi(account.Gid)
-    if err!=nil || gid==0 { log.Fatal("invalid API gid") }
-    if info,err:=os.Lstat(socketPath); err==nil {
-        if info.Mode()&os.ModeSocket==0 { log.Fatal("refusing unexpected socket path") }
-        if err=os.Remove(socketPath); err!=nil { log.Fatal(err) }
-    } else if !os.IsNotExist(err) { log.Fatal(err) }
-    syscall.Umask(0077)
-    ln,err:=net.ListenUnix("unix",&net.UnixAddr{Name:socketPath,Net:"unix"})
-    if err!=nil { log.Fatal(err) }
-    defer ln.Close()
-    if err=os.Chown(socketPath,0,gid); err!=nil { log.Fatal(err) }
-    if err=os.Chmod(socketPath,0660); err!=nil { log.Fatal(err) }
-    server:=&http.Server{Handler:handler(&verifier{check:pam},dockerClient(),&powerController{run:runPower}),ConnContext:connectionContext,ReadHeaderTimeout:3*time.Second,
-        ReadTimeout:5*time.Second,WriteTimeout:20*time.Second,IdleTimeout:5*time.Second,MaxHeaderBytes:4096}
-    log.Fatal(server.Serve(peerListener{ln,uint32(uid)}))
+	if len(os.Args) > 1 && os.Args[1] == "files-worker" {
+		files.RunWorker()
+		return
+	}
+	admin := flag.String("admin", "bubun", "administrator account (files and terminal run as this user)")
+	repo := flag.String("repo", "", "GitHub owner/name of the homepage releases (empty: do not run the homepage)")
+	flag.Parse()
+	if os.Geteuid() != 0 {
+		log.Fatal("agent requires root")
+	}
+	account, err := user.Lookup("valapi")
+	if err != nil {
+		log.Fatal(err)
+	}
+	uid, err := strconv.ParseUint(account.Uid, 10, 32)
+	if err != nil || uid == 0 {
+		log.Fatal("invalid API uid")
+	}
+	gid, err := strconv.Atoi(account.Gid)
+	if err != nil || gid == 0 {
+		log.Fatal("invalid API gid")
+	}
+	store := state.Default(int(uid), gid)
+	if err := store.Prepare(); err != nil {
+		log.Printf("State folder: %v", err)
+	}
+	if info, err := os.Lstat(socketPath); err == nil {
+		if info.Mode()&os.ModeSocket == 0 {
+			log.Fatal("refusing unexpected socket path")
+		}
+		if err = os.Remove(socketPath); err != nil {
+			log.Fatal(err)
+		}
+	} else if !os.IsNotExist(err) {
+		log.Fatal(err)
+	}
+	syscall.Umask(0077)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: socketPath, Net: "unix"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err = os.Chown(socketPath, 0, gid); err != nil {
+		log.Fatal(err)
+	}
+	if err = os.Chmod(socketPath, 0660); err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	host, _ := os.Hostname()
+	if i := strings.IndexByte(host, '.'); i > 0 {
+		host = host[:i]
+	}
+	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
+		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
+	defer a.Files.Stop()
+	a.VMs.Prepare()
+	go a.VMs.Autostart()
+	if *repo != "" {
+		// Runs the cached release at once; checks GitHub once the homepage component
+		// has created /etc/valkyrie-host/deploy_key (no agent restart needed).
+		l, err := launcher.New(*repo)
+		if err != nil {
+			log.Fatal(err)
+		}
+		homepageDone := make(chan struct{})
+		go func() { l.Run(ctx); close(homepageDone) }()
+		defer func() { <-homepageDone }()
+	}
+	a.Power.Busy = a.Compose.Busy
+	a.Compose.Blocked = a.Power.Pending
+	go a.Compose.RestoreAll()
+	go a.Docker.Run(ctx, 10*time.Second)
+	saved := make(chan struct{})
+	go func() { store.Run(ctx.Done(), 10*time.Second); close(saved) }()
+	rs := rpc.New(uint32(uid))
+	a.Routes(rs)
+	a.ComposeRoutes(rs)
+	a.FileRoutes(rs)
+	a.VMRoutes(rs)
+	a.TerminalRoutes(rs)
+	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
+		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	go func() {
+		<-ctx.Done()
+		a.VMs.StopAll() // guests get up to 60 seconds to shut down cleanly
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		server.Shutdown(sctx)
+	}()
+	err = server.Serve(peer.Listener{UnixListener: ln, Allowed: map[uint32]bool{0: true, uint32(uid): true}})
+	if err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+	<-saved
 }
-

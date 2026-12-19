@@ -1,8 +1,8 @@
-// Simulated DOM and message channel: tests the deployable workspace without real server credentials.
+// Simulated DOM and dashboard: tests the file manager page without a server.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'), vm=require('node:vm');
-const html=fs.readFileSync(__dirname+'/files-ui.html','utf8');
+const html=fs.readFileSync(__dirname+'/pages/files.html','utf8');
 const script=html.split('<script>')[1].split('</script>')[0];
 
 class Element {
@@ -29,32 +29,22 @@ function harness(){
   const document={getElementById:id=>ids[id],createElement:tag=>new Element(tag),addEventListener(){},querySelectorAll(sel){if(sel==='[data-sort]')return sort;if(sel==='button[data-view]')return modes.map(id=>ids[id]);if(sel==='.item')return ids.rows.children.filter(e=>e.classList.contains('item'));return [];}};
   const folders={'':[entry('alpine','dir'),entry('archive','dir'),entry('.hidden'),entry('readme.txt')],alpine:[entry('a.txt'),entry('b.txt')],archive:[]};
   const calls=[];
-  const handlers={};
-  const parent={};
-  const window={innerWidth:1400,parent,addEventListener:(name,fn)=>{handlers[name]=fn;}};
-  const bridge={postMessage(m){
-    if(m.op==='prefs'){storage.set('valkyrie.files.layout',JSON.stringify(m.value));return;}
-    if(m.op!=='api')return;
-    const path=m.path,body=m.body;calls.push([path,JSON.parse(JSON.stringify(body))]);
-    let response={id:m.id,done:true,status:200,value:{ok:true}};
-    if(path==='/api/list'){
-      const entries=folders[body.path];
-      if(!entries)response={id:m.id,done:true,status:400,error:'Not found'};
-      else response.value={path:body.path,entries,home:'/home/bubun',storage:{free:1000,total:2000,fstype:'tmpfs',ram:true},writable:true};
-    }
-    queueMicrotask(()=>bridge.onmessage({data:response}));
-  },start(){}};
-  const ctx=vm.createContext({document,window,innerWidth:1400,location:{origin:'https://valkyrie.local:9447',hash:'',pathname:'/workspace'},setTimeout:()=>0,clearTimeout(){},console});
+  const store=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),map:m};};
+  const local=store(),session=store();
+  const parent={location:{hash:'#files',replace(){}},history:{replaceState(a,b,url){parent.location.hash=url;}},
+    async authFetch(path,options){
+      const op=path.replace('api/v1/files/',''),body=JSON.parse(options.body);calls.push(['/api/'+op,body]);
+      let status=200,value={ok:true};
+      if(op==='list'){const entries=folders[body.path];if(!entries){status=400;value={error:'Not found'};}
+        else value={path:body.path,entries,home:'/home/bubun',storage:{free:1000,total:2000,fstype:'tmpfs',ram:true},writable:true};}
+      return {status,ok:status===200,json:async()=>value};
+    }};
+  const window={innerWidth:1400,parent,addEventListener(){}};
+  const ctx=vm.createContext({document,window,innerWidth:1400,localStorage:local,sessionStorage:session,location:{hash:''},setTimeout:()=>0,clearTimeout(){},console,URLSearchParams});
   vm.runInContext(script,ctx);
   const run=code=>vm.runInContext(code,ctx);
-  const init={type:'valkyrie-files-init',version:1,prefs:{},ramHidden:false,hash:''};
-  handlers.message({data:init,source:{},origin:'https://valkyrie.local:9447',ports:[bridge]});
-  assert.equal(run('connected'),false);
-  handlers.message({data:init,source:parent,origin:'https://wrong.example',ports:[bridge]});
-  assert.equal(run('connected'),false);
-  handlers.message({data:init,source:parent,origin:'https://valkyrie.local:9447',ports:[bridge]});
   assert.equal(run('connected'),true);
-  return {run,ids,calls,storage};
+  return {run,ids,calls,storage:local.map,parent};
 }
 function entry(name,type='file'){return {name,type,size:100,mtime:0,mode:'-rw-------',link:false};}
 test('navigation history, address parsing, view preferences, pins',async()=>{
@@ -70,7 +60,7 @@ test('navigation history, address parsing, view preferences, pins',async()=>{
   await run("open_('missing')");assert.equal(run('cwd'),'alpine');
   assert.equal(run("parseAddress('/home/bubun/archive','/home/bubun')"),'archive');
   assert.throws(()=>run("parseAddress('/etc','/home/bubun')"),/home directory/);
-  ids.pinFolder.onclick();assert.deepEqual(JSON.parse(storage.get('valkyrie.files.layout')).pins,['alpine']);
+  ids.pinFolder.onclick();assert.deepEqual(JSON.parse(storage.get('valkyrie.files.prefs.v1')).pins,['alpine']);
   ids.viewDetails.onclick();assert.equal(ids.table.dataset.view,'details');
   ids.viewCompact.onclick();assert.equal(ids.table.dataset.view,'compact');
 });
@@ -98,7 +88,15 @@ test('embedded workspace has no outer border or rounded corners',()=>{
   assert.match(html,/\.embedded #app\{[^}]*border:0;border-radius:0\}/);
 });
 
-test('released workspace never handles credentials or performs direct API fetches',()=>{
-  assert.match(html,/^<!-- valkyrie-files-workspace:v1 -->/);
-  for(const secret of ['id="password"','/api/unlock','sessionStorage','localStorage','Authorization','new XMLHttpRequest','fetch('])assert.ok(!html.includes(secret),secret);
+test('page uses the dashboard session and the Backend API only',()=>{
+  for(const old of ['valkyrie-files-init','postMessage','/api/unlock','id="password"','Authorization','/dl?','lockBtn',':9447'])assert.ok(!html.includes(old),old);
+  assert.ok(html.includes("host.authFetch('api/v1/files/'"));
+  assert.ok(html.includes("/__valkyrie/api/v1/files/upload?"));
+  assert.ok(html.includes("/__valkyrie/api/v1/files/download?ticket="));
+});
+
+test('folder in the dashboard address survives reloads',async()=>{
+  const {run,parent}=harness();
+  await run("open_('alpine')");
+  assert.equal(parent.location.hash,'#files/alpine');
 });

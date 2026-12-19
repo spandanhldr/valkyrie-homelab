@@ -15,7 +15,7 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 SOURCE_ROOT=$(cd "$SRC/.." && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
-ALL_COMPONENTS="base docker portainer homepage console vm files api"
+ALL_COMPONENTS="base docker portainer core homepage console vm"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
@@ -46,11 +46,11 @@ Components (installed in this order):
   base       Community repository, OpenSSH with SFTP (WinSCP/FileZilla), Avahi (hostname.local), saved to USB
   docker     Docker Engine and Compose, started at boot
   portainer  Portainer CE with its database in an image file on the boot USB
-  homepage   Django dashboard, auto-updated from your private GitHub fork (deploy key)
-  console    HTTPS login, Compose installer, browser terminal, reboot/power-off buttons
-  vm         QEMU/KVM virtual machines with browser console (port 9446); checks VT-x, offers IOMMU
-  files      Browser file manager for the admin user's home folder, drag-and-drop uploads (port 9447)
-  api        Private FastAPI backend and Go agent (no new LAN ports)
+  core       System agent (Go, root) and Backend API (FastAPI, unprivileged): Docker, Compose,
+             files, terminal, VMs, power. Private Unix sockets only. Replaces the old 9444-9447 services.
+  homepage   Django dashboard pages, auto-updated from your private GitHub fork (deploy key)
+  console    HTTPS sign-in on port 443 (port 80 redirects); the only way into the dashboard
+  vm         Host packages for virtual machines (QEMU/KVM, UEFI, TPM, noVNC); checks VT-x, offers IOMMU
 EOF
 }
 
@@ -104,9 +104,12 @@ detect_ip() {
     [ -n "$addr" ] || addr=$(ip -4 addr show 2>/dev/null | awk '$1=="inet" && $2 !~ /^127\./ {sub("/.*","",$2); print $2; exit}')
     echo "$addr"
 }
-detect_repo() { # from an existing launcher, e.g. a server set up before this installer existed
-    [ -f /etc/valkyrie-host/host.py ] || return 0
-    sed -n "s|^REMOTE='git@github.com:\([^']*\)\.git'.*|\1|p" /etc/valkyrie-host/host.py | head -n 1
+detect_repo() { # from an existing service, e.g. a server set up before this installer existed
+    if [ -f /etc/init.d/valkyrie-agent ]; then
+        sed -n 's|.*-repo \([A-Za-z0-9_.-]*/[A-Za-z0-9_.-]*\).*|\1|p' /etc/init.d/valkyrie-agent | head -n 1
+    elif [ -f /etc/valkyrie-host/host.py ]; then
+        sed -n "s|^REMOTE='git@github.com:\([^']*\)\.git'.*|\1|p" /etc/valkyrie-host/host.py | head -n 1
+    fi
 }
 
 ask() { # ask VAR "Question" default validator "error message"
@@ -131,17 +134,25 @@ V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf")
 V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
 
 # -------------------------------------------------------------- detection ---
+# Services from before the system agent. Their presence means core must be (re)installed.
+legacy_present() {
+    for svc in valkyrie-home valkyrie-install valkyrie-terminal valkyrie-vm valkyrie-files; do
+        [ -e "/etc/init.d/$svc" ] && return 0
+    done
+    return 1
+}
 is_installed() {
     case "$1" in
         base)      [ -e /etc/runlevels/default/avahi-daemon ] && [ -e /etc/runlevels/default/sshd ] && [ -x /usr/lib/ssh/sftp-server ] \
                        && grep -Eq '^[^#].*/community$' /etc/apk/repositories ;;
         docker)    command -v docker >/dev/null 2>&1 && [ -e /etc/runlevels/default/docker ] ;;
         portainer) [ -e /etc/init.d/portainer-usb ] ;;
-        homepage)  [ -e /etc/init.d/valkyrie-home ] && [ -e /etc/runlevels/default/valkyrie-home ] ;;
-        console)   [ -e /etc/init.d/valkyrie-portal ] && [ -e /etc/init.d/valkyrie-https ] && [ -e /etc/init.d/valkyrie-install ] ;;
-        vm)        [ -e /etc/init.d/valkyrie-vm ] && [ -e /etc/runlevels/default/valkyrie-vm ] ;;
-        files)     [ -e /etc/init.d/valkyrie-files ] && [ -e /etc/runlevels/default/valkyrie-files ] ;;
-        api)       [ -e /etc/valkyrie-api/enabled ] && [ -e /etc/runlevels/default/valkyrie-api ] && [ -e /etc/runlevels/default/valkyrie-agent ] ;;
+        core)      [ -x /etc/valkyrie-agent/agent ] && [ -e /etc/runlevels/default/valkyrie-agent ] \
+                       && [ -e /etc/runlevels/default/valkyrie-api ] && ! legacy_present ;;
+        homepage)  is_installed core && [ -s /etc/valkyrie-host/deploy_key ] && python3 -IB -c 'import django' 2>/dev/null ;;
+        console)   [ -e /etc/runlevels/default/valkyrie-portal ] && [ -e /etc/runlevels/default/valkyrie-https ] \
+                       && [ -f /etc/valkyrie-https/nginx.conf ] && ! grep -q ':9445' /etc/valkyrie-https/nginx.conf ;;
+        vm)        id valvm >/dev/null 2>&1 && command -v qemu-system-x86_64 >/dev/null 2>&1 && [ ! -e /etc/init.d/valkyrie-vm ] ;;
     esac
 }
 describe() {
@@ -149,11 +160,10 @@ describe() {
         base)      echo 'Community repo, OpenSSH + SFTP for file transfers, Avahi for <hostname>.local' ;;
         docker)    echo 'Docker Engine and Docker Compose, started at boot' ;;
         portainer) echo 'Portainer CE on port 9443, database kept on the boot USB' ;;
-        homepage)  echo 'Dashboard (port 80), auto-updated from your private GitHub fork' ;;
-        console)   echo 'HTTPS login, Compose installer (9444), browser terminal (9445), power buttons' ;;
-        vm)        echo 'Virtual machines with QEMU/KVM (9446): create from ISO, browser console, NAT/bridge/routed networking' ;;
-        files)     echo 'File manager (9447): browse your home folder, drag-and-drop file and folder uploads' ;;
-        api)       echo 'Private FastAPI backend and Go agent: password verification, metrics, Docker inventory, fixed power actions' ;;
+        core)      echo 'System agent + Backend API: Docker, Compose installs, files, terminal, VMs, power (no LAN ports)' ;;
+        homepage)  echo 'Dashboard pages, auto-updated from your private GitHub fork' ;;
+        console)   echo 'HTTPS sign-in on port 443 (port 80 redirects to it)' ;;
+        vm)        echo 'Virtual machine host packages: QEMU/KVM, UEFI, TPM, browser console; VT-x and IOMMU checks' ;;
     esac
 }
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -216,7 +226,7 @@ if [ "$INTERACTIVE" = 1 ]; then
         if is_installed "$c"; then
             case "$c" in
                 portainer) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
-                homepage|console|vm|files|api) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
+                homepage|console|vm|core) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
@@ -226,7 +236,13 @@ if [ "$INTERACTIVE" = 1 ]; then
 fi
 valid_components "$V_COMPONENTS" || die "VALKYRIE_COMPONENTS may only contain: $ALL_COMPONENTS"
 
-if selected homepage || { selected console && ! is_installed homepage; }; then
+# Moving from the old services: the old sign-in page cannot reach the new core, so the
+# console is updated in the same run, and the homepage keeps its existing deploy key.
+if selected core && [ -e /etc/init.d/valkyrie-portal ] && ! selected console; then
+    say "  ${Y}console${N} will be updated too: the existing sign-in page needs the new core."
+    V_COMPONENTS="$V_COMPONENTS console"
+fi
+if selected homepage || selected core; then
     if [ "$INTERACTIVE" = 1 ]; then
         say
         say 'The homepage updates itself from YOUR private copy (fork) of the valkyrie-homelab repository.'
@@ -239,18 +255,12 @@ need() { # need COMPONENT REQUIRED
     selected "$2" || is_installed "$2" || die "'$1' needs '$2'. Add $2 to the components or install it first."
 }
 selected portainer && need portainer docker
-selected console && { need console base; need console docker; need console homepage; }
-selected vm && need vm console
-selected files && need files console
-SOURCE_SCOPE=
-if selected api; then
-    need api console
-    SOURCE_SCOPE=api
-elif selected homepage || selected console || selected vm || selected files; then
-    SOURCE_SCOPE=backend
-fi
-if [ -n "$SOURCE_SCOPE" ]; then
-    sh "$SRC/services/source-layout.sh" check "$SOURCE_ROOT" "$SOURCE_SCOPE" || die 'Application source siblings are required. See alpine/README.md.'
+selected core && { need core base; need core docker; }
+selected homepage && need homepage core
+selected console && { need console core; need console homepage; }
+selected vm && need vm core
+if selected core || selected console; then
+    sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" || die 'Application source siblings are required. See alpine/README.md.'
 fi
 
 say
@@ -259,17 +269,6 @@ say "  Hostname   $V_HOST  (https://$V_HOST.local)"
 say "  Admin      $V_ADMIN"
 say "  LAN IP     $V_IP"
 [ -n "$V_REPO" ] && say "  Fork       $V_REPO"
-install_files() {
-    step 'File manager'
-    # Dashboards from before the file manager cannot frame port 9447: refresh the console first.
-    if ! grep -q ':9447' /etc/valkyrie-portal/portal.py 2>/dev/null && ! selected console; then
-        say 'Updating the secure console so the dashboard can show the file manager…'
-        sh "$STAGE/installer/setup.sh"
-    fi
-    sh "$STAGE/files/setup.sh"
-    ok "File manager ready: https://$V_HOST.local/#files"
-}
-
 for c in $ALL_COMPONENTS; do
     if selected "$c"; then say "  ${G}install${N}    $c — $(describe "$c")"
     elif is_installed "$c"; then say "  ${G}present${N}    $c"
@@ -289,19 +288,16 @@ trap '[ -n "$STAGE_ROOT" ] && rm -rf "$STAGE_ROOT"' EXIT INT TERM
 STAGE="$STAGE_ROOT/alpine"
 mkdir "$STAGE"
 cp -R "$SRC"/. "$STAGE"/
-# Application sources remain siblings of Alpine. FastAPI and Go are staged
-# unchanged; legacy templates still receive reference-host substitutions.
-if [ -n "$SOURCE_SCOPE" ]; then
-    sh "$STAGE/services/source-layout.sh" stage "$SOURCE_ROOT" "$STAGE_ROOT" "$SOURCE_SCOPE" || die 'Could not stage application sources.'
-fi
+# Application sources stay siblings of alpine/ (the scripts find them at ../../).
+sh "$STAGE/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
+    && sh "$STAGE/core/source-layout.sh" stage "$SOURCE_ROOT" "$STAGE_ROOT"
 find "$STAGE" -name 'test_*' -exec rm -f {} +
-# Existing legacy services contain reference host values. Customize only the
-# Alpine integration and explicitly staged legacy modules, not FastAPI or Go.
+# Put this server's values into the Alpine scripts, the sign-in gateway and the PAM helper.
+# The Go module and the Backend API are staged unchanged (the Go import path contains
+# "valkyrie.local" and must not be rewritten).
 {
     find "$STAGE" -type f ! -name install.sh ! -name '*.md' ! -name '*.example'
-    if [ -n "$SOURCE_SCOPE" ]; then
-        find "$STAGE_ROOT/backend" -mindepth 2 -type f
-    fi
+    [ -d "$STAGE_ROOT/backend/gateway" ] && find "$STAGE_ROOT/backend/gateway" "$STAGE_ROOT/backend/authentication" -type f
 } | while IFS= read -r f; do
     sed -i -e "s#valkyrie\\.apkovl\\.tar\\.gz#$V_HOST.apkovl.tar.gz#g" \
            -e "s#valkyrie\\.local#$V_HOST.local#g" \
@@ -388,26 +384,26 @@ install_portainer() {
     ok "Portainer: open https://$V_HOST.local:9443 within a few minutes to create its admin account."
 }
 
+install_core() {
+    step 'Core: system agent and Backend API'
+    if legacy_present; then
+        say 'The old services (ports 9444-9447 and the old homepage launcher) are replaced now.'
+        say 'Running VMs are shut down cleanly first; VM disks, files, Compose projects and homepage'
+        say 'releases stay where they are. If you are connected through the browser terminal, stop now and use SSH.'
+        confirm 'Replace the old services?' y || die 'Cancelled before any change to the services.'
+    fi
+    sh "$STAGE/core/setup.sh"
+    ok 'System agent and Backend API running (private sockets only).'
+}
+
 deploy_key_works() {
     GIT_SSH_COMMAND="ssh -F /dev/null -i /etc/valkyrie-host/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/valkyrie-host/known_hosts -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=10" \
         git ls-remote --exit-code "git@github.com:$V_REPO.git" refs/heads/deploy/homepage >/dev/null 2>&1
 }
 
 install_homepage() {
-    if is_installed homepage; then
-        step 'Homepage launcher: updating its trusted files (deploy key and settings are kept)'
-        sh "$STAGE/setup.sh" refresh
-        # Editing app cards (name, logo, hidden) needs a console that forwards those edits.
-        if is_installed console && ! selected console && ! grep -q 'api/apps/' /etc/valkyrie-portal/portal.py 2>/dev/null; then
-            say 'Updating the secure console so app cards can be edited from the dashboard…'
-            say 'Services restart during this step. If you are connected through the browser terminal, stop now and use SSH.'
-            sh "$STAGE/installer/setup.sh"
-        fi
-        return
-    fi
-    step 'Homepage launcher'
-    # Phase 1 installs packages, the unprivileged 'valhome' account and a read-only deploy key.
-    sh "$STAGE/setup.sh"
+    step 'Homepage (dashboard pages from your fork)'
+    sh "$STAGE/homepage/setup.sh"
     until deploy_key_works; do
         say
         say "${B}Connect this server to your fork (one time):${N}"
@@ -424,44 +420,29 @@ install_homepage() {
         deploy_key_works || warn 'GitHub still refuses the key or deploy/homepage does not exist yet.'
     done
     ok 'GitHub accepts the deploy key'
-    sh "$STAGE/setup.sh" enable
-    say 'Waiting for the first homepage release (can take a minute)…'
+    sh "$STAGE/homepage/setup.sh" enable
+    say 'Waiting for the homepage (the first download can take a minute)…'
     i=0
-    until grep -q 'Saved on USB\|Healthy homepage' /var/log/valkyrie-home.log 2>/dev/null; do
+    until wget -q -O /dev/null http://127.0.0.1/ 2>/dev/null; do
         i=$((i+1))
         [ "$i" -lt 60 ] || { warn 'No healthy release yet. Watch: doas tail -f /var/log/valkyrie-home.log'; return 0; }
         sleep 3
     done
-    ok "Homepage running: http://$V_HOST.local/"
+    ok 'Homepage running (on the server only; open it through the console)'
 }
 
 install_console() {
-    step 'Secure console: HTTPS login, Compose installer, terminal and power controls'
-    rc-service valkyrie-home status >/dev/null 2>&1 || die 'The homepage service must be running first: doas rc-service valkyrie-home start'
-    say 'Services restart during this step. If you are connected through the browser terminal, stop now and use SSH.'
-    # installer/setup.sh installs port 9444 and then runs portal-setup.sh
-    # (login gateway, terminal backend and nginx on 80/443/9445).
-    sh "$STAGE/installer/setup.sh"
+    step 'Console: HTTPS sign-in'
+    sh "$STAGE/console/setup.sh"
     ok "Console ready: https://$V_HOST.local/"
 }
 
 install_vm() {
-    step 'Virtual machines: QEMU/KVM manager'
-    # Dashboards from before the VM manager cannot frame port 9446: refresh the console first.
-    if ! grep -q ':9446' /etc/valkyrie-portal/portal.py 2>/dev/null && ! selected console; then
-        say 'Updating the secure console so the dashboard can show the VM manager…'
-        sh "$STAGE/installer/setup.sh"
-    fi
+    step 'Virtual machines: host packages and checks'
     iommu=$V_IOMMU
     [ "$INTERACTIVE" = 0 ] && [ "$iommu" = ask ] && iommu=no
     VALKYRIE_IOMMU=$iommu sh "$STAGE/vm/setup.sh"
-    ok "VM manager ready: https://$V_HOST.local/#vms"
-}
-
-install_api() {
-    step 'Backend API and System Agent'
-    sh "$STAGE/services/setup-api-stack.sh"
-    ok 'Private API and agent ready. No new LAN ports.'
+    ok "Virtual machines ready: https://$V_HOST.local/#vms"
 }
 
 for c in $ALL_COMPONENTS; do
@@ -475,12 +456,11 @@ done
 # ---------------------------------------------------------------- summary ---
 step 'Done'
 is_installed console && say "  Dashboard     https://$V_HOST.local/   (sign in as $V_ADMIN with the Alpine password)"
-is_installed console || { is_installed homepage && say "  Dashboard     http://$V_HOST.local/"; }
 is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
 is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
+is_installed console && say "  Files         https://$V_HOST.local/#files"
+is_installed console && say "  Terminal      https://$V_HOST.local/#terminal"
 is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
-is_installed files && say "  Files         https://$V_HOST.local/#files"
-is_installed api && say "  Backend API   private Unix sockets (via signed-in dashboard)"
 if [ -s /etc/valkyrie-install/cert.pem ]; then
     say
     say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'

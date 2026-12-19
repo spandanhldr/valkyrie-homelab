@@ -1,9 +1,9 @@
 name: System Agent
 on:
   push:
-    paths: ['system-agent/**', 'alpine/services/**', 'alpine/install.sh', '.github/workflows/system-agent.yml']
+    paths: ['system-agent/**', 'alpine/core/**', 'alpine/install.sh', '.github/workflows/system-agent.yml']
   pull_request:
-    paths: ['system-agent/**', 'alpine/services/**', 'alpine/install.sh', '.github/workflows/system-agent.yml']
+    paths: ['system-agent/**', 'alpine/core/**', 'alpine/install.sh', '.github/workflows/system-agent.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,6 @@ jobs:
           go vet ./...
           go build -trimpath -ldflags='-s -w' -o /tmp/valkyrie-agent ./cmd/valkyrie-agent
       - run: |
-          sh -n alpine/services/system-agent.openrc
-          sh alpine/services/test-source-layout.sh
+          sh -n alpine/core/agent.openrc && sh -n alpine/core/api.openrc
+          sh alpine/core/test-source-layout.sh
 # Build/test only; no publishing or unattended root deployment.

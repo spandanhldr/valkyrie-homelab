@@ -1,0 +1,102 @@
+<section id="dockerView" hidden aria-labelledby="dockerTitle">
+<style>
+#dockerView .dk{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;margin-top:14px}
+#dockerView .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+#dockerView label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);margin-bottom:12px}
+#dockerView input:not([type=checkbox]),#dockerView select{width:100%;min-width:0;color:#e7edf7}
+#dockerView .check{flex-direction:row;align-items:flex-start;gap:8px;color:#d6e2f0;font-size:13px}
+#dockerView .check input{width:15px;height:15px;min-height:0;min-width:0;margin:2px 0 0;flex:none;padding:0;accent-color:var(--accent)}
+#dockerView .hint{font-size:12px;color:var(--muted);margin:-6px 0 12px}
+#dockerView .drop{border:1px dashed #36506d;border-radius:10px;padding:14px;display:flex;gap:10px;align-items:center;justify-content:flex-start;cursor:pointer;color:#d6e2f0;font-size:13px}
+#dockerView .drop:hover,#dockerView .drop.over{border-color:var(--accent);background:#132233}#dockerView .drop input{display:none}
+#dockerView details{margin:4px 0 12px;color:var(--muted)}#dockerView summary{cursor:pointer;font-size:12px}
+#dockerView pre{background:#080e17;border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#c5e5da;font:12px/1.55 ui-monospace,monospace;overflow:auto}
+#dkPreview{max-height:220px}#dkOutput{height:min(420px,calc(100vh - 330px));min-height:220px}
+#dockerView .go:disabled{opacity:.5;cursor:default}#dockerView .go{width:100%;background:#1f4f73;border-color:#2c6a98;font-weight:650;margin-top:4px}#dockerView .go:hover{background:#246089}
+#dockerView .err{color:#ffb28b;font-size:12px;min-height:16px;margin-top:8px}
+#dockerView .steps{display:flex;gap:6px;margin:10px 0 4px}#dockerView .steps span{flex:1;height:5px;border-radius:5px;background:#223143}
+#dockerView .steps span.done{background:#5fd3a5}#dockerView .steps span.now{background:linear-gradient(90deg,#5fd3a5,#2c6a98);animation:dkpulse 1.2s ease-in-out infinite alternate}
+@keyframes dkpulse{from{opacity:.55}to{opacity:1}}
+#dockerView .labels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+#dockerView .phase{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#dockerView .phase strong{font-size:15px}
+#dockerView .phase .failed{color:#ffb28b}#dockerView .phase .ok{color:#84e3b6}
+#dockerView .note{font-size:12px;color:var(--muted);margin-top:12px}
+@media(max-width:900px){#dockerView .dk{grid-template-columns:1fr}#dkOutput{height:260px}}
+</style>
+<header><div><h2 id="dockerTitle">Docker install</h2><p class="muted">Deploy a Compose project. Installing needs your server password every time.</p></div></header>
+<div class="dk">
+<form class="card" id="dkForm" autocomplete="off" novalidate>
+<label>Project name<input id="dkProject" maxlength="63" placeholder="e.g. jellyfin" spellcheck="false" required></label>
+<label>Storage<select id="dkStorage" required>
+<option value="ram">RAM · temporary</option><option value="usb" disabled>USB · checking…</option><option value="ssd" disabled>SSD · checking…</option></select></label>
+<p class="hint" id="dkStorageNote">Checking drives…</p>
+<label class="check" id="dkRestoreRow" hidden><input type="checkbox" id="dkRestore">Start this project again after a reboot</label>
+<label class="drop" id="dkDrop"><input type="file" id="dkFile" accept=".yaml,.yml"><span id="dkFileName"><b>Choose compose.yaml</b> or drop it here · up to 256 KB</span></label>
+<details id="dkPreviewBox"><summary>Preview the file</summary><pre id="dkPreview">No file selected.</pre></details>
+<label class="check"><input type="checkbox" id="dkTrust">I trust this file with full control of the server.</label>
+<label>Server password<input id="dkPassword" type="password" maxlength="512" autocomplete="current-password"></label>
+<button class="go" id="dkGo" type="submit">Install project</button>
+<p class="err" id="dkErr" role="alert"></p>
+</form>
+<section class="card" aria-live="polite">
+<div class="phase"><strong id="dkPhase">Ready</strong><span class="muted" id="dkProjectName"></span></div>
+<div class="steps" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="labels"><span>Validate</span><span>Pull images</span><span>Start services</span></div>
+<pre id="dkOutput" tabindex="0">Docker output will appear here.</pre>
+<p class="note">Storage holds the Compose file and relative bind mounts such as <code>./data</code>. Images and named volumes use Docker's own storage. Output may contain secrets.</p>
+</section></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);let yaml='',timer=0,storage={};
+const notes={ram:'Temporary: the project disappears after a reboot.',usb:'Boot USB · valkyrie-stacks. Avoid secrets: FAT has no file permissions.',ssd:'Mounted SSD · /mnt/ssd/valkyrie-stacks'};
+function describe(){const v=$('dkStorage').value;$('dkStorageNote').textContent=notes[v]||'';$('dkRestoreRow').hidden=v==='ram';if(v==='ram')$('dkRestore').checked=false;}
+$('dkStorage').onchange=describe;
+async function loadStorage(){
+  try{const r=await authFetch('api/v1/compose/storage');storage=await r.json();if(!r.ok)throw Error(storage.error);
+    for(const k of ['usb','ssd']){const o=$('dkStorage').querySelector('option[value='+k+']');o.disabled=!storage[k];o.textContent=k.toUpperCase()+(storage[k]?' · persistent':' · not available');}
+    describe();
+  }catch(e){$('dkStorageNote').textContent=e.message||'Could not check drives.';}
+}
+async function readFile(f){
+  $('dkErr').textContent='';yaml='';$('dkTrust').checked=false;
+  if(!f)return;
+  if(!/\.ya?ml$/i.test(f.name)||f.size>262144||!f.size){$('dkErr').textContent='Choose a .yaml or .yml file up to 256 KB.';return;}
+  yaml=await f.text();$('dkPreview').textContent=yaml;$('dkFileName').replaceChildren(Object.assign(document.createElement('b'),{textContent:f.name}),' · '+Math.ceil(f.size/1024)+' KB');
+  if(!$('dkProject').value){$('dkProject').value=f.name.replace(/\.ya?ml$/i,'').replace(/^(docker-)?compose$/i,'').toLowerCase().replace(/[^a-z0-9_-]/g,'-').replace(/^[-_]+/,'').slice(0,63);}
+}
+$('dkFile').onchange=e=>readFile(e.target.files[0]);
+const drop=$('dkDrop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');readFile(e.dataTransfer.files[0]);};
+function show(s){
+  $('dkPhase').textContent=s.phase||'Ready';
+  $('dkPhase').className=/fail/i.test(s.phase)?'failed':s.phase==='Installed'?'ok':'';
+  $('dkProjectName').textContent=s.project?(s.project+(s.running?' · running':'')):'';
+  [...document.querySelectorAll('#dockerView .steps span')].forEach((b,i)=>b.className=i<s.done?'done':(s.running&&i===s.done?'now':''));
+  const out=$('dkOutput'),bottom=out.scrollHeight-out.scrollTop-out.clientHeight<40;
+  out.textContent=s.output||'Docker output will appear here.';if(bottom)out.scrollTop=out.scrollHeight;
+  $('dkGo').disabled=!!s.running;
+}
+async function poll(){
+  clearTimeout(timer);
+  if($('dockerView').hidden)return;
+  try{const r=await authFetch('api/v1/compose/status');const s=await r.json();if(!r.ok)throw Error(s.error);show(s);
+    timer=setTimeout(poll,s.running?800:5000);
+  }catch(e){$('dkErr').textContent=e.message||'Status unavailable.';timer=setTimeout(poll,5000);}
+}
+$('dkForm').onsubmit=async e=>{
+  e.preventDefault();const project=$('dkProject').value.trim(),pw=$('dkPassword').value;
+  const problem=!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(project)?'Use lower-case letters, digits, - and _ for the project name.':!yaml?'Choose a Compose file.':!$('dkTrust').checked?'Confirm that you trust this file.':!pw?'Enter your server password.':'';
+  if(problem){$('dkErr').textContent=problem;return;}
+  $('dkErr').textContent='Checking password…';$('dkGo').disabled=true;$('dkPassword').value='';
+  try{
+    const r=await authFetch('api/v1/compose/deploy',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({project,storage:$('dkStorage').value,restore:$('dkRestore').checked,yaml,password:pw})});
+    const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Could not start ('+r.status+').');
+    $('dkErr').textContent='';$('dkTrust').checked=false;poll();
+  }catch(err){$('dkErr').textContent=err.message;$('dkGo').disabled=false;}
+};
+window.dockerView={open(){loadStorage();poll();}};
+})();
+</script>
+</section>

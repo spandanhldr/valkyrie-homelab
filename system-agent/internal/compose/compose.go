@@ -1,0 +1,409 @@
+// Package compose installs Docker Compose projects uploaded through the dashboard.
+// The agent owns storage selection, folder layout and the exact docker commands; the
+// caller supplies only a project name, a storage kind and the YAML text.
+package compose
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+var ProjectRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+const (
+	MaxYAML   = 256 << 10
+	maxOutput = 64 << 10
+	Docker    = "/usr/bin/docker"
+)
+
+// Storage describes where a project's folder (compose.yaml and relative bind mounts) lives.
+type Storage struct {
+	Kind    string
+	Mount   string   // must be a mount point ("" for RAM)
+	Base    string   // folder holding one subfolder per project
+	FS      []string // accepted filesystem types
+	Require string   // a file that must exist on the mount (boot USB marker)
+}
+
+type Manager struct {
+	Storages map[string]Storage
+	Mounts   string // /proc/mounts
+	Command  func(ctx context.Context, dir string, args ...string) *exec.Cmd
+	Owner    uint32 // required owner of storage folders (root)
+
+	mu     sync.Mutex
+	status Status
+	// Blocked reports a reason deployments must wait (a pending power action).
+	Blocked func() string
+}
+
+type Status struct {
+	Project string `json:"project"`
+	Phase   string `json:"phase"`
+	Done    int    `json:"done"`
+	Running bool   `json:"running"`
+	Output  string `json:"output"`
+}
+
+func New(hostname string) *Manager {
+	return &Manager{
+		Storages: map[string]Storage{
+			"ram": {Kind: "ram", Base: "/run/valkyrie-stacks"},
+			"usb": {Kind: "usb", Mount: "/media/usb", Base: "/media/usb/valkyrie-stacks", FS: []string{"vfat", "ext4"},
+				Require: hostname + ".apkovl.tar.gz"},
+			"ssd": {Kind: "ssd", Mount: "/mnt/ssd", Base: "/mnt/ssd/valkyrie-stacks", FS: []string{"ext4", "xfs", "btrfs"}},
+		},
+		Mounts: "/proc/mounts",
+		Command: func(ctx context.Context, dir string, args ...string) *exec.Cmd {
+			cmd := exec.CommandContext(ctx, Docker, args...)
+			cmd.Dir = dir
+			cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/root"}
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+			return cmd
+		},
+		status: Status{Phase: "Ready"},
+	}
+}
+
+// trusted refuses symlinks and anything not owned by root (Owner) or writable by others.
+func (m *Manager) trusted(path string) error {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if st.Mode()&os.ModeSymlink != 0 || !ok || sys.Uid != m.Owner || st.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("expected root ownership and no group or public writes on %s", path)
+	}
+	return nil
+}
+
+// Base returns the validated project base folder for a storage kind.
+func (m *Manager) Base(kind string) (string, error) {
+	s, ok := m.Storages[kind]
+	if !ok {
+		return "", errors.New("unknown storage")
+	}
+	if s.Mount != "" {
+		data, err := os.ReadFile(m.Mounts)
+		if err != nil {
+			return "", err
+		}
+		found := false
+		for _, line := range strings.Split(string(data), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 4 || f[1] != s.Mount || !strings.HasPrefix(f[0], "/dev/") {
+				continue
+			}
+			rw := false
+			for _, o := range strings.Split(f[3], ",") {
+				rw = rw || o == "rw"
+			}
+			for _, fs := range s.FS {
+				if fs == f[2] && rw {
+					found = true
+				}
+			}
+		}
+		if !found {
+			return "", fmt.Errorf("no supported writable drive is mounted at %s", s.Mount)
+		}
+		if err := m.trusted(s.Mount); err != nil {
+			return "", err
+		}
+		if s.Require != "" {
+			if st, err := os.Stat(filepath.Join(s.Mount, s.Require)); err != nil || !st.Mode().IsRegular() {
+				return "", errors.New("this USB is not the Valkyrie boot drive")
+			}
+		}
+	}
+	if _, err := os.Lstat(s.Base); err == nil {
+		if err := m.trusted(s.Base); err != nil {
+			return "", err
+		}
+	}
+	return s.Base, nil
+}
+
+func (m *Manager) Available() map[string]bool {
+	out := map[string]bool{}
+	for k := range m.Storages {
+		_, err := m.Base(k)
+		out[k] = err == nil
+	}
+	return out
+}
+
+func (m *Manager) Status() Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.status
+}
+
+func (m *Manager) Busy() string {
+	if m.Status().Running {
+		return "Wait for the current Docker installation or restore to finish."
+	}
+	return ""
+}
+
+func (m *Manager) set(f func(*Status)) {
+	m.mu.Lock()
+	f(&m.status)
+	m.mu.Unlock()
+}
+
+func (m *Manager) log(text string) {
+	m.set(func(s *Status) {
+		s.Output += text
+		if len(s.Output) > maxOutput {
+			s.Output = s.Output[len(s.Output)-maxOutput:]
+		}
+	})
+}
+
+type Request struct {
+	Project string
+	Storage string
+	Restore bool
+	YAML    []byte
+}
+
+func (r Request) Validate() error {
+	switch {
+	case !ProjectRE.MatchString(r.Project):
+		return errors.New("Project names use lower-case letters, digits, - and _ (up to 63).")
+	case r.Storage != "ram" && r.Storage != "usb" && r.Storage != "ssd":
+		return errors.New("Choose RAM, USB or SSD storage.")
+	case r.Restore && r.Storage == "ram":
+		return errors.New("RAM projects cannot start after a reboot.")
+	case len(strings.TrimSpace(string(r.YAML))) == 0 || len(r.YAML) > MaxYAML:
+		return errors.New("Upload one Compose YAML file up to 256 KiB.")
+	}
+	return nil
+}
+
+// Start validates and launches a deployment in the background.
+func (m *Manager) Start(r Request) error {
+	if err := r.Validate(); err != nil {
+		return err
+	}
+	if _, err := m.Base(r.Storage); err != nil {
+		return errors.New("That storage is not available: " + err.Error())
+	}
+	for kind := range m.Storages {
+		if kind == r.Storage {
+			continue
+		}
+		if base, err := m.Base(kind); err == nil {
+			if _, err := os.Stat(filepath.Join(base, r.Project, "compose.yaml")); err == nil {
+				return fmt.Errorf("Project %q is already saved on %s. Choose another name or that storage.", r.Project, strings.ToUpper(kind))
+			}
+		}
+	}
+	if m.Blocked != nil {
+		if why := m.Blocked(); why != "" {
+			return errors.New(why)
+		}
+	}
+	m.mu.Lock()
+	if m.status.Running {
+		m.mu.Unlock()
+		return errors.New("Another installation or restore is running.")
+	}
+	m.status = Status{Project: r.Project, Phase: "Starting", Running: true}
+	m.mu.Unlock()
+	go func() {
+		defer m.set(func(s *Status) { s.Running = false })
+		m.deploy(r.Project, r.Storage, r.YAML, r.Restore)
+	}()
+	return nil
+}
+
+var steps = []struct {
+	phase string
+	args  []string
+}{
+	{"Validate", []string{"config", "--quiet"}},
+	{"Pull images", []string{"pull", "--ignore-buildable"}},
+	{"Start services", []string{"up", "-d", "--wait", "--wait-timeout", "120"}},
+}
+
+// deploy writes the YAML (when given) and runs the three fixed compose steps.
+func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) {
+	fail := func(err error) {
+		m.log("\nInstaller error: " + err.Error() + "\n")
+		m.set(func(s *Status) { s.Phase = "Failed" })
+	}
+	base, err := m.Base(kind)
+	if err != nil {
+		fail(err)
+		return
+	}
+	folder := filepath.Join(base, project)
+	saved := filepath.Join(folder, "compose.yaml")
+	marker := filepath.Join(folder, ".restore")
+	tmp := filepath.Join(folder, "upload.tmp.yaml")
+	if yaml != nil {
+		for _, dir := range []string{base, folder} {
+			if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
+				fail(err)
+				return
+			}
+			if err := m.trusted(dir); err != nil {
+				fail(err)
+				return
+			}
+		}
+		if _, err := os.Lstat(saved); err == nil {
+			if err := m.trusted(saved); err != nil {
+				fail(err)
+				return
+			}
+		}
+		os.Remove(tmp)
+		f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+		if err != nil {
+			fail(err)
+			return
+		}
+		_, err = f.Write(yaml)
+		if err == nil {
+			err = f.Sync()
+		}
+		f.Close()
+		defer os.Remove(tmp)
+		if err != nil {
+			fail(err)
+			return
+		}
+	} else {
+		for _, p := range []string{folder, saved, marker} {
+			if err := m.trusted(p); err != nil {
+				fail(err)
+				return
+			}
+		}
+	}
+	file := "compose.yaml"
+	if yaml != nil {
+		file = "upload.tmp.yaml"
+	}
+	m.log("Project directory: " + folder + "\n")
+	for i, step := range steps {
+		m.log(fmt.Sprintf("\n[%d/3] %s\n", i+1, step.phase))
+		m.set(func(s *Status) { s.Phase, s.Done = step.phase, i })
+		if i == 1 {
+			if yaml == nil {
+				m.log("Using local images when available. Missing images will be pulled at startup.\n")
+				continue
+			}
+			// The YAML passed validation: it replaces the saved file (and any old restore flag).
+			os.Remove(marker)
+			if err := os.Rename(tmp, saved); err != nil {
+				fail(err)
+				return
+			}
+			file = "compose.yaml"
+		}
+		if code := m.run(folder, append([]string{"compose", "--ansi", "never", "--progress", "plain", "-p", project, "-f", file}, step.args...)); code != 0 {
+			m.log(fmt.Sprintf("\n%s exited with code %d.\n", step.phase, code))
+			m.set(func(s *Status) { s.Phase = step.phase + " failed" })
+			return
+		}
+	}
+	if yaml != nil && restore && kind != "ram" {
+		if f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600); err == nil {
+			f.Close()
+			m.log("Restore at boot enabled.\n")
+		}
+	}
+	m.log("\nServices are running.\n")
+	m.set(func(s *Status) { s.Phase, s.Done = "Installed", 3 })
+}
+
+func (m *Manager) run(dir string, args []string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	cmd := m.Command(ctx, dir, args...)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		m.log(err.Error() + "\n")
+		return 1
+	}
+	cmd.Stderr = cmd.Stdout
+	cmd.Stdin = nil
+	if err := cmd.Start(); err != nil {
+		m.log("Could not start docker: " + err.Error() + "\n")
+		return 1
+	}
+	r := bufio.NewReader(out)
+	buf := make([]byte, 4096)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			m.log(strings.ToValidUTF8(string(buf[:n]), "\uFFFD"))
+		}
+		if err == io.EOF || err != nil {
+			break
+		}
+	}
+	if err := cmd.Wait(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return ee.ExitCode()
+		}
+		return 1
+	}
+	return 0
+}
+
+// RestoreAll starts every project marked "start after reboot" (USB and SSD), one by one.
+func (m *Manager) RestoreAll() {
+	m.mu.Lock()
+	if m.status.Running {
+		m.mu.Unlock()
+		return
+	}
+	m.status = Status{Phase: "Restoring", Running: true}
+	m.mu.Unlock()
+	defer m.set(func(s *Status) {
+		s.Running = false
+		if s.Phase == "Restoring" {
+			s.Phase = "Ready"
+		}
+	})
+	for _, kind := range []string{"usb", "ssd"} {
+		base, err := m.Base(kind)
+		if err != nil {
+			continue
+		}
+		entries, err := os.ReadDir(base)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !ProjectRE.MatchString(e.Name()) {
+				continue
+			}
+			if st, err := os.Lstat(filepath.Join(base, e.Name(), ".restore")); err != nil || !st.Mode().IsRegular() {
+				continue
+			}
+			log.Printf("Restoring Compose project %s from %s", e.Name(), kind)
+			m.set(func(s *Status) { s.Project, s.Done = e.Name(), 0 })
+			m.deploy(e.Name(), kind, nil, false)
+		}
+	}
+}

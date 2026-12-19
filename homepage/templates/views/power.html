@@ -1,0 +1,39 @@
+<dialog class="ed" id="powerDialog" aria-labelledby="pwTitle"><form id="pwForm" autocomplete="off" novalidate>
+<div class="edhead"><div class="icon pwicon" aria-hidden="true"><svg viewBox="0 0 24 24"><path id="pwSymbol" d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></div><div><h2 id="pwTitle">Power off</h2><p id="pwText"></p></div></div>
+<div class="edbody">
+<label class="switch"><input type="checkbox" id="pwSure"><span>I have saved my work<small>Running containers, VMs and unsaved RAM data stop.</small></span></label>
+<div class="row" style="grid-template-columns:1fr"><label>Server password<input id="pwPassword" type="password" maxlength="512" autocomplete="current-password"></label></div>
+</div>
+<div class="edfoot"><span class="err" id="pwErr" role="status"></span><button type="button" id="pwCancel">Cancel</button><button type="submit" class="save danger" id="pwGo">Power off</button></div>
+</form></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);let action='poweroff';
+function open(kind){
+  action=kind;const reboot=kind==='reboot';
+  $('pwTitle').textContent=reboot?'Restart the server?':'Power off the server?';
+  $('pwText').textContent=reboot?'Valkyrie restarts and is back in a few minutes.':'You may need physical access to turn it on again.';
+  $('pwGo').textContent=reboot?'Restart':'Power off';
+  $('pwSymbol').setAttribute('d',reboot?'M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6':'M12 3v9m-5-6a8 8 0 1 0 10 0');
+  $('pwSure').checked=false;$('pwPassword').value='';$('pwErr').textContent='';$('pwGo').disabled=false;$('pwForm').hidden=false;
+  $('powerDialog').showModal();$('pwPassword').focus();
+}
+for(const [id,kind] of [['rebootButton','reboot'],['poweroffButton','poweroff']])
+  $(id).addEventListener('click',e=>{e.preventDefault();open(kind);});
+$('pwCancel').onclick=()=>$('powerDialog').close();
+$('powerDialog').addEventListener('close',()=>{$('pwPassword').value='';});
+$('pwForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(!$('pwSure').checked){$('pwErr').textContent='Confirm that you have saved your work.';return;}
+  const password=$('pwPassword').value;if(!password){$('pwErr').textContent='Enter your server password.';return;}
+  $('pwPassword').value='';$('pwGo').disabled=true;$('pwErr').textContent='Checking password…';
+  try{
+    const r=await authFetch('api/v1/power',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,password})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw Error(d.error||'The server refused ('+r.status+').');
+    $('pwErr').textContent=action==='reboot'?'Restarting. This page reconnects when the server is back.':'Powering off. You can close this page.';
+    $('pwCancel').textContent='Close';
+  }catch(err){$('pwErr').textContent=err.message;$('pwGo').disabled=false;}
+};
+})();
+</script>

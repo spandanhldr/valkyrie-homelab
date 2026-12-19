@@ -1,0 +1,115 @@
+import json
+import unittest
+from unittest.mock import patch
+
+import helpers  # noqa: F401
+from fastapi.testclient import TestClient
+from valkyrie_api import agent, apps, discovery, main
+
+
+def fake_agent(routes):
+    def call(method, path, body=None, *, raw=None, timeout=10, limit=0):
+        key = (method, path)
+        if key not in routes:
+            return 404, {'ok': False, 'error': 'not found'}
+        result = routes[key]
+        return result(body, raw) if callable(result) else result
+    return call
+
+
+class ApiTests(unittest.TestCase):
+    def client(self, routes):
+        self.addCleanup(patch.stopall); patch.object(apps, '_background').start()
+        return patch.object(agent, 'call', side_effect=fake_agent(routes)), patch.object(discovery, 'run')
+
+    def test_health_overview_and_no_docs(self):
+        routes = {('GET', '/v1/health'): (200, {'ok': True, 'version': 2}),
+                  ('GET', '/v1/docker/containers'): (200, {'available': True, 'containers': [
+                      {'name': 'jellyfin', 'image': 'jellyfin/jellyfin', 'state': 'running', 'ports': [{'host': 8096, 'guest': 8096, 'proto': 'tcp'}]}]})}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            main.INVENTORY['docker'] = main.docker()
+            self.assertEqual(c.get('/v1/health').json(), {'version': 2, 'ok': True, 'agent': True})
+            with patch.dict(discovery.STATE, services=[{'name': 'jellyfin', 'port': 8096, 'scheme': 'http', 'status': 'online', 'source': 'discovered', 'category': 'Discovered'}]):
+                data = c.get('/v1/overview').json()
+            self.assertEqual(data['docker']['containers'][0]['name'], 'jellyfin')
+            self.assertEqual([x['key'] for x in data['apps']], ['c:jellyfin'])
+            self.assertTrue(data['editable'])
+            self.assertEqual(c.get('/docs').status_code, 404)
+            self.assertEqual(c.get('/openapi.json').status_code, 404)
+            self.assertEqual(c.get('/v1/overview').headers['cache-control'], 'no-store')
+
+    def test_agent_outage(self):
+        with patch.object(agent, 'call', side_effect=OSError), patch.object(discovery, 'run'), TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/health').status_code, 503)
+            self.assertFalse(main.docker()['available'])
+            r = c.get('/v1/deployments')
+            self.assertEqual(r.status_code, 503)
+            self.assertIn('valkyrie-agent', r.json()['error'])
+            self.assertFalse(c.post('/internal/verify', content=b'test').json()['ok'])
+
+    def test_power_is_forwarded_with_password(self):
+        seen = []
+        def power(body, raw):
+            seen.append(body)
+            return (202, {'ok': True}) if body['password'] == 'right' else (403, {'ok': False, 'error': 'Incorrect password'})
+        a, b = self.client({('POST', '/v1/power'): power})
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.post('/v1/power', json={'action': 'reboot', 'password': 'right'}).status_code, 200)
+            r = c.post('/v1/power', json={'action': 'reboot', 'password': 'wrong'})
+            self.assertEqual((r.status_code, r.json()['error']), (403, 'Incorrect password'))
+            self.assertEqual(c.post('/v1/power', json={'action': 'halt', 'password': 'right'}).status_code, 400)
+            self.assertEqual(c.post('/v1/power', content=b'x' * 5000).status_code, 400)
+        self.assertEqual(len(seen), 2)
+
+    def test_compose_forwarding(self):
+        sent = []
+        def deploy(body, raw):
+            sent.append(body)
+            return (202, {'ok': True}) if body['password'] == 'right' else (403, {'ok': False, 'error': 'Incorrect password'})
+        a, b = self.client({('POST', '/v1/compose/deploy'): deploy, ('GET', '/v1/compose/status'): (200, {'phase': 'Ready'}),
+                            ('GET', '/v1/compose/storage'): (200, {'ram': True, 'usb': False, 'ssd': False})})
+        with a, b, TestClient(main.app) as c:
+            ok = {'project': 'web', 'storage': 'ram', 'yaml': 'services: {}', 'password': 'right', 'extra': 'dropped'}
+            self.assertEqual(c.post('/v1/compose/deploy', json=ok).json(), {'ok': True})
+            self.assertEqual(c.post('/v1/compose/deploy', json={**ok, 'password': 'wrong'}).status_code, 403)
+            self.assertEqual(c.post('/v1/compose/deploy', json={'project': 'web'}).status_code, 400)
+            self.assertEqual(c.get('/v1/compose/status').json(), {'phase': 'Ready'})
+            self.assertTrue(c.get('/v1/compose/storage').json()['ram'])
+        self.assertNotIn('extra', sent[0])
+        self.assertFalse(sent[0]['restore'])
+
+    def test_file_ops_and_tickets(self):
+        a, b = self.client({('POST', '/v1/files/list'): (200, {'path': '', 'entries': []}),
+                            ('POST', '/v1/files/stat'): lambda body, raw: (200, {'kind': 'file', 'name': 'a.txt'}) if body['path'] == 'a.txt' else (400, {'error': 'Not found: /nope'})})
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.post('/v1/files/list', json={'path': ''}).json()['entries'], [])
+            self.assertEqual(c.post('/v1/files/chmod', json={}).status_code, 404)
+            self.assertEqual(c.post('/v1/files/ticket', json={'path': 'nope'}).status_code, 400)
+            t = c.post('/v1/files/ticket', json={'path': 'a.txt'}).json()['ticket']
+            self.assertIn(t, main.TICKETS)
+            self.assertEqual(c.get('/v1/files/download?ticket=wrong').status_code, 401)
+            main.TICKETS[t] = main.TICKETS[t][:4] + (0,)  # expired
+            self.assertEqual(c.get('/v1/files/download?ticket=' + t).status_code, 401)
+            self.assertNotIn(t, main.TICKETS)  # single use
+            self.assertEqual(c.put('/v1/files/upload?dir=&name=a', content=b'x').status_code, 503)
+
+    def test_verify(self):
+        a, b = self.client({('POST', '/internal/verify'): lambda body, raw: (200, {'ok': raw == b'pw'})})
+        with a, b, TestClient(main.app) as c:
+            self.assertTrue(c.post('/internal/verify', content=b'pw').json()['ok'])
+            for bad in (b'', b'pw\n', b'x' * 513):
+                self.assertFalse(c.post('/internal/verify', content=bad).json()['ok'])
+
+    def test_app_edit_route(self):
+        a, b = self.client({})
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.post('/v1/apps', json={'key': 'c:web', 'title': 'Web'}).json(), {'ok': True})
+            self.assertEqual(apps.load_custom()['c:web']['title'], 'Web')
+            self.assertEqual(c.post('/v1/apps', json={'key': 'c:web', 'scheme': 'ftp'}).status_code, 400)
+            self.assertEqual(c.post('/v1/apps', content=b'[]').status_code, 400)
+            self.assertEqual(c.post('/v1/apps', json={'key': 'c:web', 'reset': True}).json(), {'ok': True})
+
+
+if __name__ == '__main__':
+    unittest.main()

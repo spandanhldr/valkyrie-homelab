@@ -12,17 +12,19 @@ The project is a private monorepo with separate deployment workflows for indepen
 New server? Two steps:
 
 1. **[01 · Install Alpine Linux](docs/01-alpine-install.md)** in diskless mode (boot USB, `setup-alpine`, admin user, fixed LAN IP).
-2. **[Run the Valkyrie installer](alpine/README.md)**: copy the sibling `alpine/`, `backend/` and `system-agent/` folders to the server and run `doas sh alpine/install.sh` from their parent folder. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the dashboard, the secure HTTPS console, the virtual machine manager and the file manager in the right order.
+2. **[Run the Valkyrie installer](alpine/README.md)**: copy the sibling `alpine/`, `backend/` and `system-agent/` folders to the server and run `doas sh alpine/install.sh` from their parent folder. It asks for your hostname, admin user, IP and GitHub repository, then installs Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console and the virtual machine host in the right order.
 
 The guides below explain each part in depth, and how to do it by hand.
 
 | Guide | What you will accomplish |
 | --- | --- |
-| [**Installer** · alpine/README.md](alpine/README.md) | One guided (or config-file driven) install of everything below on a fresh diskless Alpine. Re-runnable for adding components and updating the console. |
+| [**Installer** · alpine/README.md](alpine/README.md) | One guided (or config-file driven) install of everything below on a fresh diskless Alpine. Re-runnable for adding components, updating, and moving a server from the old services. |
 | [01 · Install Alpine Linux](docs/01-alpine-install.md) | Prepare the boot USB, connect Wi-Fi or Ethernet, configure SSH, admin access, mDNS and persistent settings. |
 | [02 · Install Docker and Portainer](docs/02-docker-portainer.md) | Start Docker automatically, install USB-backed Portainer and verify container management. |
-| [03 · Install the homepage and CI/CD](docs/03-homepage-cicd.md) | Connect the private GitHub repository, deploy Django on port 80, enable deployment logs and update from master. |
-| [04 · Install and use the Docker installer](alpine/installer/README.md) | Complete installer setup and upgrades, copyable examples, password authentication, RAM/USB/SSD preparation, reboot restore, terminal, power controls, and troubleshooting. |
+| [03 · Homepage and CI/CD](docs/03-homepage-cicd.md) | Connect the private GitHub repository, publish dashboard releases, read deployment logs and customize app cards. |
+| [Core services](alpine/core/README.md) | System agent and Backend API: what they do, install, verify, migration from the old services, troubleshooting. |
+| [04 · Console, Docker install, terminal and power](alpine/console/README.md) | HTTPS sign-in, session security, Compose installs on RAM/USB/SSD, reboot restore, terminal, reboot and power-off. |
+| [Virtual machines](alpine/vm/README.md) | QEMU/KVM, Windows, networking modes, browser console. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
 If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
@@ -48,67 +50,56 @@ These are the reference server's values and appear in the examples. Your server 
 
 | Service | Address | Where it runs |
 | --- | --- | --- |
-| SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
-| Homepage | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | PAM login, HTTPS gateway 443; Django on loopback 80 |
-| Live host resources | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage, GPU (when available) and network cards above Apps; VMs and Containers are below Apps ([details](docs/03-homepage-cicd.md#live-host-resources)) |
-| Apps | [https://valkyrie.local/#overview](https://valkyrie.local/#overview) | Compact auto-discovered web app cards with automatic logos; use the card edit button to rename, change logo, port/path or hide ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
-| Deployment logs | [https://valkyrie.local/#deployments](https://valkyrie.local/#deployments) | Homepage sidebar |
+| SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 (SFTP for WinSCP/FileZilla) |
+| Dashboard | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | nginx 443 → session gateway; sign in with the Alpine password of bubun |
+| Live host resources | [#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage, GPU (when available) and network cards; VMs and containers below Apps ([details](docs/03-homepage-cicd.md#live-host-resources)) |
+| Apps | [#overview](https://valkyrie.local/#overview) | Auto-discovered web app cards with logos; rename, change logo, port/path or hide ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
+| Docker install | [#docker](https://valkyrie.local/#docker) | Compose upload to RAM, USB or SSD with reboot restore ([guide](alpine/console/README.md#5-install-your-first-docker-application)) |
+| Files | [#files](https://valkyrie.local/#files) | The admin user's home folder: previews, copy/move, drag-and-drop folder uploads, downloads |
+| Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
+| Terminal | Header terminal button | tmux shell as bubun, reconnectable ([details](alpine/console/README.md#4-terminal)) |
+| Reboot / power off | Header buttons | Each asks for the password again |
+| Deployment logs | [#deployments](https://valkyrie.local/#deployments) | Homepage release history |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
-| Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
-| Virtual machines | [Integrated view](https://valkyrie.local/#vms) or [direct](https://valkyrie.local:9446/) | QEMU/KVM manager: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
-| Files | [Integrated view](https://valkyrie.local/#files) or [direct](https://valkyrie.local:9447/) | Full-window desktop-style file manager with auto-deployed frontend for the admin user's home: Places, icon/details/compact views, copy/cut/paste, previews and uploads ([guide](alpine/files/README.md)) |
-| Browser terminal | Dashboard bottom panel or [direct](https://valkyrie.local:9445/) | Shared console login; private ttyd Unix socket and reconnectable tmux |
-| Reboot / power off | [Reboot](https://valkyrie.local:9444/power/reboot) / [Power off](https://valkyrie.local:9444/power/poweroff) | Confirm each action with the current Alpine administrator password |
 
-The existing hostname remains `valkyrie.local` for the dashboard, terminal, installer and applications. Configure LAN DNS or a client hosts entry for it if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
-
-## Backend API and System Agent
-
-The Alpine dependency names are `py3-fastapi`, `uvicorn` and `py3-psutil`. See the [dependency troubleshooting guide](alpine/services/README.md#apk-dependency-not-found) if APK cannot select a package.
-
-The optional [Backend API and System Agent](alpine/services/README.md) retains Django and the signed-in HTTPS gateway while introducing a dedicated unprivileged FastAPI service and Go privileged agent on private Unix sockets. The migration covers login verification, resource metrics, Docker inventory and fixed reboot/power-off execution. Power operations still require fresh password verification on the trusted Compose service; only that root service can invoke the agent power endpoint. Compose deployment, VM, file and terminal operations retain their existing implementations in the backend source tree. No new LAN port or hostname is required. The installer saves the components to the USB; the privileged agent is never installed via homepage CI/CD. The [backend](backend/README.md) and [system agent](system-agent/README.md) are independent top-level source projects with separate test/build workflows; Alpine-specific installation and OpenRC wiring live in [alpine/services/](alpine/services/README.md).
+Everything except SSH and Portainer goes through the one HTTPS address; the old ports 9444–9447 are retired. Configure LAN DNS or a client hosts entry for `valkyrie.local` if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
 
 ## How it works
 
+Valkyrie has four layers, each with only the rights it needs:
+
 ```mermaid
 flowchart TD
-  USB["Boot USB · Alpine, APK cache, saved releases"] --> OS["Alpine Linux · RAM"]
-  OS --> Docker["Docker Engine"]
-  OS --> Host["OpenRC homepage launcher"]
-  Git["GitHub master"] --> CI["GitHub Actions · test + publish"]
-  CI --> Published["deploy/homepage"]
-  Published --> Host
-  Host --> Web["Django · port 80"]
-  Gateway["HTTPS dashboard · port 443"] --> Web
-  Docker --> Portainer["Portainer · port 9443"]
-  Docker --> Installer["Compose installer and power controls · port 9444"]
-  OS --> Terminal["Authenticated browser terminal · port 9445"]
-  Installer --> Storage["RAM / USB / mounted SSD"]
+  Browser["Browser"] -->|"HTTPS 443"| Gateway["nginx + session gateway"]
+  Gateway -->|"pages"| Django["Django frontend · valhome · 127.0.0.1:80"]
+  Gateway -->|"/__valkyrie/api/v1"| API["Backend API · FastAPI · valapi"]
+  API -->|"private Unix socket"| Agent["System agent · Go · root"]
+  Agent --> Alpine["Alpine Linux · Docker · QEMU · files · PAM"]
+  Agent -->|"runs and updates"| Django
+  Git["GitHub master"] --> CI["GitHub Actions · test + publish"] --> Published["deploy/homepage"] --> Agent
 ```
 
-The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The compact fixed 40-pixel header includes terminal, reboot, power-off and a user account menu with Sign out. The [secure console setup](alpine/installer/README.md#13-secure-integrated-dashboard) retains the existing hostname and verifies bubun using PAM. A path-scoped HttpOnly cookie plus a companion credential held in the dashboard browser origin protect the session. The terminal receives a separate proof using a short-lived one-use ticket through an origin-checked bridge; possession of a cookie alone is not sufficient on another port. Session identifiers and proof hashes are held in RAM. The existing HTTP homepage redirects after setup. A login lasts up to 24 hours (eight hours idle), but a service/host restart or sign-out revokes it. The terminal runs as bubun using a protected Unix socket and attaches to the user's named tmux session; it survives browser disconnects, not host reboots. Sign-out disconnects the terminal, not its tmux processes. Reboot, shutdown and Compose installation still require fresh password confirmation. Trusted host infrastructure upgrades are manual, never a homepage CI/CD side effect. The sidebar lists Overview, Files, Docker install, Virtual machines and Deployment logs in that order; all icons follow the navigation text color and the sidebar can collapse to a 48px icon-only rail, with the preference saved in the browser. See [dashboard navigation](docs/03-homepage-cicd.md#collapsible-navigation).
+- **Django** serves only HTML pages and static files. The browser calls the API directly through the gateway.
+- **Backend API** (unprivileged `valapi`) collects metrics, discovers apps, keeps app card edits and answers every dashboard request. It cannot touch the host itself.
+- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory, Compose installs, files and terminal as bubun, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
+- **Homepage releases** come from your fork's `deploy/homepage` branch through a read-only deploy key. The agent checks every two minutes, health-checks a new release, keeps the last two on the USB and rolls back a broken one. The homepage branch can never install or run root services; those are installed only by you, over SSH ([core](alpine/core/README.md)).
+
+Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Docker install, Virtual machines and Deployment logs and can collapse to an icon rail ([navigation](docs/03-homepage-cicd.md#collapsible-navigation)).
 
 ## Repository map
 
 | Path | Responsibility |
 | --- | --- |
-| [homepage/](homepage/) | Dashboard source, automatic service discovery, favicon, deployment API and tests |
-| [backend/](backend/) | Unprivileged FastAPI application, metrics, and separately installed trusted gateway, deployment, authentication, Compose, file, terminal and VM components |
-| [system-agent/](system-agent/) | Privileged Go agent, independent Go module and tests |
-| [alpine/services/](alpine/services/) | Alpine-specific installation, source staging and OpenRC definitions for the API and agent |
-| [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
-| [alpine/README.md](alpine/README.md) | **Start here for server setup**: guided installer, config-file installs, re-runs and troubleshooting |
-| [homepage/files-ui.html](homepage/files-ui.html) | File manager frontend, automatically deployed with the homepage |
-| [alpine/files/](alpine/files/README.md) | Alpine setup and OpenRC for the trusted file manager ([source](backend/files/)) |
-| [alpine/vm/](alpine/vm/README.md) | Alpine QEMU/KVM, VT-x/IOMMU setup and bridge helper ([manager source](backend/virtualization/)) |
-| [alpine/install.sh](alpine/install.sh) | Guided/unattended installer that runs the component scripts below in order with your values |
+| [homepage/](homepage/) | Django frontend: dashboard pages (overview, files, VMs, Docker install, terminal), static libraries (xterm.js), tests. Auto-deployed. |
+| [backend/](backend/README.md) | Backend API (`valkyrie_api/`), session gateway (`gateway/`), PAM helper (`authentication/`), tests |
+| [system-agent/](system-agent/README.md) | Privileged Go agent (independent Go module, standard library only) |
+| [alpine/](alpine/README.md) | **Start here for server setup**: installer and the `core`, `homepage`, `console` and `vm` component scripts |
 | [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |
-| [alpine/setup.sh](alpine/setup.sh) | First-time installation of the trusted homepage launcher |
 | [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
-| [alpine/installer/README.md](alpine/installer/README.md) | Complete install/usage guide for the HTTPS Compose uploader, PAM authentication, browser terminal, power controls and project restore |
+| [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage test and publication pipeline |
-| [.github/workflows/backend.yml](.github/workflows/backend.yml) | Independent Backend API test pipeline (no trusted-service deployment) |
-| [.github/workflows/system-agent.yml](.github/workflows/system-agent.yml) | Independent Go agent build/test pipeline (no trusted-service deployment) |
+| [.github/workflows/backend.yml](.github/workflows/backend.yml) | Backend API and gateway tests, installer syntax and Alpine package check (no deployment) |
+| [.github/workflows/system-agent.yml](.github/workflows/system-agent.yml) | Go agent build and tests (no deployment) |
 | [projects/](projects/) | Future independent applications |
 | [docs/](docs/) | Setup, administration and recovery wiki |
 
@@ -121,8 +112,8 @@ The local launcher polls GitHub approximately every two minutes, checks a candid
 
 ## Verification
 
-After completing the guides, test SSH, the homepage, Portainer, the deployment log, browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
+After completing the guides, test SSH, the dashboard, Portainer, the deployment log, files, the browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
-The documentation reflects the existing Alpine host configuration and repository implementation. The full clean-install sequence still requires a practical test on a spare USB or VM before treating it as a disaster-recovery rehearsal.
+The four-layer stack was tested end to end in a simulated environment (real agent, API, Django, gateway and nginx; fake Docker; QEMU without KVM). A real Alpine install, reboot, the move from the old services, KVM/Windows/TPM, bridge networking and the live GitHub download still need a practical test on the server or a spare USB before treating this as a disaster-recovery rehearsal.
 
 

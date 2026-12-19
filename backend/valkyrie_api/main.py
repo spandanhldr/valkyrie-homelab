@@ -1,0 +1,555 @@
+"""Valkyrie Backend API (FastAPI, runs as valapi).
+
+Browser requests arrive only through the signed-in HTTPS gateway, which forwards
+/__valkyrie/api/v1/* here as /v1/*. Anything privileged is asked of the system agent.
+Routes under /internal/ are never forwarded by the gateway.
+"""
+import asyncio
+import json
+import os
+import socket
+import stat
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+
+import mimetypes
+import secrets
+import time
+from urllib.parse import quote
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, StreamingResponse
+import uvicorn
+
+from . import agent, apps, discovery, metrics, settings
+
+INVENTORY = {'docker': {'available': False, 'containers': []}, 'vms': None}
+
+
+def docker():
+    try:
+        status, data = agent.call('GET', '/v1/docker/containers', timeout=8)
+        if status == 200 and data.get('available') is True and isinstance(data.get('containers'), list):
+            return data
+    except (OSError, ValueError, agent.http.client.HTTPException):
+        pass
+    return {'available': False, 'containers': []}
+
+
+def vm_status():
+    try:
+        status, data = agent.call('GET', '/v1/vms', timeout=8)
+        if status == 200 and isinstance(data.get('vms'), list):
+            return {'fresh': True, 'vms': data['vms']}
+    except (OSError, ValueError, agent.http.client.HTTPException):
+        pass
+    return None
+
+
+def refresh_inventory(stop):
+    while not stop.is_set():
+        INVENTORY['docker'] = docker()
+        INVENTORY['vms'] = vm_status()
+        stop.wait(5)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    settings.STATE.mkdir(mode=0o700, exist_ok=True)
+    # All psutil samples use the same worker, keeping delta counters valid.
+    executor = ThreadPoolExecutor(max_workers=1)
+    loop = asyncio.get_running_loop()
+    app.state.metrics = None
+    stop = threading.Event()
+    threads = [threading.Thread(target=refresh_inventory, args=(stop,), daemon=True),
+               threading.Thread(target=discovery.run, args=(stop, lambda: INVENTORY['docker'], lambda: INVENTORY['vms']), daemon=True)]
+    for t in threads:
+        t.start()
+
+    async def sample():
+        while True:
+            try:
+                app.state.metrics = await loop.run_in_executor(executor, metrics.system)
+            except Exception:
+                app.state.metrics = None
+            await asyncio.sleep(2)
+
+    task = asyncio.create_task(sample())
+    try:
+        yield
+    finally:
+        stop.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        executor.shutdown(wait=True, cancel_futures=True)
+        await agent.close()
+
+
+app = FastAPI(title="Valkyrie Backend API", version="2", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def no_cache(request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.exception_handler(agent.AgentError)
+async def agent_error(request, exc):
+    return JSONResponse({"ok": False, "error": exc.message}, status_code=exc.status)
+
+
+try:
+    import aiohttp
+
+    @app.exception_handler(aiohttp.ClientError)
+    async def agent_stream_error(request, exc):
+        return JSONResponse({"ok": False, "error": "The Valkyrie system agent is not running. "
+                             "Check `doas rc-service valkyrie-agent status`."}, status_code=503)
+except ImportError:  # pragma: no cover
+    pass
+
+
+def fail(status, message):
+    return JSONResponse({"ok": False, "error": message}, status_code=status)
+
+
+async def read_json(request, limit):
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise ValueError("Request too large.")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise ValueError("Expected JSON.")
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object.")
+    return data
+
+
+# ------------------------------------------------------------- read-only ---
+@app.get("/v1/health")
+def health():
+    try:
+        status, data = agent.call("GET", "/v1/health", timeout=5)
+        ok = status == 200 and data.get("ok") is True
+    except (OSError, ValueError, agent.http.client.HTTPException):
+        ok = False
+    return JSONResponse({"version": 2, "ok": ok, "agent": ok}, status_code=200 if ok else 503)
+
+
+@app.get("/v1/metrics")
+async def host_metrics():
+    return app.state.metrics
+
+
+@app.get("/v1/docker/containers")
+def containers():
+    return INVENTORY['docker']
+
+
+@app.get("/v1/overview")
+async def overview():
+    snap = discovery.snapshot()
+    built, _ = await asyncio.to_thread(apps.build, snap['services'], INVENTORY['docker'], INVENTORY['vms'])
+    return {"version": 2, "title": snap['title'], "system": app.state.metrics, "docker": INVENTORY['docker'],
+            "vms": INVENTORY['vms'], "apps": built, "scanned_at": snap['scanned_at'], "error": snap['error'],
+            "editable": True}
+
+
+@app.get("/v1/deployments")
+def deployments():
+    return agent.require("GET", "/v1/deployments")
+
+
+# ------------------------------------------------------------- app cards ---
+@app.get("/v1/apps/logos")
+def logos():
+    _, found = apps.build(discovery.snapshot()['services'], INVENTORY['docker'], INVENTORY['vms'])
+    return {"logos": found}
+
+
+@app.get("/v1/apps/icons")
+def icons(q: str = ""):
+    return {"icons": apps.search(q[:40]), "library": bool(apps.icon_index())}
+
+
+@app.post("/v1/apps")
+async def edit_app(request: Request):
+    try:
+        data = await read_json(request, 400 * 1024)
+        await asyncio.to_thread(apps.update, data)
+    except (ValueError, TypeError) as exc:
+        return fail(400, str(exc) or "Invalid request.")
+    except OSError:
+        return fail(500, "Could not save the change.")
+    return {"ok": True}
+
+
+# ----------------------------------------------------------------- power ---
+@app.post("/v1/power")
+async def power(request: Request):
+    """Reboot or power off. The agent verifies the password itself before acting."""
+    try:
+        data = await read_json(request, 2048)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    action, password = data.get("action"), data.get("password")
+    if action not in ("reboot", "poweroff") or not isinstance(password, str):
+        return fail(400, "Choose reboot or power off and enter your password.")
+    await asyncio.to_thread(agent.require, "POST", "/v1/power", {"action": action, "password": password}, timeout=30)
+    return {"ok": True}
+
+
+# --------------------------------------------------------------- compose ---
+@app.get("/v1/compose/storage")
+def compose_storage():
+    return agent.require("GET", "/v1/compose/storage")
+
+
+@app.get("/v1/compose/status")
+def compose_status():
+    return agent.require("GET", "/v1/compose/status")
+
+
+@app.post("/v1/compose/deploy")
+async def compose_deploy(request: Request):
+    """Upload a Compose file. The agent checks the password and runs docker compose."""
+    try:
+        data = await read_json(request, 300 * 1024)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    body = {"project": data.get("project"), "storage": data.get("storage"), "restore": bool(data.get("restore")),
+            "yaml": data.get("yaml"), "password": data.get("password")}
+    if not all(isinstance(body[k], str) for k in ("project", "storage", "yaml", "password")):
+        return fail(400, "Choose a project name, storage and Compose file, and enter your password.")
+    await asyncio.to_thread(agent.require, "POST", "/v1/compose/deploy", body, timeout=30)
+    return {"ok": True}
+
+
+# ----------------------------------------------------------------- files ---
+FILE_OPS = {"list", "mkdir", "rename", "delete", "move", "copy", "exists", "preview"}
+TICKETS = {}  # one-time download links: ticket -> (path, kind, name, inline, expiry)
+MEDIA = ("image/", "video/", "audio/")
+
+
+@app.post("/v1/files/{op}")
+async def file_op(op: str, request: Request):
+    if op == "ticket":
+        return await file_ticket(request)
+    if op not in FILE_OPS:
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 1 << 20)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    return await asyncio.to_thread(agent.require, "POST", "/v1/files/" + op, data, timeout=600)
+
+
+async def file_ticket(request):
+    """Downloads are plain browser navigations, which cannot carry the dashboard proof.
+    The page asks for a 30-second single-use ticket first (with the proof)."""
+    try:
+        data = await read_json(request, 8192)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    path = data.get("path")
+    if not isinstance(path, str):
+        return fail(400, "Invalid path.")
+    info = await asyncio.to_thread(agent.require, "POST", "/v1/files/stat", {"path": path})
+    now = time.monotonic()
+    for t, v in list(TICKETS.items()):
+        if v[4] < now:
+            del TICKETS[t]
+    if len(TICKETS) > 64:
+        TICKETS.pop(next(iter(TICKETS)))
+    ticket = secrets.token_urlsafe(24)
+    TICKETS[ticket] = (path, info.get("kind"), info.get("name") or "download", bool(data.get("inline")), now + 30)
+    return {"ticket": ticket}
+
+
+@app.get("/v1/files/download")
+async def file_download(ticket: str = ""):
+    entry = TICKETS.pop(ticket, None)
+    if not entry or entry[4] < time.monotonic():
+        return fail(401, "Download link expired. Try again.")
+    path, kind, name, inline, _ = entry
+    op = "zip" if kind == "dir" else "read"
+    s = await agent.session()
+    upstream = await s.get("http://agent/v1/files/" + op, params={"path": path})
+    if upstream.status != 200:
+        body = await upstream.read()
+        upstream.release()
+        try:
+            return fail(upstream.status, json.loads(body).get("error") or "Download failed.")
+        except ValueError:
+            return fail(502, "Download failed.")
+    headers = {}
+    if op == "zip":
+        mime, disposition = "application/zip", "attachment"
+        name += ".zip"
+    else:
+        guessed = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        safe = inline and guessed.startswith(MEDIA) and guessed != "image/svg+xml"
+        mime, disposition = (guessed, "inline") if safe else ("application/octet-stream", "attachment")
+        if upstream.headers.get("Content-Length"):
+            headers["Content-Length"] = upstream.headers["Content-Length"]
+    headers["Content-Disposition"] = f"{disposition}; filename*=UTF-8''{quote(name)}"
+
+    async def body():
+        try:
+            async for chunk in upstream.content.iter_chunked(1 << 16):
+                yield chunk
+        finally:
+            upstream.release()
+    return StreamingResponse(body(), media_type=mime, headers=headers)
+
+
+@app.put("/v1/files/upload")
+async def file_upload(request: Request, dir: str = "", name: str = "", replace: str = "0", mtime: str = ""):
+    length = request.headers.get("content-length", "")
+    if not length.isdigit():
+        return fail(411, "Length required.")
+    params = {"dir": dir, "name": name, "replace": "1" if replace == "1" else "0"}
+    if mtime.isdigit():
+        params["mtime"] = mtime
+    s = await agent.session()
+    async with s.put("http://agent/v1/files/upload", params=params, data=request.stream(),
+                     headers={"Content-Length": length, "Content-Type": "application/octet-stream"}) as r:
+        try:
+            data = await r.json(content_type=None)
+        except ValueError:
+            data = {}
+        if r.status != 200:
+            return fail(r.status, data.get("error") or "Upload failed.")
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------- VMs ---
+VM_NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,30}")
+VM_ACTIONS = {"start", "shutdown", "stop", "reset", "edit", "delete"}
+
+
+@app.get("/v1/vms")
+def vms():
+    return agent.require("GET", "/v1/vms", timeout=15)
+
+
+@app.post("/v1/vms")
+async def vm_create(request: Request):
+    try:
+        data = await read_json(request, 65536)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    await asyncio.to_thread(agent.require, "POST", "/v1/vms", data, timeout=120)
+    return {"ok": True}
+
+
+@app.post("/v1/vms/{name}/{action}")
+async def vm_action(name: str, action: str, request: Request):
+    if not VM_NAME.fullmatch(name) or action not in VM_ACTIONS:
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 65536) if action in ("edit", "delete") else None
+    except ValueError as exc:
+        return fail(400, str(exc))
+    await asyncio.to_thread(agent.require, "POST", f"/v1/vms/{name}/{action}", data if data is not None else {}, timeout=60)
+    INVENTORY['vms'] = await asyncio.to_thread(vm_status)
+    return {"ok": True}
+
+
+@app.post("/v1/isos/{action}")
+async def iso_action(action: str, request: Request):
+    if action not in ("check", "delete"):
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    return await asyncio.to_thread(agent.require, "POST", "/v1/isos/" + action, data)
+
+
+@app.put("/v1/isos/upload")
+async def iso_upload(request: Request, store: str = "", name: str = ""):
+    length = request.headers.get("content-length", "")
+    if not length.isdigit():
+        return fail(411, "Length required.")
+    s = await agent.session()
+    async with s.put("http://agent/v1/isos/upload", params={"store": store, "name": name}, data=request.stream(),
+                     headers={"Content-Length": length, "Content-Type": "application/octet-stream"}) as r:
+        data = await r.json(content_type=None)
+        if r.status != 200:
+            return fail(r.status, data.get("error") or "Upload failed.")
+    return {"ok": True}
+
+
+@app.websocket("/v1/vms/{name}/console")
+async def vm_console(ws: WebSocket, name: str):
+    """noVNC speaks websocket; the agent gives a raw VNC byte stream. Relay both ways."""
+    if not VM_NAME.fullmatch(name):
+        await ws.close(code=1008)
+        return
+    try:
+        reader, writer = await asyncio.open_unix_connection(settings.AGENT_SOCKET)
+    except OSError:
+        await ws.close(code=1011)
+        return
+    try:
+        writer.write(f"GET /v1/vms/{name}/vnc HTTP/1.1\r\nHost: agent\r\nConnection: Upgrade\r\nUpgrade: vnc\r\n\r\n".encode())
+        await writer.drain()
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
+        if not head.startswith(b"HTTP/1.1 101"):
+            await ws.close(code=1011, reason="Console unavailable. Start the VM first.")
+            return
+        protocols = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol="binary" if "binary" in protocols else None)
+
+        async def to_vm():
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    return
+                data = msg.get("bytes") or (msg.get("text") or "").encode()
+                writer.write(data)
+                await writer.drain()
+
+        async def to_browser():
+            while True:
+                data = await reader.read(262144)
+                if not data:
+                    return
+                await ws.send_bytes(data)
+
+        tasks = [asyncio.create_task(to_vm()), asyncio.create_task(to_browser())]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, WebSocketDisconnect):
+        pass
+    finally:
+        writer.close()
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass
+
+
+# -------------------------------------------------------------- terminal ---
+@app.websocket("/v1/terminal")
+async def terminal(ws: WebSocket, cols: int = 100, rows: int = 30):
+    """Browser terminal: binary/text frames are keystrokes, {"type":"resize"} resizes.
+    The agent runs the administrator's tmux session in a PTY."""
+    try:
+        reader, writer = await asyncio.open_unix_connection(settings.AGENT_SOCKET)
+    except OSError:
+        await ws.close(code=1011)
+        return
+    try:
+        cols, rows = max(2, min(cols, 1000)), max(2, min(rows, 500))
+        writer.write(f"GET /v1/terminal?cols={cols}&rows={rows} HTTP/1.1\r\nHost: agent\r\n"
+                     "Connection: Upgrade\r\nUpgrade: valkyrie-pty\r\n\r\n".encode())
+        await writer.drain()
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
+        if not head.startswith(b"HTTP/1.1 101"):
+            await ws.close(code=1011, reason="Terminal unavailable.")
+            return
+        protocols = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol="valkyrie-terminal" if "valkyrie-terminal" in protocols else None)
+
+        def frame(kind, payload):
+            return bytes([kind]) + len(payload).to_bytes(2, "big") + payload
+
+        async def keys():
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    return
+                if msg.get("bytes") is not None:
+                    data = msg["bytes"]
+                    for i in range(0, len(data), 65535):
+                        writer.write(frame(0, data[i:i + 65535]))
+                elif msg.get("text"):
+                    try:
+                        m = json.loads(msg["text"])
+                        if m.get("type") == "resize":
+                            c, r = int(m["cols"]), int(m["rows"])
+                            if 2 <= c <= 1000 and 2 <= r <= 500:
+                                writer.write(frame(1, c.to_bytes(2, "big") + r.to_bytes(2, "big")))
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        pass
+                await writer.drain()
+
+        async def screen():
+            while True:
+                data = await reader.read(65536)
+                if not data:
+                    return
+                await ws.send_bytes(data)
+
+        tasks = [asyncio.create_task(keys()), asyncio.create_task(screen())]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, WebSocketDisconnect):
+        pass
+    finally:
+        writer.close()
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass
+
+
+# -------------------------------------------------------------- internal ---
+def verify(password):
+    try:
+        status, data = agent.call("POST", "/internal/verify", raw=password, timeout=15)
+        return status == 200 and data.get("ok") is True
+    except (OSError, ValueError, agent.http.client.HTTPException):
+        return False
+
+
+@app.post("/internal/verify")
+async def internal_verify(request: Request):
+    # Only the trusted gateway can reach this socket, and it never forwards /internal/.
+    password = bytearray()
+    try:
+        async for chunk in request.stream():
+            if len(password) + len(chunk) > 512:
+                return JSONResponse({"ok": False}, status_code=400)
+            password.extend(chunk)
+        if not password or any(c in password for c in (0, 10, 13)):
+            return {"ok": False}
+        return {"ok": await asyncio.to_thread(verify, bytes(password))}
+    finally:
+        password[:] = b"\0" * len(password)
+
+
+def main():
+    if os.geteuid() == 0:
+        raise SystemExit("Backend must not run as root")
+    os.umask(0o077)
+    path = settings.API_SOCKET
+    if os.path.lexists(path):
+        info = os.lstat(path)
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid():
+            raise SystemExit("Unexpected API socket")
+        os.unlink(path)
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.bind(path)
+    os.chmod(path, 0o600)
+    sock.listen(64)
+    try:
+        uvicorn.Server(uvicorn.Config(app, access_log=False, proxy_headers=False,
+                                      limit_concurrency=64, timeout_keep_alive=5)).run(sockets=[sock])
+    finally:
+        sock.close()
+        os.unlink(path)

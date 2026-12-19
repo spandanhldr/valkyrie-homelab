@@ -78,7 +78,8 @@ body{padding-top:40px}
 .terminal-actions a,.terminal-actions button{display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:#b9cde2;text-decoration:none}
 .terminal-actions button:hover,.terminal-actions a:hover{background:#203247;color:#e7edf7}
 .terminal-actions button:focus-visible,.terminal-actions a:focus-visible{outline:2px solid var(--accent)}
-#terminalFrame{border:0;flex:1;width:100%;min-height:0;background:#080e17}
+#terminalScreen{flex:1;width:100%;min-height:0;background:#080e17;padding:4px 0 0 8px;overflow:hidden}#terminalScreen .xterm{height:100%}
+#terminalStatus{position:absolute;inset:36px 0 0;display:grid;place-items:center;margin:0;color:var(--muted);background:#080e17cc;font-size:13px}
 @media(max-width:520px){.terminal-hint{display:none}:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
 
 .account{position:relative}
@@ -222,16 +223,15 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 .ed .switch small{display:block;color:var(--muted);font-size:12px}
 .ed .edfoot{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line)}
 .ed .edfoot .err{color:#ffb28b;font-size:12px;flex:1}.ed .edfoot .reset{margin-right:auto;background:transparent;border-color:transparent;color:var(--muted)}
-.ed .edfoot .save{background:#1f4f73;border-color:#2c6a98}.ed .edfoot .save:hover{background:#246089}
+.ed .edfoot .save{background:#1f4f73;border-color:#2c6a98}.ed .edfoot .save.danger{background:#6b2a33;border-color:#985663}.ed .edfoot .save.danger:hover{background:#7d313b}.ed .pwicon{background:#44252c;color:#ffd0d0;display:grid;place-items:center}.ed .pwicon svg{width:22px;height:22px}.ed .edfoot .save:hover{background:#246089}
 @media(max-width:520px){.ed .row{grid-template-columns:1fr}.ed .seg{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
 <div class="hosttools" aria-label="Host actions">
-<a id="filesDirect" href="https://{{ host }}:9447/" rel="noreferrer" title="Open standalone file manager" aria-label="Open standalone file manager" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <a id="terminalButton" href="#overview/terminal" title="Open terminal panel" aria-label="Open terminal panel" aria-controls="terminalPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
-<a id="rebootButton" href="https://{{ host }}:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
-<a id="poweroffButton" class="shutdown" href="https://{{ host }}:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
+<a id="rebootButton" href="#" role="button" title="Restart server" aria-label="Restart server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
+<a id="poweroffButton" class="shutdown" href="#" role="button" title="Power off server" aria-label="Power off server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
 <div class="account" id="account" hidden>
 <button type="button" id="accountButton" title="User account" aria-label="User account" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg></button>
 <div class="account-menu" id="accountMenu" hidden><span class="muted">Signed in as</span><strong id="accountName">administrator</strong><form id="signoutForm" method="post" action="/__valkyrie/logout"><button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m11-8h6v16h-6"/></svg>Sign out</button></form></div>
@@ -276,29 +276,22 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <button type="button" class="wmore" id="ctMore" hidden></button></section>
 </div>
 </section>
-<section id="dockerView" class="frameview" hidden>
-<header><div><h2>Docker install</h2><p class="muted">Deploy a Compose project using the server administrator password.</p></div><div class="actions"><a id="dockerDirect" href="https://{{ host }}:9444/" rel="noreferrer">Open directly</a></div></header>
-<p class="frame-help">If the panel is blocked, verify the installer certificate and service using {% if repo %}<a href="https://github.com/{{ repo }}/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>{% else %}the setup guide in <code>alpine/installer/README.md</code>{% endif %}.</p>
-<iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
-</section>
-<section id="vmView" class="frameview" hidden>
-<header><div><h2>Virtual machines</h2><p class="muted">Create, start and use QEMU/KVM virtual machines. Changes need the server administrator password.</p></div><div class="actions"><a id="vmDirect" href="https://{{ host }}:9446/" rel="noreferrer">Open directly</a></div></header>
-<p class="frame-help">If the panel stays empty, install the <code>vm</code> component with the installer and check <code>doas rc-service valkyrie-vm status</code>.</p>
+{% include "views/docker.html" %}
+<section id="vmView" class="frameview" aria-label="Virtual machines" hidden>
 <iframe id="vmFrame" title="Virtual machine manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section>
 <section id="filesView" class="frameview" aria-label="Files" hidden>
 <iframe id="filesFrame" title="File manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>
-<div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Signed in with your console account · tmux survives disconnects</span>
+<div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Your admin account · the tmux session keeps running when you close this</span>
 <div class="terminal-actions">
-<a id="terminalDirect" href="https://{{ host }}:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
 <button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
 <button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
-<iframe id="terminalFrame" title="Valkyrie tmux terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
-</section><dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
+<div id="terminalScreen" role="application" aria-label="Terminal"></div><p id="terminalStatus" role="status" hidden></p>
+</section>{% include "views/power.html" %}<dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
 <div class="edhead"><div class="icon" id="edIcon"></div><div><h2 id="edTitle">Edit app</h2><p id="edSub"></p></div><button type="button" class="x" id="edClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
 <div class="edbody">
 <fieldset><legend>Card</legend><div class="row"><label>Name<input id="edName" maxlength="40" autocomplete="off"></label><label>Category<input id="edCat" maxlength="30" list="edCats" autocomplete="off"><datalist id="edCats"></datalist></label></div></fieldset>
@@ -336,12 +329,6 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
 })();
 if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
  // Opened by LAN IP (mDNS unavailable): the installer certificate also covers the server IP.
- const ipOrigin='https://'+location.hostname+':9444';
- $('dockerDirect').href=ipOrigin+'/';
- $('vmDirect').href='https://'+location.hostname+':9446/';
- $('filesDirect').href='https://'+location.hostname+':9447/';
- $('rebootButton').href=ipOrigin+'/power/reboot';
- $('poweroffButton').href=ipOrigin+'/power/poweroff';
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -357,7 +344,7 @@ async function loadLogos(){
   const missing=items.some(x=>x.logo&&!logos[x.logo]);
   if(!missing||Date.now()-logoFetch<15000)return;
   logoFetch=Date.now();
-  try{const r=await authFetch('api/logos/');if(r.ok){Object.assign(logos,(await r.json()).logos||{});render();}}catch(e){}
+  try{const r=await authFetch('api/v1/apps/logos');if(r.ok){Object.assign(logos,(await r.json()).logos||{});render();}}catch(e){}
 }
 function render(){
   const q=$('search').value.trim().toLowerCase(),f=$('filter').value,grid=$('grid');grid.replaceChildren();
@@ -405,7 +392,7 @@ async function edSearch(q){
   if(!q.trim()){lib.replaceChildren();$('edLibHint').textContent='Type a name to search the logo library.';return;}
   $('edLibHint').textContent='Searching…';
   try{
-    const r=await authFetch('api/icons/?q='+encodeURIComponent(q.replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,40)));
+    const r=await authFetch('api/v1/apps/icons?q='+encodeURIComponent(q.replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,40)));
     const data=await r.json();if(seq!==searchSeq)return;
     if(!r.ok)throw Error(data.error||'Search failed');
     lib.replaceChildren();
@@ -444,7 +431,7 @@ function openEditor(x){
 async function saveApp(body){
   $('edSave').disabled=true;$('edErr').textContent='Saving…';
   try{
-    const r=await authFetch('api/apps/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r=await authFetch('api/v1/apps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     let data={};try{data=await r.json();}catch(e){}
     if(r.status===401){location.replace('/');return;}
     if(r.status===404||r.status===405)throw Error('The secure console is too old to save edits. On the server rerun alpine/install.sh and choose homepage.');
@@ -552,7 +539,7 @@ function renderContainers(info){
   const panel=$('ctPanel');panel.hidden=!info;if(!info)return;
   const note=$('ctNote'),grid=$('ctGrid'),more=$('ctMore');
   if(!info.available){grid.replaceChildren();more.hidden=true;note.hidden=false;$('ctCount').textContent='';
-    note.textContent='Container details need the updated launcher: run the installer and answer y to “homepage: Update its files”.';return;}
+    note.textContent='Docker is not answering. Check `doas rc-service docker status` on the server.';return;}
   const all=[...info.containers].sort((a,b)=>(a.state!=='running')-(b.state!=='running')||a.name.localeCompare(b.name));
   const running=all.filter(c=>c.state==='running'),stopped=all.length-running.length;
   $('ctCount').textContent=running.length+' running · '+all.length+' total';
@@ -570,7 +557,7 @@ function renderContainers(info){
       card.append(m);}
     const tags=element('div','vmtags');tags.append(element('span',null,shortImage(c.image)));
     if(c.project&&c.project!==c.name)tags.append(element('span',null,c.project));
-    for(const p of c.ports){if(p.proto==='tcp'&&run){const a=element('a',null,':'+p.host);a.href=`http://${location.hostname}:${p.host}/`;a.target='_blank';a.rel='noopener noreferrer';a.title=`Port ${p.host} → ${p.guest} in the container`;tags.append(a);}
+    for(const p of c.ports){if(p.proto==='tcp'&&run&&!p.local){const a=element('a',null,':'+p.host);a.href=`http://${location.hostname}:${p.host}/`;a.target='_blank';a.rel='noopener noreferrer';a.title=`Port ${p.host} → ${p.guest} in the container`;tags.append(a);}
       else tags.append(element('span',null,':'+p.host+'/'+p.proto));}
     const s=c.status.replace(/^Up /,'up ').replace(/\s*\((healthy|unhealthy|health: starting)\)/i,'');
     if(s)tags.append(element('span',null,s));
@@ -602,22 +589,17 @@ function renderSystem(sys){
   renderGpu(sys.gpu||[]);
   $('uptime').textContent=duration(sys.uptime);
 }
-// Upgrade independently of the trusted host services. Older installations keep the legacy feed.
-async function backendOverview(){
- if(!secureDashboard)return null;
- try{const r=await authFetch('api/v1/overview');if(!r.ok)return null;return await r.json();}catch(e){return null;}
+// Every number on the overview comes from the Backend API (FastAPI → Go agent).
+function apiMissing(r,data){
+  return r.status===503&&/api component/i.test(data?.error||'');
 }
-function mergeInventory(live,legacy){
- if(!live||!live.available||!Array.isArray(live.containers))return legacy;
- const old=new Map((legacy?.containers||[]).map(c=>[c.name,c]));
- return {available:true,containers:live.containers.map(c=>{
-   const prev=old.get(c.name),same=prev&&prev.image===c.image&&prev.state===c.state;
-   return {...c,cpu:same?prev.cpu:null,mem:same?prev.mem:null,mem_limit:same?prev.mem_limit:null};
- })};
-}
-async function update(){if(fetching)return;fetching=true;try{const [r,backend]=await Promise.all([authFetch('api/services/'),backendOverview()]);if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.apps||[];editable=!!data.editable&&secureDashboard;
+async function update(){if(fetching)return;fetching=true;try{
+const r=await authFetch('api/v1/overview');if(r.status===401){location.replace('/');return;}
+let data={};try{data=await r.json();}catch(e){}
+if(!r.ok)throw Error(apiMissing(r,data)?data.error:(data.error||'The Backend API did not answer. Check `doas rc-service valkyrie-api status`.'));
+items=data.apps||[];editable=!!data.editable&&secureDashboard;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(backend?.system||data.system||null);renderVms(data.vms);renderContainers(mergeInventory(backend?.docker,data.containers));render();loadLogos();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.docker);render();loadLogos();}catch(e){$('error').textContent=e.message||'Unable to refresh dashboard.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
 const repo='{{ repo|escapejs }}';
 function commitLink(sha,label){
@@ -654,7 +636,7 @@ async function getLogs(){
   if(loadingLogs||$('logs').hidden)return;
   loadingLogs=true;$('reloadLogs').disabled=true;
   try{
-    const r=await authFetch('api/deployments/');
+    const r=await authFetch('api/v1/deployments');
     if(r.status===401){location.replace('/');return;}
     if(!r.ok)throw Error();
     const data=await r.json();records=data.records;
@@ -666,7 +648,6 @@ async function getLogs(){
 }
 const secureHost='{{ host }}';
 const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
-const adminOrigin=port=>'https://'+secureHost+':'+port;
 const proofKey='valkyrie.dashboard.proof.v2';
 function authFetch(path,options={}){
   if(!secureDashboard){
@@ -723,13 +704,43 @@ function terminalState(){
   $('terminalMinimize').title=minLabel;$('terminalMinimize').setAttribute('aria-label',minLabel);
   $('terminalExpand').title=maxLabel;$('terminalExpand').setAttribute('aria-label',maxLabel);
 }
+/* Terminal: xterm.js here, a websocket to the Backend API, a PTY with tmux in the agent. */
+let term=null,termSocket=null,termFit=null;
+function loadAsset(tag,attrs){return new Promise((ok,fail)=>{const e=document.createElement(tag);Object.assign(e,attrs);e.onload=ok;e.onerror=fail;document.head.append(e);});}
+async function xtermReady(){
+  if(window.Terminal&&window.FitAddon)return;
+  await loadAsset('link',{rel:'stylesheet',href:'/__valkyrie/static/xterm/xterm.css'});
+  await loadAsset('script',{src:'/__valkyrie/static/xterm/xterm.js'});
+  await loadAsset('script',{src:'/__valkyrie/static/xterm/addon-fit.js'});
+}
+function terminalMessage(text){$('terminalStatus').textContent=text;$('terminalStatus').hidden=!text;}
+async function connectTerminal(){
+  terminalMessage('Connecting…');
+  try{await xtermReady();}catch(e){terminalMessage('Could not load the terminal. Refresh the page.');return;}
+  if(!term){
+    term=new Terminal({cursorBlink:true,fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',fontSize:13,
+      theme:{background:'#080e17',foreground:'#d7e3f1',cursor:'#73c8fa',selectionBackground:'#2a4a66'},scrollback:5000});
+    termFit=new FitAddon.FitAddon();term.loadAddon(termFit);term.open($('terminalScreen'));
+    term.onData(d=>{if(termSocket&&termSocket.readyState===1)termSocket.send(new TextEncoder().encode(d));});
+    term.onResize(({cols,rows})=>{if(termSocket&&termSocket.readyState===1)termSocket.send(JSON.stringify({type:'resize',cols,rows}));});
+    new ResizeObserver(()=>{if(terminalOpen&&!terminalMinimized)try{termFit.fit();}catch(e){}}).observe($('terminalScreen'));
+  }
+  try{termFit.fit();}catch(e){}
+  let proof='';try{proof=localStorage.getItem(proofKey)||'';}catch(e){}
+  const ws=new WebSocket(`wss://${location.host}/__valkyrie/api/v1/terminal?cols=${term.cols}&rows=${term.rows}`,['valkyrie-terminal','valkyrie.'+proof]);
+  ws.binaryType='arraybuffer';termSocket=ws;
+  ws.onopen=()=>{terminalMessage('');term.focus();};
+  ws.onmessage=e=>term.write(typeof e.data==='string'?e.data:new Uint8Array(e.data));
+  ws.onclose=()=>{if(termSocket===ws){termSocket=null;if(terminalOpen)terminalMessage('Disconnected. The tmux session is still running. Close and reopen the terminal to reconnect.');}};
+}
+function disconnectTerminal(){if(termSocket){const ws=termSocket;termSocket=null;ws.close();}terminalMessage('');if(term){term.reset();}}
 function openTerminal(){
   if(!secureDashboard){
     location.assign('https://'+secureHost+'/#'+currentView()+'/terminal');
     return;
   }
   if(!terminalOpen){
-    $('terminalFrame').src=adminOrigin(9445)+'/';
+    connectTerminal();
     terminalOpen=true;
   }
   terminalMinimized=false;terminalState();
@@ -739,8 +750,18 @@ $('terminalMinimize').onclick=()=>{terminalMinimized=!terminalMinimized;terminal
 $('terminalExpand').onclick=()=>{terminalExpanded=!terminalExpanded;terminalMinimized=false;terminalState();};
 $('terminalClose').onclick=()=>{
   terminalOpen=false;terminalMinimized=false;terminalExpanded=false;
-  $('terminalFrame').removeAttribute('src');terminalState();$('terminalButton').focus();
+  disconnectTerminal();terminalState();$('terminalButton').focus();
 };
+// Files and VMs are full pages served by Django; they run in same-origin frames and
+// call the Backend API with this page's session (window.authFetch).
+const framesLoaded=new Set();
+async function loadFrame(frame,page,label){
+  if(framesLoaded.has(page))return;framesLoaded.add(page);
+  try{const r=await authFetch('dashboard/'+page);if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error();
+    $(frame).srcdoc=await r.text();
+  }catch(e){framesLoaded.delete(page);$(frame).srcdoc='<p style="font:14px system-ui;color:#ffb28b;padding:20px">Could not load '+label+'. Refresh to retry.</p>';}
+}
+const loadFiles=()=>loadFrame('filesFrame','files','the file manager');
 function navigate(){
   const view=currentView(),terminalRequested=location.hash.endsWith('/terminal');
   if((view==='docker'||view==='vms'||view==='files'||terminalRequested)&&!secureDashboard){
@@ -752,9 +773,8 @@ function navigate(){
   $('dockerView').hidden=view!=='docker';
   $('vmView').hidden=view!=='vms';
   $('filesView').hidden=view!=='files';
-  document.documentElement.classList.toggle('frame-mode',['docker','vms','files'].includes(view));
+  document.documentElement.classList.toggle('frame-mode',['vms','files'].includes(view));
   document.documentElement.classList.toggle('files-mode',view==='files');
-  $('filesDirect').hidden=view!=='files';
   for(const [key,id] of [['overview','homeTab'],['deployments','logTab'],['docker','installTab'],['vms','vmTab'],['files','filesTab']]){
     if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
@@ -762,9 +782,9 @@ function navigate(){
   document.title=prefix+$('brand').textContent;
   if(view==='deployments')getLogs();
   else if(view==='overview')update();
-  else if(view==='vms'){if(!$('vmFrame').hasAttribute('src'))$('vmFrame').src=adminOrigin(9446)+'/embedded';}
-  else if(view==='files'){if(!$('filesFrame').hasAttribute('src'))$('filesFrame').src=adminOrigin(9447)+'/embedded';}
-  else if(!$('dockerFrame').hasAttribute('src'))$('dockerFrame').src=adminOrigin(9444)+'/embedded';
+  else if(view==='vms')loadFrame('vmFrame','vms','the VM manager');
+  else if(view==='files')loadFiles();
+  else if(view==='docker')window.dockerView.open();
   if(terminalRequested){openTerminal();history.replaceState(null,'','#'+view);}
 }
 $('logSearch').oninput=renderLogs;$('logFilter').onchange=renderLogs;

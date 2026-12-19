@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en" class="embedded"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Virtual machines · Valkyrie</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e7edf7;background:#0b111b;font-size:13px;line-height:1.45;--muted:#9cacc1;--line:#263344;--panel:#131d2a;--accent:#73c8fa;--ok:#69d3a0;--warn:#f4c775;--bad:#ff8f86;--vm:#b58cff}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{padding:20px 24px;max-width:1360px}
+.embedded main{padding:0;max-width:none}.embedded header>div:first-child{display:none}.embedded header{justify-content:flex-end;margin-bottom:10px}
+h1{font-size:24px;letter-spacing:-.035em;margin:0}h2{font-size:15px;margin:0}p{margin:0}
+.muted{color:var(--muted)}small{color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;color:inherit;background:#0f1824;border:1px solid var(--line);border-radius:7px;padding:6px 10px;min-height:32px}
+button{cursor:pointer;background:#182536;display:inline-flex;align-items:center;gap:6px}button:hover{border-color:var(--accent)}
+button.primary{background:#1d4561;border-color:#2c6a91;color:#d8f0ff}button.danger:hover{border-color:var(--bad);color:#ffd0cc}
+button:disabled{opacity:.45;cursor:not-allowed}
+svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.caps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.cap{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:100px;padding:4px 10px;font-size:12px}
+.cap i{width:7px;height:7px;border-radius:50%;background:var(--ok)}.cap.warn i{background:var(--warn)}.cap.off i{background:#5d6b7d}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px}
+.vm{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.vm::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:#2a3748}
+.vm.running::before{background:linear-gradient(90deg,var(--vm),var(--accent))}
+.vm-top{display:flex;align-items:center;gap:10px}
+.vm-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:#2a2242;color:#d6c3ff;flex:none}.vm-icon svg{width:18px;height:18px}
+.vm-name{font-size:15px;font-weight:700;letter-spacing:-.01em}.vm-sub{font-size:12px;color:var(--muted)}
+.state{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8c9aab}
+.state i{width:8px;height:8px;border-radius:50%;background:#5d6b7d}
+.running .state{color:var(--ok)}.running .state i{background:var(--ok);box-shadow:0 0 0 0 #69d3a080;animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.meters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.meter span{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.meter b{color:#e7edf7;font-weight:650}
+.bar{height:5px;border-radius:5px;background:#1f2c3c;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;width:0;background:var(--vm);border-radius:5px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.tags{display:flex;flex-wrap:wrap;gap:5px}.tag{font-size:11px;padding:2px 7px;border-radius:5px;background:#1d2a3b;color:#b8c8dc}
+.tag a{color:var(--accent);text-decoration:none}.tag.kvm{background:#143c34;color:#84e3b6}.tag.win{background:#16304d;color:#8fd0ff}.tag.tcg{background:#4a3a1c;color:#f4c775}
+.actions{display:flex;flex-wrap:wrap;gap:6px}.actions button{padding:5px 9px;min-height:30px;font-size:12px}
+.err{color:#ffb28b;font-size:12px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--muted)}
+section+section{margin-top:22px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap}
+table{width:100%;border-spacing:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{background:#182435;color:#acbfd6;font-size:12px}td{background:var(--panel)}tr:last-child td{border-bottom:0}
+.lock{max-width:420px;margin:40px auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;display:grid;gap:12px}
+.lock .vm-icon{width:44px;height:44px}
+label{display:grid;gap:5px;font-size:12px;color:var(--muted)}label.inline{display:flex;align-items:center;gap:8px;color:#d4deea}
+dialog{background:#111a26;color:inherit;border:1px solid #334256;border-radius:14px;padding:0;width:min(560px,94vw);box-shadow:0 20px 60px #000a}
+dialog::backdrop{background:#04080ecc}dialog form{padding:18px;display:grid;gap:12px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}label input:not([type=radio]):not([type=checkbox]),label select{width:100%;min-width:0}
+input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
+.seg label{display:grid;grid-template-columns:16px 1fr;column-gap:10px;row-gap:2px;align-items:start;align-content:start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#0f1824;cursor:pointer;transition:border-color .15s,background .15s}
+.seg label:hover{border-color:#3a5068}.seg label:has(input:checked){border-color:var(--accent);background:#132b40}
+.seg label:has(input:disabled){opacity:.45;cursor:not-allowed}.seg input{margin-top:1px}
+.seg b{font-size:13px;font-weight:600;color:#e7edf7}.seg em{grid-column:2;font-style:normal;font-size:11.5px;line-height:1.35;color:var(--muted)}
+.fieldset-title{font-size:12px;color:var(--muted)}.check{display:flex;align-items:center;gap:10px;font-size:13px;color:#d4deea;cursor:pointer;padding:2px 0}
+.hint{font-size:12px;color:var(--muted)}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
+.foot{display:flex;justify-content:flex-end;gap:8px}
+.upcard{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:4px 0 14px}
+.upcard .vm-icon{width:36px;height:36px;grid-row:span 3}.upcard .vm-icon svg{width:18px;height:18px}
+.upname{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uppct{font-weight:700;font-variant-numeric:tabular-nums;color:#d6c3ff}
+.uptrack{grid-column:2/-1;height:6px;border-radius:6px;background:#1f2c3c;overflow:hidden;margin:4px 0}
+.uptrack i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--vm),var(--accent));transition:width .4s}
+.upstats{grid-column:2;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.upcard button{grid-column:3;grid-row:3;justify-self:end}
+#console{position:fixed;inset:0;background:#05080d;z-index:100;display:flex;flex-direction:column}
+#console[hidden]{display:none}
+#console .bar2{height:40px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#101925;border-bottom:1px solid #334256}
+#console .bar2 strong{margin-right:auto}#screen{flex:1;min-height:0}
+#toast{position:fixed;right:16px;bottom:16px;background:#1b2a3b;border:1px solid #334256;border-radius:10px;padding:10px 14px;max-width:420px;z-index:120}
+@media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}dialog{width:calc(100vw - 16px);max-width:none;margin:8px auto}dialog form{padding:14px;gap:10px}.seg{grid-template-columns:1fr}.fwd{grid-template-columns:78px minmax(0,1fr) minmax(0,1fr) 32px}.row{grid-template-columns:repeat(2,minmax(0,1fr))}.row:has(#f_cpus){grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style></head><body><main>
+<header><div><small style="letter-spacing:.17em;font-weight:750;color:var(--vm)">QEMU · KVM</small><h1>Virtual machines</h1></div>
+<div class="actions" id="topActions">
+<button id="newVm" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New VM</button>
+</div></header>
+
+
+
+<div id="app">
+<div class="caps" id="caps"></div>
+<section><div class="section-head"><h2>Machines</h2><small id="summary"></small></div><div class="grid" id="vms"></div></section>
+<section><div class="section-head"><h2>Installation media (ISO)</h2>
+<div class="actions"><select id="isoStore" aria-label="ISO storage"></select><label class="inline" style="cursor:pointer"><span class="muted" style="font-size:12px">Upload .iso</span><input type="file" id="isoFile" accept=".iso" style="max-width:230px"></label></div></div>
+<div class="upcard" id="isoProgress" hidden role="status">
+<div class="vm-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg></div>
+<span class="upname" id="isoName"></span><span class="uppct" id="isoPct">0%</span>
+<div class="uptrack"><i id="isoBar"></i></div>
+<span class="upstats" id="isoText">Starting…</span><button type="button" class="danger" id="isoCancel">Cancel upload</button></div>
+<table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th></th></tr></thead><tbody id="isos"></tbody></table>
+<p class="hint" style="margin-top:8px">Large ISOs can also be copied over SSH into <code>/mnt/ssd/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
+</section>
+</div>
+
+<dialog id="editor"><form id="form" autocomplete="off">
+<h2 id="formTitle">New virtual machine</h2>
+<div role="radiogroup" aria-labelledby="osTitle"><span class="fieldset-title" id="osTitle">Operating system</span><div class="seg" id="osModes">
+<label><input type="radio" name="os" value="linux" checked><b>Linux / other</b><em>Virtio disk and network, fastest</em></label>
+<label><input type="radio" name="os" value="windows"><b>Windows 10 / 11</b><em>UEFI, Secure Boot, TPM 2.0, drivers built in</em></label></div>
+<div class="hint" id="winHint" hidden style="margin-top:6px"></div></div>
+<div class="row"><label>Name<input id="f_name" required pattern="[a-z0-9][a-z0-9\-]{0,30}" placeholder="ubuntu-server"></label>
+<label>Storage<select id="f_storage"></select></label></div>
+<div class="row"><label>CPUs<input id="f_cpus" type="number" min="1" value="2" required></label>
+<label>Memory (MiB)<input id="f_memory" type="number" min="128" step="128" value="2048" required></label>
+<label>Disk (GiB)<input id="f_disk" type="number" min="1" value="20" required></label></div>
+<div class="row"><label>Boot ISO<select id="f_iso"></select></label>
+<label>Firmware<select id="f_firmware"><option value="bios">BIOS (SeaBIOS)</option><option value="uefi">UEFI (OVMF)</option></select></label></div>
+<div role="radiogroup" aria-labelledby="netTitle"><span class="fieldset-title" id="netTitle">Network</span><div class="seg" id="netModes">
+<label><input type="radio" name="net" value="nat" checked><b>NAT</b><em>Private address, reach it through forwarded ports</em></label>
+<label><input type="radio" name="net" value="bridge"><b>Bridge</b><em>Own address from your router · Ethernet</em></label>
+<label><input type="radio" name="net" value="routed"><b>Routed LAN IP</b><em>Own address you choose · works on Wi-Fi</em></label>
+<label><input type="radio" name="net" value="none"><b>No network</b><em>Isolated, no connection</em></label></div></div>
+<div id="natBox"><div class="hint" style="margin-bottom:2px">Reach services in the VM through the server's address. Example: host 2222 → guest 22 for SSH.</div>
+<div id="fwds" style="display:grid;gap:6px;margin-top:6px"></div><button type="button" id="addFwd" style="margin-top:6px">Add port forward</button></div>
+<div id="bridgeBox" class="hint" hidden></div>
+<div id="routedBox" hidden><label>LAN IP for this VM<input id="f_ip" placeholder="192.168.1.150"></label>
+<div class="hint" id="routedHint"></div></div>
+<label class="check"><input type="checkbox" id="f_autostart">Start automatically when the server boots</label>
+<div class="err" id="formErr" role="alert"></div>
+<div class="foot"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Create</button></div>
+</form></dialog>
+
+<div id="console" hidden><div class="bar2"><strong id="consoleTitle">Console</strong>
+<button id="cad" title="Send Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+<button id="full" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+<button id="closeConsole"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>Close</button></div><div id="screen"></div></div>
+<div id="toast" hidden role="status"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// Runs inside the signed-in dashboard (same origin): every action goes to the Backend API,
+// which asks the system agent. No separate password or port.
+const host=window.parent;
+let caps=null,data={vms:[],isos:[]},editing=null,timer=0,rfb=null;
+const icon={play:'<path d="M7 5l12 7-12 7z"/>',power:'<path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
+ screen:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>',reset:'<path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/>'};
+const svg=n=>`<svg viewBox="0 0 24 24">${icon[n]}</svg>`;
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function bytes(n){if(n==null)return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return (n>=100||!i?Math.round(n):n.toFixed(1))+' '+u[i];}
+function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000);}
+function proof(){try{return localStorage.getItem('valkyrie.dashboard.proof.v2')||'';}catch(e){return '';}}
+const ROUTES=[[/^\/api\/list$/,()=>['GET','api/v1/vms']],[/^\/api\/create$/,()=>['POST','api/v1/vms']],
+ [/^\/api\/iso\/(check|delete)$/,m=>['POST','api/v1/isos/'+m[1]]],[/^\/api\/vm\/([a-z0-9-]+)\/([a-z]+)$/,m=>['POST',`api/v1/vms/${m[1]}/${m[2]}`]]];
+async function api(path,body={}){
+ let method='POST',target='';
+ for(const [re,fn] of ROUTES){const m=path.match(re);if(m){[method,target]=fn(m);break;}}
+ if(!target)throw Error('Unknown action');
+ let r;
+ try{r=await host.authFetch(target,method==='GET'?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+ catch(e){throw Error('Connection to the server failed.');}
+ let d={};try{d=await r.json();}catch(e){}
+ if(r.status===401){host.location.replace('/');throw Error('Signed out.');}
+ if(!r.ok)throw Error(d.error||'The request failed ('+r.status+').');
+ return d;
+}
+function open_(){refresh();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},3000);}
+
+async function refresh(){
+ try{data=await api('/api/list');caps=data.caps;render();}catch(e){toast(e.message);}
+}
+function cap(text,state){const c=el('span','cap '+(state||''));c.append(el('i'),text);return c;}
+function render(){
+ const c=caps;$('caps').replaceChildren(
+  c.kvm?cap('KVM hardware acceleration'):cap(c.cpu_virt?'KVM unavailable: load kvm module (re-run installer)':'No VT-x/AMD-V: enable it in the BIOS · VMs run slowly','warn'),
+  cap('IOMMU '+(c.iommu?'on':'off'),c.iommu?'':'off'),
+  cap(c.cpus+' CPUs · '+bytes(c.mem_available)+' RAM free'),
+  cap('SSD '+(c.stores.ssd?'available':'not mounted'),c.stores.ssd?'':'off'),
+  cap(c.bridge?'Bridge br0 ready':'No bridge (Ethernet only)',c.bridge?'':'off'),
+  ...(c.net.uplink?[cap('Network '+c.net.uplink+(c.net.wireless?' · Wi-Fi':' · wired'))]:[]));
+ const grid=$('vms');grid.replaceChildren();
+ const running=data.vms.filter(v=>v.state!=='stopped').length;
+ $('summary').textContent=data.vms.length?`${running} running · ${data.vms.length} total`:'';
+ if(!data.vms.length){const e=el('div','empty');e.append(el('p',null,'No virtual machines yet.'),el('p','muted','Upload an installer ISO below, then choose New VM.'));grid.append(e);}
+ for(const v of data.vms)grid.append(card(v));
+ const iso=$('isos');iso.replaceChildren();
+ for(const i of data.isos){const tr=el('tr');const b=el('button','danger');b.innerHTML=svg('trash')+'Delete';
+  b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('/api/iso/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
+  const td=el('td');td.append(b);tr.append(el('td',null,i.name),el('td',null,i.store.toUpperCase()),el('td',null,bytes(i.size)),td);iso.append(tr);}
+ if(!data.isos.length){const tr=el('tr'),td=el('td','muted','No ISO files yet.');td.colSpan=4;tr.append(td);iso.append(tr);}
+ const st=$('isoStore');const prev=st.value;st.replaceChildren(...['ssd','ram'].filter(k=>c.stores[k]).map(k=>{const o=el('option',null,k==='ssd'?'SSD':'RAM (temporary)');o.value=k;return o;}));if(prev)st.value=prev;
+}
+function card(v){
+ const on=v.state!=='stopped',c=el('article','vm '+(on?'running':''));
+ const top=el('div','vm-top'),ic=el('div','vm-icon');ic.innerHTML=svg('screen');
+ const t=el('div');t.append(el('div','vm-name',v.name),el('div','vm-sub',`${v.cpus} vCPU · ${bytes(v.memory*1048576)} memory · ${v.disk_gb} GiB disk on ${v.storage==='ssd'?'SSD':'RAM'}`));
+ const s=el('span','state');s.append(el('i'),v.state);top.append(ic,t,s);c.append(top);
+ if(on){const m=el('div','meters');
+  for(const [label,val,pct] of [['CPU',v.cpu==null?'—':v.cpu+'%',v.cpu||0],['Memory',bytes(v.rss),v.rss?Math.min(100,v.rss/(v.memory*1048576)*100):0]]){
+   const d=el('div','meter'),h=el('span');h.append(label,el('b',null,val));const b=el('div','bar'),i=el('i');i.style.width=pct+'%';b.append(i);d.append(h,b);m.append(d);}
+  c.append(m);}
+ const tags=el('div','tags');
+ if(on)tags.append(el('span','tag '+v.accel,v.accel==='kvm'?'KVM':'Emulated (slow)'));
+ const n=v.network||{};
+ if(n.mode==='nat'){tags.append(el('span','tag','NAT'));for(const f of n.forwards||[]){const g=el('span','tag');const a=el('a',null,`${f.host} → ${f.guest}/${f.proto}`);a.href=`http://${location.hostname}:${f.host}/`;a.target='_blank';a.rel='noopener';g.append(a);tags.append(g);}}
+ else if(n.mode==='routed')tags.append(el('span','tag','LAN '+n.ip+' (routed)'));
+ else if(n.mode==='bridge')tags.append(el('span','tag','Bridged · DHCP from router'));
+ else tags.append(el('span','tag','No network'));
+ if(v.iso)tags.append(el('span','tag','ISO '+v.iso.split(':')[1]));
+ if(v.os==='windows')tags.append(el('span','tag win','Windows'));
+ if(v.firmware==='uefi')tags.append(el('span','tag',v.secure_boot?'UEFI · Secure Boot':'UEFI'));
+ if(v.tpm)tags.append(el('span','tag','TPM 2.0'));
+ if(v.autostart)tags.append(el('span','tag','Autostart'));
+ c.append(tags);
+ if(v.error)c.append(el('div','err',v.error));
+ const a=el('div','actions');
+ const btn=(label,ic,fn,cls)=>{const b=el('button',cls||'');b.innerHTML=svg(ic)+label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){toast(e.message)}finally{b.disabled=false;refresh();}};a.append(b);};
+ if(!on){btn('Start','play',async()=>{await api(`/api/vm/${v.name}/start`);
+   if(v.iso&&caps.console){if(v.os==='windows')toast('Windows setup: press any key in the console when it says "Press any key to boot from CD or DVD".');
+    setTimeout(()=>openConsole(v.name).catch(e=>toast(e.message)),700);}},'primary');btn('Edit','edit',()=>openEditor(v));
+  btn('Delete','trash',async()=>{const n=prompt(`Delete ${v.name} and its disk permanently? Type the name to confirm.`);if(n)await api(`/api/vm/${v.name}/delete`,{confirm:n});},'danger');}
+ else{btn('Console','screen',()=>openConsole(v.name),'primary');btn('Shut down','power',()=>api(`/api/vm/${v.name}/shutdown`));
+  btn('Reset','reset',async()=>{if(confirm('Hard-reset '+v.name+'? Unsaved work in the VM is lost.'))await api(`/api/vm/${v.name}/reset`);});
+  btn('Force off','stop',async()=>{if(confirm('Force '+v.name+' off like pulling the plug?'))await api(`/api/vm/${v.name}/stop`);},'danger');}
+ c.append(a);return c;
+}
+
+/* ---- editor ---- */
+function fwdRow(f={proto:'tcp',host:'',guest:''}){
+ const r=el('div','fwd');const p=el('select');for(const x of ['tcp','udp']){const o=el('option',null,x.toUpperCase());o.value=x;p.append(o);}p.value=f.proto;
+ const h=el('input');h.type='number';h.min=1024;h.max=65535;h.placeholder='Host port';h.value=f.host;
+ const g=el('input');g.type='number';g.min=1;g.max=65535;g.placeholder='Guest port';g.value=f.guest;
+ const x=el('button');x.type='button';x.innerHTML='<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';x.onclick=()=>r.remove();
+ r.append(p,h,g,x);$('fwds').append(r);
+}
+$('addFwd').onclick=()=>fwdRow();
+function netMode(){return document.querySelector('input[name=net]:checked').value;}
+function osMode(){return document.querySelector('input[name=os]:checked').value;}
+const touched=new Set();for(const id of ['f_cpus','f_memory','f_disk'])$(id).addEventListener('input',()=>touched.add(id));
+function showOs(){
+ const win=osMode()==='windows',c=caps;
+ if(!editing)$('f_firmware').value=win?'uefi':($('f_firmware').dataset.user||'bios');
+ $('f_firmware').disabled=win||!!editing;
+ $('winHint').hidden=!win;
+ if(win){
+  const yes=(ok,t)=>(ok?'✓ ':'✗ ')+t;
+  $('winHint').textContent=[yes(c.uefi,'UEFI'),yes(c.secure_boot,'Secure Boot'),yes(c.tpm,'TPM 2.0'),'✓ SATA disk + Intel network (no driver disk needed)'].join(' · ')
+   +((!c.secure_boot||!c.tpm)?' — Windows 11 setup checks for Secure Boot and TPM; see the guide for the workaround, or re-run the installer.':'');
+  if(!editing){
+   if(!touched.has('f_cpus'))$('f_cpus').value=Math.min(4,c.cpus);
+   if(!touched.has('f_memory'))$('f_memory').value=4096;
+   if(!touched.has('f_disk'))$('f_disk').value=64;
+   if(!$('f_name').value)$('f_name').placeholder='windows-11';
+  }
+ }else if(!editing){
+  if(!touched.has('f_memory')&&$('f_memory').value==='4096')$('f_memory').value=2048;
+  if(!touched.has('f_disk')&&$('f_disk').value==='64')$('f_disk').value=20;
+  $('f_name').placeholder='ubuntu-server';
+ }
+}
+for(const r of document.querySelectorAll('input[name=os]'))r.onchange=showOs;
+$('f_firmware').addEventListener('change',()=>{$('f_firmware').dataset.user=$('f_firmware').value;});
+function showNet(){const m=netMode();$('natBox').hidden=m!=='nat';$('bridgeBox').hidden=m!=='bridge';$('routedBox').hidden=m!=='routed';}
+for(const r of document.querySelectorAll('input[name=net]'))r.onchange=showNet;
+function openEditor(v){
+ editing=v||null;const c=caps;$('formErr').textContent='';
+ $('formTitle').textContent=v?'Edit '+v.name:'New virtual machine';$('save').textContent=v?'Save':'Create';
+ for(const id of ['f_name','f_storage','f_disk','f_firmware'])$(id).disabled=!!v;
+ $('f_storage').replaceChildren(...['ssd','ram'].map(k=>{const o=el('option',null,k==='ssd'?'SSD · persistent':'RAM · lost at reboot');o.value=k;o.disabled=!c.stores[k];return o;}));
+ $('f_storage').value=c.stores.ssd?'ssd':'ram';
+ $('f_iso').replaceChildren(el('option',null,'None (boot from disk)'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+i.store.toUpperCase());o.value=i.id;return o;}));$('f_iso').options[0].value='';
+ $('f_cpus').max=c.cpus;$('f_firmware').querySelector('[value=uefi]').disabled=!c.uefi;
+ $('f_name').value=v?v.name:'';$('f_cpus').value=v?v.cpus:Math.min(2,c.cpus);$('f_memory').value=v?v.memory:2048;$('f_disk').value=v?v.disk_gb:20;
+ $('f_iso').value=v?v.iso:(data.isos[0]?.id||'');$('f_firmware').value=v?v.firmware:'bios';$('f_autostart').checked=v?v.autostart:false;
+ const n=v?.network||{mode:'nat',forwards:[]};
+ document.querySelector(`input[name=net][value=${n.mode}]`).checked=true;
+ document.querySelector('input[name=net][value=bridge]').disabled=!c.bridge;
+ $('bridgeBox').textContent=c.bridge?'The VM joins your LAN through br0 and gets an address from your router, like any other device.':'Bridge needs wired Ethernet and br0. Create it once with: doas sh /tmp/valkyrie-setup/vm/bridge.sh <interface>';
+ $('routedHint').textContent=`Choose a free address in ${c.net.subnet||'your LAN'} outside your router's DHCP pool. The server answers for it on ${c.net.uplink||'the uplink'}${c.net.wireless?' (Wi-Fi)':''} and hands it to the VM by DHCP. LAN discovery/broadcasts (e.g. mDNS) do not reach the VM.`;
+ $('f_ip').value=n.ip||'';$('fwds').replaceChildren();(n.forwards||[]).forEach(fwdRow);showNet();
+ touched.clear();delete $('f_firmware').dataset.user;
+ document.querySelector(`input[name=os][value=${v?.os==='windows'?'windows':'linux'}]`).checked=true;
+ for(const r of document.querySelectorAll('input[name=os]'))r.disabled=!!v;
+ showOs();
+ $('editor').showModal();(v?$('f_cpus'):$('f_name')).focus();
+}
+$('newVm').onclick=()=>openEditor(null);$('cancel').onclick=()=>$('editor').close();
+$('form').onsubmit=async e=>{
+ e.preventDefault();$('formErr').textContent='';$('save').disabled=true;
+ const body={name:$('f_name').value,storage:$('f_storage').value,cpus:+$('f_cpus').value,memory:+$('f_memory').value,disk_gb:+$('f_disk').value,
+  iso:$('f_iso').value,firmware:$('f_firmware').value,autostart:$('f_autostart').checked,os:osMode(),
+  network:{mode:netMode(),ip:$('f_ip').value.trim(),forwards:[...$('fwds').children].map(r=>({proto:r.children[0].value,host:+r.children[1].value,guest:+r.children[2].value})).filter(f=>f.host&&f.guest)}};
+ try{await api(editing?`/api/vm/${editing.name}/edit`:'/api/create',body);$('editor').close();toast(editing?'Saved.':'Created '+body.name+'. Press Start, then Console to install the OS.');refresh();}
+ catch(err){$('formErr').textContent=err.message;}finally{$('save').disabled=false;}
+};
+
+/* ---- ISO upload ---- */
+$('isoFile').onchange=async()=>{
+ const f=$('isoFile').files[0];if(!f)return;
+ const name=f.name.replace(/[^A-Za-z0-9._-]/g,'-').replace(/^[^A-Za-z0-9]+/,'').replace(/\.ISO$/,'.iso');
+ if(!/\.iso$/.test(name)){toast('Choose an .iso file.');$('isoFile').value='';return;}
+ try{await api('/api/iso/check',{store:$('isoStore').value,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';return;}
+ const x=new XMLHttpRequest();x.open('PUT','/__valkyrie/api/v1/isos/upload?'+new URLSearchParams({store:$('isoStore').value,name}));
+ x.setRequestHeader('X-Valkyrie-Proof',proof());x.setRequestHeader('Content-Type','application/octet-stream');
+ $('isoName').textContent=name+' → '+($('isoStore').value==='ssd'?'SSD':'RAM');$('isoPct').textContent='0%';$('isoBar').style.width='0';
+ $('isoText').textContent='Starting…';$('isoProgress').hidden=false;$('isoFile').disabled=true;$('isoStore').disabled=true;
+ const samples=[[Date.now(),0]];let cancelled=false;
+ const fmtTime=s=>s<60?Math.max(1,Math.round(s))+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h';
+ x.upload.onprogress=e=>{if(!e.lengthComputable)return;const now=Date.now();samples.push([now,e.loaded]);while(samples.length>2&&now-samples[0][0]>8000)samples.shift();
+  const [t0,b0]=samples[0],rate=(e.loaded-b0)/Math.max((now-t0)/1000,0.5),pct=e.loaded/e.total*100;
+  $('isoBar').style.width=pct+'%';$('isoPct').textContent=Math.floor(pct)+'%';
+  $('isoText').textContent=`${bytes(e.loaded)} of ${bytes(e.total)} · ${bytes(rate)}/s`+(rate>0&&pct<100?` · about ${fmtTime((e.total-e.loaded)/rate)} left`:pct>=100?' · saving…':'');};
+ const leave=ev=>{ev.preventDefault();ev.returnValue='';};window.addEventListener('beforeunload',leave);
+ $('isoCancel').onclick=()=>{if(confirm('Cancel uploading '+name+'? The partial file is deleted.')){cancelled=true;x.abort();}};
+ x.onloadend=()=>{window.removeEventListener('beforeunload',leave);$('isoProgress').hidden=true;$('isoFile').disabled=false;$('isoStore').disabled=false;$('isoFile').value='';
+  if(cancelled)toast('Upload cancelled. The partial file was removed.');
+  else if(x.status===200)toast('Uploaded '+name);else if(x.status===401)host.location.replace('/');else{let m='';try{m=JSON.parse(x.responseText).error;}catch(e){}toast(m||'Upload failed. Check free space and try again.');}refresh();};
+ x.send(f);
+};
+
+/* ---- console ---- */
+async function openConsole(name){
+ let RFB;
+ try{({default:RFB}=await import('/__valkyrie/novnc/core/rfb.js'));}catch(e){toast('The noVNC console is not installed on the server (package novnc).');return;}
+ $('consoleTitle').textContent='Console · '+name;$('console').hidden=false;$('screen').replaceChildren();
+ rfb=new RFB($('screen'),`wss://${host.location.host}/__valkyrie/api/v1/vms/${name}/console`,{wsProtocols:['binary','valkyrie.'+proof()]});
+ rfb.scaleViewport=true;rfb.background='#05080d';rfb.focusOnClick=true;
+ rfb.addEventListener('connect',()=>rfb.focus());
+ rfb.addEventListener('disconnect',e=>{if(!$('console').hidden)toast(e.detail.clean?'Console closed.':'Console disconnected. The VM may have stopped.');closeConsole();});
+}
+function closeConsole(){$('console').hidden=true;if(rfb){const r=rfb;rfb=null;try{r.disconnect()}catch(e){}}if(document.fullscreenElement)document.exitFullscreen();}
+$('closeConsole').onclick=closeConsole;$('cad').onclick=()=>rfb&&rfb.sendCtrlAltDel();
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('console').requestFullscreen();
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('console').hidden&&!document.fullscreenElement&&e.ctrlKey)closeConsole();});
+open_();
+</script></body></html>

@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+description="Valkyrie system agent (root): homepage, Docker, Compose, VMs, files, terminal, power"
+command=/etc/valkyrie-agent/agent
+command_args="-admin bubun -repo spandanhldr/valkyrie-homelab"
+command_background=yes
+pidfile=/run/valkyrie-agent.pid
+output_log=/var/log/valkyrie-agent.log
+error_log=/var/log/valkyrie-agent.log
+# Running VMs get up to 60 seconds to shut down cleanly.
+retry="SIGTERM/90/SIGKILL/5"
+depend() {
+    need localmount
+    after networking docker
+    use dns
+}
+start_pre() {
+    checkpath --directory --mode 0750 --owner root:valapi /run/valkyrie-agent || return 1
+    checkpath --file --mode 0600 --owner root:root /var/log/valkyrie-agent.log
+    # Release archives, settings and Compose projects are kept on the boot USB.
+    if awk '$2=="/media/usb" && $3=="vfat" {ok=1} END{exit !ok}' /proc/mounts; then
+        mount -o remount,rw /media/usb || return 1
+    fi
+}
