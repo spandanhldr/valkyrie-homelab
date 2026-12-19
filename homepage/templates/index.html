@@ -80,6 +80,15 @@ body{padding-top:40px}
 .terminal-actions button:focus-visible,.terminal-actions a:focus-visible{outline:2px solid var(--accent)}
 #terminalFrame{border:0;flex:1;width:100%;min-height:0;background:#080e17}
 @media(max-width:520px){.terminal-hint{display:none}:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
+
+.account{position:relative}
+.hosttools #accountButton{display:grid;place-items:center;width:36px;height:36px;min-height:36px;padding:0;color:#b9cde2;border:1px solid transparent;border-radius:8px;background:transparent}
+.hosttools #accountButton:hover,.hosttools #accountButton:focus-visible{background:#203247;border-color:#45627c;color:#e5f2ff;outline:none}
+.account-menu{position:absolute;right:0;top:42px;min-width:186px;padding:10px;background:#131d2a;border:1px solid #334256;border-radius:8px;box-shadow:0 8px 24px #0007;z-index:80}
+.account-menu strong{display:block;margin:2px 5px 8px;font-size:13px}
+.account-menu form{margin:0}
+.account-menu button{width:100%;display:flex;align-items:center;gap:8px;text-align:left}
+@media(max-width:520px){.hosttools #accountButton{width:34px}}
 </style></head><body>
 <div class="hostbar" role="banner">
 <a class="hostbrand" href="/" aria-label="Server overview"><img src="/favicon.ico?v=2" alt=""><span>{{ hostname }}</span></a>
@@ -87,7 +96,10 @@ body{padding-top:40px}
 <a id="terminalButton" href="#overview/terminal" title="Open terminal panel" aria-label="Open terminal panel" aria-controls="terminalPanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></a><span class="sep" aria-hidden="true"></span>
 <a id="rebootButton" href="https://valkyrie.local:9444/power/reboot" title="Reboot server" aria-label="Reboot server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg></a>
 <a id="poweroffButton" class="shutdown" href="https://valkyrie.local:9444/power/poweroff" title="Power off server" aria-label="Power off server" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/></svg></a>
-</div></div>
+<div class="account" id="account" hidden>
+<button type="button" id="accountButton" title="User account" aria-label="User account" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg></button>
+<div class="account-menu" id="accountMenu" hidden><span class="muted">Signed in as</span><strong id="accountName">bubun</strong><form method="post" action="/auth/logout"><button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m11-8h6v16h-6"/></svg>Sign out</button></form></div>
+</div></div></div>
 <aside id="sidebar"><span id="brand" hidden>{{ title }}</span>
 <div class="sidebar-heading"><button type="button" id="sidebarToggle" aria-controls="sidebarNav" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 7-5 5 5 5m6-10-5 5 5 5"/></svg></button></div>
 <nav id="sidebarNav" aria-label="Navigation">
@@ -119,15 +131,15 @@ body{padding-top:40px}
 <p class="frame-help">If the panel is blocked, verify the installer certificate and service using <a href="https://github.com/spandanhldr/valkyrie-homelab/blob/master/alpine/installer/README.md#13-secure-integrated-dashboard" target="_blank" rel="noopener noreferrer">the setup guide</a>.</p>
 <iframe id="dockerFrame" title="Docker Compose installer" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
 </section></main>
-<section id="terminalPanel" aria-label="SSH terminal" hidden>
-<div class="terminal-toolbar"><strong>Terminal · SSH</strong><span class="terminal-hint">Sign in as bubun · reconnect to tmux after disconnecting</span>
+<section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>
+<div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Signed in with your console account · tmux survives disconnects</span>
 <div class="terminal-actions">
-<a id="terminalDirect" href="https://valkyrie.local:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
+<a id="terminalDirect" href="https://valkyrie-console.local:9445/" title="Open terminal directly" aria-label="Open terminal directly" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 4H4v16h16v-6"/></svg></a>
 <button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
 <button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
 <button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
-<iframe id="terminalFrame" title="Valkyrie SSH terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
+<iframe id="terminalFrame" title="Valkyrie tmux terminal" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>
 </section><script>
 const $=id=>document.getElementById(id);let items=[];let fetching=false;
 (function initSidebar(){
@@ -149,14 +161,13 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
 })();
 if(location.hostname==='192.168.1.100'){
  $('dockerDirect').href='https://192.168.1.100:9444/';
- $('terminalDirect').href='https://192.168.1.100:9445/';
  $('rebootButton').href='https://192.168.1.100:9444/power/reboot';
  $('poweroffButton').href='https://192.168.1.100:9444/power/poweroff';
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
-async function update(){if(fetching)return;fetching=true;try{const r=await fetch('/api/services/',{cache:'no-store'});if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;
+function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname==='valkyrie-console.local'?'valkyrie.local':location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}
+async function update(){if(fetching)return;fetching=true;try{const r=await fetch('/api/services/',{cache:'no-store'});if(r.status===401){location.replace('/auth/login');return;}if(!r.ok)throw Error('request failed');const data=await r.json();items=data.services;
 if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
 $('online').textContent=items.filter(x=>x.status==='online').length;$('discovered').textContent=items.filter(x=>x.source==='discovered').length;$('total').textContent=items.length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('docker').textContent='Docker metadata: '+data.docker;$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';render();}catch(e){$('error').textContent='Unable to refresh dashboard. Check the server service.';$('liveDot').style.background='#ff987e';}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
@@ -194,6 +205,7 @@ async function getLogs(){
   loadingLogs=true;$('reloadLogs').disabled=true;
   try{
     const r=await fetch('/api/deployments/',{cache:'no-store'});
+    if(r.status===401){location.replace('/auth/login');return;}
     if(!r.ok)throw Error();
     const data=await r.json();records=data.records;
     $('revision').replaceChildren(data.active?commitLink(data.active,data.active.slice(0,8)):'Unconfirmed');
@@ -202,9 +214,21 @@ async function getLogs(){
   }catch(e){$('logWarning').textContent='Could not refresh deployment logs. Displayed data may be stale.';}
   finally{loadingLogs=false;$('reloadLogs').disabled=false;}
 }
-const secureHost=location.hostname==='192.168.1.100'?'192.168.1.100':'valkyrie.local';
+const secureHost='valkyrie-console.local';
 const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
-const adminOrigin=port=>'https://'+secureHost+':'+port;
+const adminOrigin=port=>'https://'+(port===9445?secureHost:'valkyrie.local')+':'+port;
+if(secureDashboard){
+  const account=$('account'), button=$('accountButton'), menu=$('accountMenu');
+  account.hidden=false;
+  function showAccount(open){menu.hidden=!open;button.setAttribute('aria-expanded',String(open));}
+  button.addEventListener('click',()=>showAccount(menu.hidden));
+  document.addEventListener('click',e=>{if(!account.contains(e.target))showAccount(false);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){showAccount(false);button.focus();}});
+  fetch('/auth/session',{cache:'no-store'}).then(async r=>{
+    if(r.status===401){location.replace('/auth/login');return;}
+    if(r.ok){$('accountName').textContent=(await r.json()).username;}
+  }).catch(()=>{});
+}
 function currentView(){
   const view=location.hash.slice(1).split('/')[0];
   return ['docker','deployments'].includes(view)?view:'overview';

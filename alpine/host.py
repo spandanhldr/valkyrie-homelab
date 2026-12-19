@@ -110,7 +110,7 @@ def launch(blob,account):
         env['HOME_CONFIG']=str(HERE/'local.json')
     with socket.socket() as sock:
         sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-        sock.bind(('0.0.0.0',PORT))
+        sock.bind(('127.0.0.1' if (HERE/'private-dashboard').is_file() else '0.0.0.0',PORT))
         sock.listen(64)
         fd=sock.fileno()
         env['HOME_FD']=str(fd)

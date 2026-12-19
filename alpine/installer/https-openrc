@@ -1,13 +1,13 @@
 #!/sbin/openrc-run
-description="Valkyrie read-only HTTPS dashboard gateway"
+description="Valkyrie authenticated HTTPS dashboard gateway"
 command=/usr/sbin/nginx
 command_args="-c /etc/valkyrie-https/nginx.conf"
 command_background=yes
 pidfile=/run/valkyrie-https.pid
 error_log=/var/log/valkyrie-https.log
 depend() {
-    need networking
-    after valkyrie-home valkyrie-install
+    need networking valkyrie-portal
+    after valkyrie-home valkyrie-install valkyrie-terminal
 }
 start_pre() {
     checkpath --directory --mode 0755 --owner root:root /run/valkyrie-https || return 1

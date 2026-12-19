@@ -1,42 +1,27 @@
-"""Test the connector's command line without opening an SSH session."""
-import json
-import os
+"""Check that the backend cannot bypass the private session gateway."""
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parent
 
-
 class TerminalConnectorTests(unittest.TestCase):
-    def test_login_then_attach(self):
+    def test_no_password_or_ssh_replay(self):
         script = (ROOT / 'terminal-connect.sh').read_text()
-        self.assertEqual(script.count('exec /usr/bin/ssh '), 1)
-        # Substitute a recording executable; never contact a real SSH server.
-        with tempfile.TemporaryDirectory() as temp:
-            recorder = Path(temp) / 'ssh-recorder.py'
-            recorder.write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n')
-            env = dict(os.environ, TEST_PYTHON=sys.executable, TEST_RECORDER=str(recorder))
-            command = script.replace('exec /usr/bin/ssh ', 'exec "$TEST_PYTHON" "$TEST_RECORDER" ', 1)
-            result = subprocess.run(['sh', '-s'], input=command, text=True,
-                                    capture_output=True, check=True, env=env)
-            args = json.loads(result.stdout)
-        self.assertEqual(args[-2:], ['bubun@127.0.0.1',
-                         'exec /usr/bin/tmux new-session -A -s valkyrie-web'])
-        for required in ('-tt', 'PubkeyAuthentication=no', 'StrictHostKeyChecking=yes',
-                         'IdentityAgent=none', 'ClearAllForwardings=yes',
-                         'PreferredAuthentications=password,keyboard-interactive'):
-            self.assertIn(required, args)
+        self.assertIn('[ "$(id -un)" = bubun ] || exit 1', script)
+        self.assertIn('exec /usr/bin/tmux new-session -A -s valkyrie-web', script)
+        self.assertNotIn('/usr/bin/ssh', script)
+        self.assertNotIn('password', script)
 
-    def test_setup_installs_tmux(self):
+    def test_private_unix_listener(self):
+        service = (ROOT / 'terminal-openrc').read_text()
+        self.assertIn('command_user="bubun"', service)
+        self.assertIn('--interface /run/valkyrie-terminal/ttyd.sock', service)
+        self.assertIn('--mode 0700', service)
+        self.assertIn('--check-origin', service)
+        self.assertNotIn('--port 9445', service)
         setup = (ROOT / 'terminal-setup.sh').read_text()
         self.assertIn('apk add ttyd tmux', setup)
-        self.assertIn('test -x /usr/bin/tmux', setup)
-        self.assertIn('apk cache sync', setup)
-        self.assertIn('lbu commit', setup)
-
+        self.assertIn('test -S /run/valkyrie-terminal/ttyd.sock', setup)
 
 if __name__ == '__main__':
     unittest.main()

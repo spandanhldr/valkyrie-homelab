@@ -30,7 +30,7 @@ class HomepageTests(unittest.TestCase):
         c=Client(HTTP_HOST='valkyrie.local')
         with patch('homepage.views.socket.gethostname',return_value='valkyrie'):
             page=c.get('/').content
-        for value in (b'VALKYRIE',b'id="terminalButton"',b':9445/',b'/power/reboot',b'/power/poweroff'):
+        for value in (b'VALKYRIE',b'id="terminalButton"',b':9445/',b'/power/reboot',b'/power/poweroff',b'id="accountButton"',b'action="/auth/logout"',b'valkyrie-console.local'):
             self.assertIn(value,page)
         self.assertEqual(c.post('/power/reboot').status_code,404)
 

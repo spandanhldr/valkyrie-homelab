@@ -33,8 +33,8 @@ See [project maintenance](../alpine/installer/README.md#8-update-stop-or-restore
 
 ## 6. Terminal, reboot and power-off
 
-Follow [host controls](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off) for the one-time update of existing servers, separate TLS fingerprints, SSH password login, confirmation dialogs and safe verification. See [reconnectable tmux sessions](../alpine/installer/README.md#reconnectable-shell-sessions-with-tmux) for preserving commands when the browser disconnects.
+Follow [host controls](../alpine/installer/README.md#12-host-controls-terminal-reboot-and-power-off) for the one-time update of existing servers, separate TLS fingerprints, shared console PAM login, confirmation dialogs and safe verification. See [reconnectable tmux sessions](../alpine/installer/README.md#reconnectable-shell-sessions-with-tmux) for preserving commands when the browser disconnects.
 
 ## 7. Integrated HTTPS dashboard
 
-Use [secure integrated dashboard setup and verification](../alpine/installer/README.md#13-secure-integrated-dashboard) to enable the docked SSH terminal and in-page Docker installer. The one-time reviewed installer update and certificate verification are required on existing servers.
+Use [secure integrated dashboard setup and verification](../alpine/installer/README.md#13-secure-integrated-dashboard) to enable the docked session-authenticated terminal and in-page Docker installer. The one-time reviewed installer update and certificate verification are required on existing servers.

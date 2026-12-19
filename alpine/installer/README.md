@@ -23,7 +23,7 @@ If hostname resolution is unavailable, use [https://192.168.1.100:9444/](https:/
 - [Troubleshooting](#10-troubleshooting)
 - [File layout and maintenance](#11-file-layout-and-maintenance)
 - [Host controls: terminal, reboot and power-off](#12-host-controls-terminal-reboot-and-power-off)
-- [Secure integrated dashboard](#13-secure-integrated-dashboard)
+- [Secure integrated dashboard: login and sign-out](#13-secure-integrated-dashboard)
 
 ## 1. Prerequisites
 
@@ -80,7 +80,7 @@ Check that:
 - The doas command reports UID 0.
 - Docker reports both Client and Server, and Compose prints its version.
 - Python is installed and the USB boot archive exists.
-- Ports 443, 9444 and 9445 are unused on a fresh install. On an upgrade they may already belong to valkyrie-https, valkyrie-install and valkyrie-terminal.
+- Ports 443, 9444 and 9445 are unused on a fresh install. On an upgrade they may already belong to valkyrie-https and valkyrie-install (older versions use valkyrie-terminal directly).
 
 If Python is absent, install it on the server:
 
@@ -139,6 +139,8 @@ doas cat "$work/alpine/installer/openrc"
 doas cat "$work/alpine/installer/auth.py"
 doas cat "$work/alpine/installer/server.py"
 doas cat "$work/alpine/installer/index.html"
+doas cat "$work/alpine/installer/portal-setup.sh" "$work/alpine/installer/portal.py" "$work/alpine/installer/portal-openrc"
+doas cat "$work/alpine/installer/terminal-setup.sh" "$work/alpine/installer/terminal-openrc" "$work/alpine/installer/terminal-connect.sh"
 doas cat "$work/alpine/installer/https-setup.sh" "$work/alpine/installer/https-openrc" "$work/alpine/installer/https-nginx.conf"
 ```
 
@@ -150,7 +152,7 @@ doas sh "$work/alpine/installer/setup.sh"
 
 The setup installs OpenSSL and Linux PAM, copies the installer to `/etc/valkyrie-install`, creates a PAM service for bubun, generates a self-signed TLS certificate if one does not exist, registers the OpenRC service, saves the package cache/configuration to USB and restarts the service. An existing certificate is retained, and the former installer token (if present) is removed. Existing Docker project directories are left in place.
 
-Setup also installs ttyd and tmux and provisions the separate browser SSH terminal service using its own certificate. The first authenticated terminal connection creates the named tmux session valkyrie-web; later authenticated connections attach to it. It also installs Nginx with a dedicated read-only HTTPS dashboard gateway on port 443. Expected output includes three started service statuses and two distinct SHA256 certificate fingerprints (the gateway reuses the installer certificate). See sections 12 and 13 for usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if this route succeeded.
+Setup also installs the private console session gateway, ttyd and tmux, configures a separate mDNS console name, and restricts Django to loopback. The terminal shares the PAM-authenticated web session instead of asking for the password again. The gateway serves HTTPS on 443 and 9445. The installer stays on 9444 with fresh password confirmation. There are two certificate fingerprints: installer and console. See sections 12–13 for verification and usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if the setup succeeded.
 
 ## 3. Alternative installation from your computer
 
@@ -240,7 +242,7 @@ The request checks the actual HTTPS endpoint without sending your password.
 
 ### 4.2 Open the webpage on your computer or phone
 
-Open [the secure dashboard](https://valkyrie.local/#docker) and choose **Docker install** in the left sidebar, or open [Docker install directly](https://valkyrie.local:9444/). See section 13 before using embedded administration.
+Open [the secure dashboard](https://valkyrie-console.local/#docker) and choose **Docker install** in the left sidebar, or open [Docker install directly](https://valkyrie.local:9444/). See section 13 before using embedded administration.
 
 The generated certificate is self-signed, so the browser may report an untrusted certificate. Open the certificate information, locate its SHA256 fingerprint and compare it with the value shown by the trusted SSH session in section 4.1. Use your client OS/browser's certificate trust procedure for the verified certificate, or configure a trusted certificate. Do not enter the server password if the certificate differs, cannot be verified, or has unexpectedly changed. Do not disable certificate checking across the browser.
 
@@ -608,8 +610,9 @@ If the system installation was not saved, restore the boot USB configuration or 
 | [index.html](index.html) | Form, preview, password prompt and live output |
 | [openrc](openrc) | Installer OpenRC service definition |
 | [power.html](power.html) | Password confirmation for power actions |
-| [terminal-setup.sh](terminal-setup.sh), [terminal-openrc](terminal-openrc), [terminal-connect.sh](terminal-connect.sh) | Separate ttyd service and fixed local SSH login |
-| [https-setup.sh](https-setup.sh), [https-openrc](https-openrc), [https-nginx.conf](https-nginx.conf) | Dedicated read-only HTTPS dashboard gateway |
+| [terminal-setup.sh](terminal-setup.sh), [terminal-openrc](terminal-openrc), [terminal-connect.sh](terminal-connect.sh) | Private Unix-socket ttyd service running as bubun; attaches to tmux |
+| [portal-setup.sh](portal-setup.sh), [portal.py](portal.py), [portal-openrc](portal-openrc) | Trusted PAM verification and RAM-only browser sessions; revocable terminal WebSockets |
+| [https-setup.sh](https-setup.sh), [https-openrc](https-openrc), [https-nginx.conf](https-nginx.conf) | Dedicated TLS reverse proxy and HTTP redirect |
 | [test_controls.py](test_controls.py) | Simulated password and host-power tests; never executes actual shutdown |
 | `/etc/valkyrie-install/` | Installed source, IP and TLS certificate/key |
 | `/etc/pam.d/valkyrie-install` | Dedicated PAM configuration |
@@ -631,156 +634,119 @@ Related docs: [Home](../../README.md) · [Operations and recovery](../../docs/05
 
 ## 12. Host controls: terminal, reboot and power-off
 
-The homepage's fixed 40 CSS-pixel top bar displays the actual Linux hostname in uppercase, with terminal, reboot and power-off icons on the right. The Compose installer uses the same compact navigation, and the power confirmation page uses the same header height. Existing installations receive these two HTTPS page updates when the installer setup is rerun from the reviewed source in section 2; the homepage updates automatically through CI/CD. The homepage itself never receives passwords, executes commands or controls power. On the secure dashboard, the terminal opens in a docked bottom panel and Docker install opens within the main content area. Power confirmations still open trusted standalone HTTPS pages in separate tabs.
+The top bar contains the terminal, reboot, power-off and user-account icons. The account menu lists the logged-in username and **Sign out**. Follow the secure-console installation in section 13 before using these controls.
 
 ### 12.1 Enable the host buttons on an existing server
 
-A homepage update from GitHub will show the buttons automatically. It does not provision the privileged backend. Follow **[section 2](#2-install-or-update-from-the-existing-server)** (or section 3 for a fresh server) to download the reviewed master source and run setup.sh. That setup installs the updated power confirmation page, ttyd and its separate OpenRC service, and saves both services to the USB boot archive.
-
-If the installer update succeeded but the terminal setup failed, inspect the error and rerun just the terminal setup from the same reviewed checkout:
-
-```sh
-doas sh "$work/alpine/installer/terminal-setup.sh"
-```
-
-For the alternate SCP installation route, use `doas sh /tmp/valkyrie-installer-src/terminal-setup.sh`. The first command assumes the work variable from section 2 is still set. The terminal setup installs ttyd and tmux, requires the host's ED25519 SSH public key and a running sshd service, and persists the installed packages and connector on USB. Finish or save commands running in a pre-upgrade plain SSH terminal before rerunning the terminal setup, because the service restart disconnects its current clients. It creates the dedicated system account valterm with no admin groups.
+The normal GitHub deployment updates the page only. For the trusted host services, follow section 13.1 from a **regular SSH connection**, not from the terminal panel that will be restarted. No Docker daemon restart or operating-system reboot is required.
 
 ### 12.2 Verify the two HTTPS endpoints before password entry
 
-In the server SSH terminal:
+From your already trusted SSH session:
 
 ```sh
-doas rc-service valkyrie-install status
-doas rc-service valkyrie-terminal status
-doas netstat -lntp | grep -E ':(9444|9445) '
-doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256 -dates
-doas openssl x509 -in /etc/valkyrie-terminal/cert.pem -noout -fingerprint -sha256 -dates
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-install|valkyrie-terminal'
+doas openssl x509 -in /etc/valkyrie-portal/cert.pem -noout -subject -fingerprint -sha256 -dates
+doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -subject -fingerprint -sha256 -dates
 ```
 
-Both services should be started and listening on the configured LAN address. The two certificates have different keys and fingerprints. Verify each certificate against the matching fingerprint using the procedure in section 4 before entering the password. For the terminal, substitute /etc/valkyrie-terminal/cert.pem in that procedure. If a certificate unexpectedly changes, do not enter credentials.
-
-**If the terminal shows permission denied for stderr and then crashes**
-
-This happens when an old service definition tries to redirect stderr as valterm before the log file exists or when the file is owned by root. The corrected OpenRC service creates the log with ownership valterm:valterm and mode 0640 on each start. This is needed on diskless Alpine because /var/log is in RAM.
-
-For an existing installation, apply the updated terminal setup from a fresh reviewed master checkout using section 12.1. For an immediate repair without downloading or reinstalling packages, use the server SSH terminal:
-
-
-```sh
-if ! grep -Fq 'checkpath --file --mode 0640 --owner valterm:valterm "$error_log"' /etc/init.d/valkyrie-terminal; then
-    doas sed -i '/^start_pre() {/a\    checkpath --file --mode 0640 --owner valterm:valterm "$error_log" || return 1' /etc/init.d/valkyrie-terminal
-fi
-doas rc-service valkyrie-terminal restart
-doas rc-service valkyrie-terminal status
-doas ls -l /var/log/valkyrie-terminal.log
-doas lbu include /etc/init.d/valkyrie-terminal
-doas lbu commit
-```
-
-Expect `status: started` and a log owned by `valterm:valterm` with permissions `-rw-r-----`. If the status is still crashed, run `doas tail -n 50 /var/log/valkyrie-terminal.log` and investigate the new error. The service script, not the temporary log, is saved to USB. No certificate regeneration or administrator privilege for ttyd is needed.
+The first certificate covers **valkyrie-console.local** on both 443 and 9445. The second covers **valkyrie.local** and 192.168.1.100 on 9444. Compare each SHA256 fingerprint using the browser certificate viewer. Establish trust for the exact verified public certificate, following section 4.2 (substitute the console certificate path for that certificate). Do not globally disable TLS checking or enter credentials after an unexplained certificate change. You may use a trusted local CA instead. The console name needs to resolve to 192.168.1.100. No account or GitHub password belongs in a certificate file.
 
 ### 12.3 Open the terminal
 
-1. Open the verified [secure dashboard](https://valkyrie.local/) and click the rectangular terminal icon in the top bar. The SSH terminal opens along the bottom; use its minimize, maximize or close controls. The direct terminal address [https://valkyrie.local:9445/](https://valkyrie.local:9445/) remains available for certificate verification or troubleshooting. The IP version is https://192.168.1.100:9445/.
-2. Verify the terminal certificate. A real browser terminal prompts for the SSH password of bubun. Authenticate with your existing server login password.
-3. Run `whoami` and `hostname`. Expect bubun and valkyrie.
-4. Use normal Alpine commands. For a command that requires elevated privileges, run it with doas and enter your password as usual.
-5. You are automatically attached to the named tmux session **valkyrie-web** after password authentication. To keep it running, press Ctrl+B, release, then D, or simply close the panel. Reopen the terminal and authenticate again to resume. Do not type exit in the last shell if you intend to keep the session.
-
-The terminal is ttyd running as the unprivileged valterm account, connecting to a pinned local SSH host on 127.0.0.1 using the fixed bubun username. SSH performs login authentication before executing the fixed remote command `exec /usr/bin/tmux new-session -A -s valkyrie-web` as bubun. The tmux server is owned by bubun, not the web-terminal service; every new browser connection still authenticates. SSH escape commands, agent forwarding and port forwarding are disabled for this connection. Browser terminal write access is enabled for the SSH session, cross-origin WebSockets are checked, and the terminal is limited to two concurrent clients. There is no separate terminal password or browser-side SSH private key. Keep port 9445 private to your trusted LAN. Password login must be allowed by sshd for bubun on loopback; if you configured key-only SSH, the terminal will not authenticate until you deliberately configure an appropriate local authentication policy.
-
+1. Open [Valkyrie Console](https://valkyrie-console.local/) and sign in with username **bubun** and your current Alpine password.
+2. Click the terminal icon in the top bar. The panel opens in the same page, below the current view, and attaches automatically to **valkyrie-web**. No second password prompt or saved SSH key is used. If you need to elevate a command, run `doas` normally.
+3. Minimize or maximize the panel using the toolbar. Close disconnects the browser only. Reopening resumes the session.
+4. If the panel is blocked, verify the certificate and visit [the direct terminal](https://valkyrie-console.local:9445/) in the **same browser profile**. A signed-out browser receives 401, not an SSH prompt.
 
 #### Reconnectable shell sessions with tmux
 
-The named tmux session keeps its shell, working directory, windows, panes, bounded scrollback and running commands alive when the browser refreshes, the web terminal disconnects, the network is briefly lost or the panel is closed. Assuming the tmux server and OS are still running, even restarting ttyd does not deliberately end the tmux session. Multiple authenticated terminal connections share the same session, so avoid typing simultaneously.
+The tmux server belongs to bubun. Shells, working directories, running commands, windows and bounded scrollback survive browser refreshes, temporary Wi-Fi failure, closing the panel and sign-out, provided the host and tmux server are still running. Two authenticated clients may share the session; avoid simultaneous typing.
 
-| Task | Default tmux keys or command |
+| Task | Command or keys |
 | --- | --- |
-| Detach and leave programs running | Ctrl+B, then D |
-| Create another shell window | Ctrl+B, then C |
-| Switch windows | Ctrl+B, then N (next) or P (previous) |
-| Split vertically / horizontally | Ctrl+B, then % / " |
-| View scrollback | Ctrl+B, then [; press Q to leave copy mode |
+| Detach, keeping the shell running | Ctrl+B, release, then D |
+| New window | Ctrl+B, C |
+| Switch windows | Ctrl+B, N or P |
+| Split pane | Ctrl+B, % or " |
 | Resume from regular SSH as bubun | `tmux attach-session -t valkyrie-web` |
 | List sessions | `tmux list-sessions` |
-| End the current shell/window | `exit` (exiting the last pane ends the session) |
 
-For a safe live test, open the web terminal, authenticate and run:
+Test it without affecting any Docker application:
 
 ```sh
-pwd
 echo "Valkyrie tmux reconnect test"
 sleep 300
 ```
 
-While sleep is running, close the terminal panel, reopen it and sign in again. Expect the same tmux session, output and running command (if fewer than 300 seconds have elapsed). Press Ctrl+C to stop the test. From a separate SSH login as bubun, use `tmux list-sessions` to confirm valkyrie-web.
+Close and reopen the panel while the command runs. You should see the same shell and command. Use Ctrl+C to stop the test. Sign out, then sign in again: the tmux session can still be attached, but the signed-out browser's existing terminal socket has been revoked.
 
-To upgrade only the browser terminal on an existing installation, obtain a fresh reviewed checkout as in section 2.2, then run:
-
-```sh
-doas sh "$work/alpine/installer/terminal-setup.sh"
-```
-
-Expect the ttyd service to be started and `tmux -V` to print its installed version. No Docker restart is required. Reconnect to the browser terminal. The script caches the APK and commits the connector configuration to USB, so tmux is available after reboot.
-
-**Session lifetime:** tmux sessions and running processes are in RAM. A host reboot, power-off, or termination of the tmux server ends them; the next connection starts a new session. The setup does not save shell output or process memory to the USB. Store important files on persistent storage and use OpenRC or Docker restart/restore policies for services that must recover after a reboot. Do not leave sensitive commands or privileged shells running unattended in the shared session.
+**Important:** do not leave a root shell or sensitive output unattended in this shared session. Use `exit` to leave a privileged shell. A host reboot, power-off or termination of tmux ends RAM-backed sessions. Save files to persistent storage; tmux does not write session memory to USB.
 
 ### 12.4 Reboot or power off the server
 
-1. Save important work and commit any intended Alpine system configuration using `doas apk cache sync` and `doas lbu commit` in SSH as appropriate. The power controller does not automatically save all pending system changes.
-2. Click the circular arrow for Reboot or the standard power icon for Power off in the fixed top bar. The corresponding confirmation page opens at https://valkyrie.local:9444/power/reboot or https://valkyrie.local:9444/power/poweroff.
-3. Verify the installer HTTPS certificate. Review the warning, confirm you want running services to stop, and enter the current bubun administrator password.
-4. Click the confirmation button. The server verifies the password using the existing dedicated PAM service, then requests a normal reboot or poweroff. It rejects a power request during a Compose installation or restore and rejects duplicate requests after a power action is accepted.
-
-Restarting can lose unsaved RAM data; power-off may require physical access to turn the server back on. A request accepted message means the OS command was issued, and the browser may disconnect before receiving confirmation. Do not resubmit until you know the host state. There is no forced shutdown or arbitrary command field.
-
-To test safely, open the both confirmation pages and cancel. An incorrect password must not perform the action. Do not submit a valid password with final confirmation unless you actually want the operation. Automated tests mock the power commands so they never shut down a test host.
-
-On a development workstation with Python, run the mocked tests from the component directory:
-
-```sh
-cd alpine/installer
-python -m unittest -v test_controls
-```
-
-For live verification, use the service and certificate checks above and confirm the browser SSH login on Valkyrie. The terminal setup uses Alpine-specific packages and requires verification on the target host.
+The reboot and power buttons open the separate HTTPS confirmation page at the verified installer origin (9444). Confirm the desired action with the current Alpine admin password. Signing in to the dashboard does not authorize a power action. The same fresh confirmation requirement applies to each Compose installation. Test opening and cancelling the confirmation page without submitting unless a shutdown or reboot is intended.
 
 ## 13. Secure integrated dashboard
 
-The regular HTTP overview remains available at http://valkyrie.local/. When you choose Docker install or Terminal from HTTP, the browser navigates in the same tab to https://valkyrie.local/ (standard HTTPS port 443). Once there, both tools open inside the dashboard: Docker install occupies the main view and the independent terminal can remain docked below any view. Prefer bookmarking the HTTPS address.
-
 ### 13.1 One-time setup or upgrade
 
-The automatic homepage release deliberately cannot install root infrastructure. From the server SSH terminal, obtain a fresh reviewed checkout using [section 2](#2-install-or-update-from-the-existing-server), then rerun the installer setup:
+The new portal separates administrator login cookies from other Docker applications. **Use valkyrie-console.local exclusively for the console and terminal.** The old homepage address http://valkyrie.local/ redirects to the console, while Portainer and application cards continue using valkyrie.local. Browser cookies are hostname-scoped, not port-scoped; do not use the console name to access any unrelated HTTPS service or trust its certificate under that alias.
+
+Requirements: the already healthy GitHub-connected homepage, Avahi mDNS, Docker installer (including PAM), a fixed 192.168.1.100 LAN IP and a writable USB boot archive. For a fresh installation, complete sections 1–3 first; setup.sh invokes portal-setup.sh automatically.
+
+For an existing system, SSH into Valkyrie and obtain the reviewed latest master checkout using the exact commands in [section 2.2](#22-download-the-current-master-branch), then:
 
 ```sh
-doas sh "$work/alpine/installer/setup.sh"
+doas cat "$work/alpine/installer/portal-setup.sh"
+doas cat "$work/alpine/installer/portal.py"
+doas cat "$work/alpine/installer/terminal-openrc"
+doas cat "$work/alpine/installer/https-nginx.conf"
+doas sh "$work/alpine/installer/portal-setup.sh"
 ```
 
-For the alternative SCP route use the setup command in section 3. This updates the trusted installer and installs the new gateway. Wait for any ongoing Compose job to finish before running setup. Existing installer and terminal certificates are retained. The gateway uses the existing installer certificate, installs the Alpine nginx package, does not enable the distribution's default nginx service, and creates its own valkyrie-https OpenRC service. If port 443 already has a service, resolve that conflict deliberately; do not stop unrelated services automatically.
+This root-only migration adds the mDNS alias, installs the packages, restricts Django to 127.0.0.1:80, moves ttyd behind a private Unix socket, installs the PAM session gateway and reconfigures the existing Nginx gateway. It restarts the homepage, installer, terminal and gateway; it leaves Docker, Portainer, project data, and the deploy key untouched. Save ongoing installer work before upgrading. Active browser sessions disconnect. It saves the APKs and trusted configuration to the USB with `lbu commit`, checks the boot archive and prints the new console certificate fingerprint. Do not reboot if the script reports an error or missing archive member.
 
 ### 13.2 Verify the HTTPS entry point
 
-In the server SSH terminal:
-
 ```sh
+doas rc-service valkyrie-home status
+doas rc-service valkyrie-install status
+doas rc-service valkyrie-terminal status
+doas rc-service valkyrie-portal status
 doas rc-service valkyrie-https status
-doas netstat -lntp | grep -E ':(443|9444|9445) '
-doas /usr/sbin/nginx -t -c /etc/valkyrie-https/nginx.conf
-doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
-doas openssl x509 -in /etc/valkyrie-terminal/cert.pem -noout -fingerprint -sha256
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep valkyrie-https
+doas netstat -lntp | grep -E ':(80|443|9444|9445) '
+doas ls -ld /run/valkyrie-terminal /run/valkyrie-portal
+doas ls -l /run/valkyrie-terminal/ttyd.sock /run/valkyrie-portal/gateway.sock
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-portal|private-dashboard|avahi/hosts'
 ```
 
-Expect status started, three listeners and successful nginx configuration validation. The archive must include the HTTPS gateway configuration, init script and runlevel entry. The gateway and installer have the same certificate; ttyd uses its separate certificate.
+Expected: all five services started; Django listens only at 127.0.0.1:80, Nginx on 192.168.1.100:80/443/9445, installer on 192.168.1.100:9444; ttyd has no LAN TCP listener. Terminal socket directory is 0700 and owned by bubun; gateway directory is root:nginx 0750. The boot archive includes the private binding marker, portal, service files and mDNS alias.
 
-On your client, verify the two SHA256 fingerprints using section 4.2 and section 12.2 and establish browser trust for both certificates before entering your password. Self-signed certificates may block an iframe until trust is established. Do not ignore a certificate mismatch or disable TLS verification. Use the direct URLs in sections 4 and 12 for verification; they also remain available when an embedded panel fails. After trusting the verified certificates, open https://valkyrie.local/ (or https://192.168.1.100/), click Docker install, select a file and storage, then click Install. The existing server-side password prompt and live output remain unchanged. Choose Terminal to open a real SSH session. Switch between Overview and Deployment logs while the terminal remains open; use minimize or maximize without disconnecting. Closing disconnects the SSH client, while the tmux session continues running. Sign in again to reattach.
+If curl is already installed, verify using the actual public certificate, without a password:
 
-### 13.3 Design and troubleshooting
+```sh
+doas curl --cacert /etc/valkyrie-portal/cert.pem --resolve valkyrie-console.local:443:192.168.1.100 -I https://valkyrie-console.local/
+doas curl --cacert /etc/valkyrie-portal/cert.pem --resolve valkyrie-console.local:9445:192.168.1.100 -I https://valkyrie-console.local:9445/
+```
 
-- The gateway listens on 192.168.1.100:443 and permits clients from 192.168.1.0/24. It forwards only read-only homepage routes to 127.0.0.1:80. It does not proxy installer or terminal credentials or Docker commands. The installer and terminal retain independent HTTPS origins on ports 9444 and 9445.
-- The installer has an explicit /embedded route. Its frame policy permits only the two local HTTPS dashboard origins. Standalone installer and power confirmation responses continue to disallow framing; POST authentication and origin checks are unchanged. Normal dashboard code never reads the frame's password.
-- The original ttyd service continues to enforce SSH login and WebSocket origin checks. If the embedded SSH panel is blocked by the browser or ttyd build, verify direct HTTPS access, then inspect the browser console and terminal service log.
-- If the HTTPS gateway fails to start, run `doas tail -n 50 /var/log/valkyrie-https.log` and the nginx configuration check above. The HTTP dashboard and direct admin services are still available. The three services are persisted on the boot USB; reboot only after confirming the archive and configuration.
-- Reserve port 443 for the gateway. Do not forward 443, 9444, or 9445 to the Internet. New homepage code still deploys automatically through CI/CD; changes to the trusted gateway or installer require a reviewed manual setup.
+Expected: 303 to /auth/login at the dashboard (use a GET if the client or gateway returns 401 for HEAD); 401 for the terminal. The old HTTP address should redirect to https://valkyrie-console.local/. Once the certificate is verified (section 12.2), log in using bubun. Confirm that the account icon is next to power-off, refresh/reopen the browser, open the terminal without signing in again, and sign out. Test in a private browser window as well: the overview, logs, and direct terminal must not expose data without login.
+
+### 13.3 Session security and lifetime
+
+- PAM validates the existing bubun account and password, in an isolated helper through stdin. No password, SSH login secret or session token is persisted to USB, localStorage, or GitHub.
+- A random 256-bit session cookie is Secure, HttpOnly, SameSite=Strict and host-only. Its hash and expiry are stored in RAM; the original cookie is not forwarded to Django or ttyd.
+- Login attempts are limited to five per minute globally, and cross-origin login/logout submissions and terminal WebSocket upgrades are rejected.
+- Login remains valid for up to 24 hours, or eight hours without authenticated activity; a dashboard left open polls periodically. Closing and reopening the browser normally preserves login until expiration. The session is intentionally lost if the portal service or host restarts. Sign-out revokes this browser's session and closes its active terminal WebSockets. Other signed-in browser profiles remain separate.
+- The terminal is served by Nginx on its own HTTPS origin (same dedicated hostname, different port). ttyd runs as bubun and accepts connections only via a private Unix socket that the trusted gateway opens. It never receives a password or browser cookie. No root terminal is granted automatically.
+- The existing installer and power controls continue requiring fresh admin password confirmation at the separate installer origin.
+- Keep ports 80, 443, 9444 and 9445 off the public Internet. Do not forward them through your router. The USB boot archive contains local TLS private keys and OS account settings; protect physical access and backups. Only trusted administrators may upload Compose files.
+
+### 13.4 Troubleshooting and recovery
+
+- **Name doesn't resolve:** check `doas rc-service avahi-daemon status` and `doas cat /etc/avahi/hosts`. It must contain `192.168.1.100 valkyrie-console.local`. If the client blocks mDNS, configure LAN DNS or a client hosts-file entry for that exact name; do not substitute an IP URL for the console (its cookie and certificate intentionally use a dedicated hostname).
+- **Certificate or frame error:** compare the SHA256 fingerprint via SSH, then establish trusted TLS for both the console and installer. The old terminal certificate/address is no longer used. Do not disable TLS or origin checks.
+- **502/503:** inspect `doas tail -n 50 /var/log/valkyrie-portal.log`, `doas tail -n 50 /var/log/valkyrie-https.log` and `doas tail -n 50 /var/log/valkyrie-home.log`. Verify the sockets and run `doas rc-service valkyrie-portal restart` if needed. This revokes current logins.
+- **Terminal won't connect:** `doas tail -n 50 /var/log/valkyrie-terminal.log`, `doas rc-service valkyrie-terminal status`; check the socket and ownership above. Do not open ttyd on a public TCP port as a workaround.
+- **Failed upgrade:** keep the SSH session open. Check the script error, review and rerun the same portal-setup.sh when fixed. The private binding should stay enabled; do not restore a wildcard dashboard or legacy unauthenticated gateway. Do not reboot until all services and the USB archive checks pass.
+
+The homepage UI deploys automatically from master through GitHub Actions. Root-level setup is manual by design. The local tests use simulated PAM and local HTTP/WebSocket servers; actual Alpine OpenRC, ttyd Unix-socket behavior and mDNS/certificate trust must be verified on the target with the commands above.

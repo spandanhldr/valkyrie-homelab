@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="Valkyrie private PAM session gateway"
+command=/usr/bin/python3
+command_args="-IB /etc/valkyrie-portal/portal.py"
+command_background=yes
+pidfile=/run/valkyrie-portal.pid
+error_log=/var/log/valkyrie-portal.log
+depend() {
+    need networking
+    after valkyrie-home valkyrie-terminal
+}
+start_pre() {
+    checkpath --directory --mode 0750 --owner root:nginx /run/valkyrie-portal || return 1
+    checkpath --file --mode 0600 --owner root:root "$error_log"
+}

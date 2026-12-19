@@ -40,7 +40,7 @@ class PowerTests(unittest.TestCase):
         status, page = self.request('GET','/embedded')
         self.assertEqual(status,200)
         self.assertIn(b'class="embedded"',page)
-        self.assertIn('frame-ancestors https://valkyrie.local https://192.168.1.100;',
+        self.assertIn('frame-ancestors https://valkyrie-console.local https://valkyrie.local https://192.168.1.100;',
                       self.headers['Content-Security-Policy'])
         self.command.assert_not_called()
         self.verify.assert_not_called()

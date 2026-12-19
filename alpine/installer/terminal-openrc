@@ -1,20 +1,17 @@
 #!/sbin/openrc-run
-description="Valkyrie browser SSH terminal"
+description="Valkyrie private tmux terminal backend"
 command=/usr/bin/ttyd
-command_user="valterm:valterm"
-directory=/
-ip=$(cat /etc/valkyrie-terminal/ip)
-command_args="--interface $ip --port 9445 --ssl --ssl-cert /etc/valkyrie-terminal/cert.pem --ssl-key /etc/valkyrie-terminal/key.pem --check-origin --writable --max-clients 2 /etc/valkyrie-terminal/connect.sh"
+command_user="bubun"
+directory=/home/bubun
+command_args="--interface /run/valkyrie-terminal/ttyd.sock --check-origin --writable --max-clients 2 /etc/valkyrie-terminal/connect.sh"
 command_background=yes
 pidfile=/run/valkyrie-terminal.pid
 error_log=/var/log/valkyrie-terminal.log
 depend() {
-    need sshd
-    after networking
+    need networking
 }
 start_pre() {
-    # /var/log is rebuilt in diskless mode; prepare stderr before dropping privileges.
-    checkpath --file --mode 0640 --owner valterm:valterm "$error_log" || return 1
-    ip -4 addr show | grep -Fq "inet $ip/" || return 1
-    test -s /etc/valkyrie-terminal/known_hosts
+    checkpath --directory --mode 0700 --owner "bubun:$(id -gn bubun)" /run/valkyrie-terminal || return 1
+    checkpath --file --mode 0640 --owner "bubun:$(id -gn bubun)" "$error_log" || return 1
+    rm -f /run/valkyrie-terminal/ttyd.sock
 }

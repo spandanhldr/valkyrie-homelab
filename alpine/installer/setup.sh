@@ -41,5 +41,4 @@ rc-service valkyrie-install status
 openssl x509 -in "$dir/cert.pem" -noout -fingerprint -sha256
 echo "Verify this fingerprint at https://valkyrie.local:9444/ before using your bubun password."
 
-sh terminal-setup.sh
-sh https-setup.sh
+sh portal-setup.sh
