@@ -92,7 +92,7 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 
 | Path | Purpose | On the boot USB |
 | --- | --- | --- |
-| `/etc/valkyrie-agent/agent` | Agent program | Yes |
+| `/etc/valkyrie-agent/agent` | Agent program (folder 0755: the file manager runs it as the admin user) | Yes |
 | `/etc/valkyrie-api/backend.py`, `valkyrie_api/`, `local.json` (optional) | Backend API | Yes |
 | `/etc/init.d/valkyrie-agent`, `/etc/init.d/valkyrie-api` | Services ([agent.openrc](agent.openrc), [api.openrc](api.openrc)) | Yes |
 | `/etc/valkyrie-install/auth.py`, `ip`, `/etc/pam.d/valkyrie-install` | Password check and LAN address | Yes |

@@ -95,7 +95,8 @@ restore_legacy() {
 }
 
 say '--- Installing the agent and the Backend API'
-install -d -m 0700 -o root -g root /etc/valkyrie-agent
+# 0755: the file manager runs this same program as the admin user (files-worker).
+install -d -m 0755 -o root -g root /etc/valkyrie-agent
 install -m 0755 "$build/agent" /etc/valkyrie-agent/agent.new
 mv -f /etc/valkyrie-agent/agent.new /etc/valkyrie-agent/agent
 install -d -m 0750 -o root -g valapi /etc/valkyrie-api /etc/valkyrie-api/valkyrie_api
@@ -145,6 +146,8 @@ until healthy; do
     sleep 1
 done
 say '  ✓ Backend API and agent answer'
+# The files helper runs as the admin user and must be able to start the agent program.
+su -s /bin/sh "$ADMIN" -c 'test -x /etc/valkyrie-agent/agent' || die "$ADMIN cannot run /etc/valkyrie-agent/agent; check its folder permissions."
 if [ -s /etc/valkyrie-host/deploy_key ]; then
     say '  Waiting for the homepage (Django) under the agent…'
     i=0
@@ -171,7 +174,7 @@ for f in /etc/valkyrie-install/server.py /etc/valkyrie-host/host.py /etc/valkyri
          /etc/valkyrie-api/enabled /etc/valkyrie-agent/power-enabled /etc/valkyrie-api/metrics.py; do
     lbu include -r "$f" >/dev/null 2>&1 || true
 done
-for f in /etc/valkyrie-agent/agent /etc/valkyrie-api /etc/valkyrie-install/auth.py /etc/valkyrie-install/ip /etc/pam.d/valkyrie-install \
+for f in /etc/valkyrie-agent /etc/valkyrie-api /etc/valkyrie-install/auth.py /etc/valkyrie-install/ip /etc/pam.d/valkyrie-install \
          /etc/init.d/valkyrie-agent /etc/init.d/valkyrie-api /etc/runlevels/default/valkyrie-agent \
          /etc/runlevels/default/valkyrie-api /etc/passwd /etc/group /etc/shadow; do
     lbu include "$f"
