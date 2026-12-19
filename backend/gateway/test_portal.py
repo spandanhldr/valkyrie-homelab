@@ -27,6 +27,12 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
         async def check(password): return password==b"test-password"
         self.api_seen=[]
         async def fake_api(req):
+            if req.headers.get("Upgrade","").lower()=="websocket":
+                ws=web.WebSocketResponse(protocols=("binary",));await ws.prepare(req)
+                self.api_seen.append(("WS",req.path,dict(req.headers),b""))
+                async for msg in ws:
+                    if msg.type==WSMsgType.BINARY: await ws.send_bytes(b"echo:"+msg.data)
+                return ws
             body=await req.read()
             self.api_seen.append((req.method,req.path_qs,dict(req.headers),body))
             if req.path=="/v1/big":
@@ -205,6 +211,20 @@ class PortalTests(unittest.IsolatedAsyncioTestCase):
             async with await self.req(P+bad,cookie=cookie,proof=proof) as r:
                 self.assertIn(r.status,(401,404),bad)
         await self.status(404,P+"api/v1/x","OPTIONS",cookie=cookie,proof=proof,origin=portal.ORIGIN)
+        # Websockets: proof in the subprotocol, dashboard origin, relayed to the API.
+        url=str(self.server.make_url("/")).rstrip("/")+P+"api/v1/vms/web/console"
+        hdr={"Host":portal.HOST,"Cookie":portal.COOKIE+"="+cookie}
+        with self.assertRaises(Exception):
+            await self.client.ws_connect(url,headers={**hdr,"Origin":portal.ORIGIN},protocols=("binary","valkyrie."+"x"*43))
+        with self.assertRaises(Exception):
+            await self.client.ws_connect(url,headers={**hdr,"Origin":"https://evil.example"},protocols=("binary","valkyrie."+proof))
+        ws=await self.client.ws_connect(url,headers={**hdr,"Origin":portal.ORIGIN},protocols=("binary","valkyrie."+proof))
+        self.assertEqual(ws.protocol,"binary")
+        await ws.send_bytes(b"RFB")
+        self.assertEqual((await ws.receive()).data,b"echo:RFB")
+        seen=self.api_seen[-1]
+        self.assertEqual(seen[0],"WS");self.assertNotIn(proof,seen[2].get("Sec-WebSocket-Protocol",""))
+        await ws.close()
         # Only the ticketed download route works with the cookie alone.
         await self.status(200,P+"api/v1/files/download?ticket=abc",cookie=cookie)
         self.assertEqual(self.api_seen[-1][1],"/v1/files/download?ticket=abc")

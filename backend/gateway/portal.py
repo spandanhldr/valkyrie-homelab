@@ -25,7 +25,8 @@ IDLE = 8 * 3600
 TICKET_LIFETIME = 30
 PROOF_RE = re.compile(r"[A-Za-z0-9_-]{43}")
 # Django serves pages only. Every data call goes to the Backend API.
-DASHBOARD = {"dashboard": "/", "dashboard/files": "/files/"}
+DASHBOARD = {"dashboard": "/", "dashboard/files": "/files/", "dashboard/vms": "/vms/"}
+NOVNC_PATH = re.compile(r"novnc/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}")
 API_ENABLED = Path("/etc/valkyrie-api/enabled")
 API_SOCKET = "/run/valkyrie-api/api.sock"
 # /__valkyrie/api/v1/<path> -> Backend API /v1/<path>. The API keeps its own exact routes;
@@ -40,7 +41,7 @@ TERMINAL_LOGIN = (HERE / "portal-terminal.html").read_text()
 TERMINAL_SHIM = (HERE / "portal-terminal-shim.js").read_text()
 BRIDGE = (HERE / "portal-bridge.html").read_text()
 LOGIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-DASH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444 https://valkyrie.local:9446 https://valkyrie.local:9447; form-action 'self'; base-uri 'none'; object-src 'none'"
+DASH_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444 https://valkyrie.local:9446 https://valkyrie.local:9447; form-action 'self'; base-uri 'none'; object-src 'none'"
 BRIDGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors " + ORIGIN + " " + TERM_ORIGIN + "; base-uri 'none'; form-action 'none'"
 TERM_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors " + ORIGIN + "; frame-src " + ORIGIN + "; base-uri 'none'; object-src 'none'; connect-src 'self' wss://valkyrie.local:9445; form-action 'none'"
 
@@ -196,6 +197,50 @@ class Gateway:
                 return out
         except (aiohttp.ClientError, asyncio.TimeoutError):
             raise web.HTTPServiceUnavailable(text="Backend API unavailable. Check `doas rc-service valkyrie-api status`.")
+
+    async def proxy_api_ws(self, request, key, sub):
+        """Relay a dashboard websocket (VM console, terminal) to the Backend API."""
+        if not self.api_enabled.is_file() or not API_PATH.fullmatch(sub):
+            raise web.HTTPNotFound()
+        if request.headers.get("Origin") != ORIGIN:
+            raise web.HTTPForbidden()
+        record = self.sessions.get(key)
+        if not record or len(record["sockets"]) >= 16:
+            raise web.HTTPForbidden()
+        offered = [p.strip() for p in request.headers.get("Sec-WebSocket-Protocol", "").split(",") if p.strip()]
+        protocols = [p for p in offered if not p.startswith("valkyrie.") and re.fullmatch(r"[A-Za-z0-9._-]{1,40}", p)][:4]
+        try:
+            backend = await self.api.ws_connect(self.api_base + "/" + sub, protocols=protocols,
+                                                max_msg_size=4 * 1024 * 1024, autoping=True)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            raise web.HTTPServiceUnavailable(text="Backend API unavailable.")
+        chosen = backend.protocol
+        browser = web.WebSocketResponse(protocols=(chosen,) if chosen else (), max_msg_size=4 * 1024 * 1024, heartbeat=30)
+        record["sockets"].update((browser, backend))
+        try:
+            await browser.prepare(request)
+            async def pipe(source, dest):
+                async for msg in source:
+                    if self.lookup(request, websocket=True) != key:
+                        break
+                    if msg.type == WSMsgType.BINARY:
+                        await dest.send_bytes(msg.data)
+                    elif msg.type == WSMsgType.TEXT:
+                        await dest.send_str(msg.data)
+                    else:
+                        break
+            tasks = [asyncio.create_task(pipe(browser, backend)), asyncio.create_task(pipe(backend, browser))]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            record["sockets"].difference_update((browser, backend))
+            await backend.close()
+            await browser.close()
+        return browser
 
     def login_page(self):
         return web.Response(text=LOGIN, content_type="text/html",
@@ -396,12 +441,22 @@ class Gateway:
                 return await self.logout(request)
             if action=="terminal-ticket":
                 return await self.ticket(request)
+            # The noVNC client is loaded as JavaScript modules (no custom headers possible).
+            if NOVNC_PATH.fullmatch(action) and ".." not in action and request.method in ("GET", "HEAD"):
+                if not self.cookie_record(request)[1]:
+                    raise web.HTTPUnauthorized()
+                return await self.proxy_get(request, "/" + action)
             # Browser downloads are navigations without the proof header. The API accepts
             # them only with a 30-second single-use ticket minted by a proofed request.
             if action == "api/v1/files/download" and request.method in ("GET", "HEAD"):
                 if not self.cookie_record(request)[1]:
                     raise web.HTTPUnauthorized()
                 return await self.proxy_api(request, "v1/files/download")
+            if action.startswith("api/v1/") and request.headers.get("Upgrade", "").lower() == "websocket":
+                key = self.lookup(request, websocket=True, touch=False)
+                if not key:
+                    raise web.HTTPUnauthorized()
+                return await self.proxy_api_ws(request, key, action[len("api/"):])
             if action.startswith("api/v1/"):
                 if not self.lookup(request):
                     raise web.HTTPUnauthorized()

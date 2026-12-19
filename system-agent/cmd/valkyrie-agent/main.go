@@ -29,6 +29,7 @@ import (
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
 	"valkyrie.local/system-agent/internal/state"
+	"valkyrie.local/system-agent/internal/vm"
 )
 
 const socketPath = "/run/valkyrie-agent/agent.sock"
@@ -40,6 +41,7 @@ type Agent struct {
 	History deploy.Paths
 	Compose *compose.Manager
 	Files   *files.Manager
+	VMs     *vm.Manager
 }
 
 // password reads a JSON body with a password field and checks it with PAM.
@@ -226,8 +228,10 @@ func main() {
 		host = host[:i]
 	}
 	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
-		Files: files.NewManager(*admin)}
+		Files: files.NewManager(*admin), VMs: vm.New()}
 	defer a.Files.Stop()
+	a.VMs.Prepare()
+	go a.VMs.Autostart()
 	a.Power.Busy = a.Compose.Busy
 	a.Compose.Blocked = a.Power.Pending
 	go a.Compose.RestoreAll()
@@ -238,10 +242,12 @@ func main() {
 	a.Routes(rs)
 	a.ComposeRoutes(rs)
 	a.FileRoutes(rs)
+	a.VMRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {
 		<-ctx.Done()
+		a.VMs.StopAll() // guests get up to 60 seconds to shut down cleanly
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		server.Shutdown(sctx)

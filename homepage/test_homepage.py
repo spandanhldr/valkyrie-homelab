@@ -56,7 +56,9 @@ class HomepageTests(unittest.TestCase):
         # The standalone action stays available in the host toolbar; the Files
         # view itself has no redundant heading or margin-producing wrapper.
         self.assertNotIn(b'filesDirect',page)
-        self.assertIn(b"authFetch('dashboard/files')",page)
+        self.assertIn(b"loadFrame('filesFrame','files'",page)
+        self.assertIn(b"loadFrame('vmFrame','vms'",page)
+        self.assertIn(b"authFetch('dashboard/'+page)",page)
         files=page.split(b'<section id="filesView"',1)[1].split(b'</section>',1)[0]
         self.assertIn(b'id="filesFrame"',files)
         self.assertNotIn(b'<header',files)
@@ -92,6 +94,24 @@ class HomepageTests(unittest.TestCase):
         self.assertNotIn(b'Apps are detected from running containers and open ports', page)
         self.assertNotIn(b"$('docker')", page)
         self.assertIn(b'id="error"', page)
+
+    def test_vm_page_and_novnc(self):
+        c=Client(HTTP_HOST='valkyrie.local')
+        r=c.get('/vms/')
+        self.assertEqual(r.status_code,200)
+        for item in (b"host.authFetch(target",b"api/v1/vms",b"/__valkyrie/api/v1/isos/upload?",b"/__valkyrie/novnc/core/rfb.js",b"'valkyrie.'+proof()"):
+            self.assertIn(item,r.content)
+        for old in (b'/api/unlock',b'id="password"',b'Authorization',b'ws?ticket'):
+            self.assertNotIn(old,r.content)
+        from homepage import views
+        with tempfile.TemporaryDirectory() as t:
+            base=Path(t)/'novnc';(base/'core').mkdir(parents=True);(base/'core'/'rfb.js').write_text('export default 1')
+            (Path(t)/'secret.js').write_text('x')
+            with patch.object(views,'NOVNC',base):
+                ok=c.get('/novnc/core/rfb.js')
+                self.assertEqual((ok.status_code,ok['Content-Type']),(200,'text/javascript'))
+                for bad in ('/novnc/../secret.js','/novnc/core/../../secret.js','/novnc/core/missing.js','/novnc/core/rfb.py'):
+                    self.assertEqual(c.get(bad).status_code,404,bad)
 
     def test_files_page(self):
         r=Client(HTTP_HOST='valkyrie.local').get('/files/')

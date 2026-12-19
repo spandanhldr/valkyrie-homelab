@@ -5,7 +5,7 @@ import re
 import socket
 from pathlib import Path
 
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_safe
 
@@ -41,3 +41,33 @@ def index(request):
 def files_page(request):
     """The file manager document, loaded by the dashboard into a same-origin frame."""
     return HttpResponse((ROOT / 'pages' / 'files.html').read_bytes(), content_type='text/html; charset=utf-8')
+
+
+@require_safe
+def vms_page(request):
+    """The virtual machine manager document (same-origin frame in the dashboard)."""
+    return HttpResponse((ROOT / 'pages' / 'vms.html').read_bytes(), content_type='text/html; charset=utf-8')
+
+
+NOVNC = Path('/usr/share/novnc')
+NOVNC_PATH = re.compile(r'(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}/){0,6}[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}')
+NOVNC_TYPES = {'.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+               '.json': 'application/json', '.ico': 'image/x-icon'}
+
+
+@require_safe
+def novnc(request, path):
+    """The browser VNC client from Alpine's novnc package (public library code, no data)."""
+    if not NOVNC_PATH.fullmatch(path) or '..' in path:
+        raise Http404()
+    target = NOVNC / path
+    kind = NOVNC_TYPES.get(target.suffix)
+    try:
+        real = target.resolve(strict=True)
+    except OSError:
+        raise Http404()
+    if not kind or NOVNC.resolve() not in real.parents or not real.is_file() or real.stat().st_size > 4 << 20:
+        raise Http404()
+    response = HttpResponse(real.read_bytes(), content_type=kind)
+    response['Cache-Control'] = 'private, max-age=3600'
+    return response

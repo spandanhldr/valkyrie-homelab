@@ -276,9 +276,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 </div>
 </section>
 {% include "views/docker.html" %}
-<section id="vmView" class="frameview" hidden>
-<header><div><h2>Virtual machines</h2><p class="muted">Create, start and use QEMU/KVM virtual machines. Changes need the server administrator password.</p></div><div class="actions"><a id="vmDirect" href="https://{{ host }}:9446/" rel="noreferrer">Open directly</a></div></header>
-<p class="frame-help">If the panel stays empty, install the <code>vm</code> component with the installer and check <code>doas rc-service valkyrie-vm status</code>.</p>
+<section id="vmView" class="frameview" aria-label="Virtual machines" hidden>
 <iframe id="vmFrame" title="Virtual machine manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section>
 <section id="filesView" class="frameview" aria-label="Files" hidden>
@@ -331,7 +329,6 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
 })();
 if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){
  // Opened by LAN IP (mDNS unavailable): the installer certificate also covers the server IP.
- $('vmDirect').href='https://'+location.hostname+':9446/';
 }
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -726,13 +723,16 @@ $('terminalClose').onclick=()=>{
   terminalOpen=false;terminalMinimized=false;terminalExpanded=false;
   $('terminalFrame').removeAttribute('src');terminalState();$('terminalButton').focus();
 };
-let filesLoaded=false;
-async function loadFiles(){
-  if(filesLoaded)return;filesLoaded=true;
-  try{const r=await authFetch('dashboard/files');if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error();
-    $('filesFrame').srcdoc=await r.text();
-  }catch(e){filesLoaded=false;$('filesFrame').srcdoc='<p style="font:14px system-ui;color:#ffb28b;padding:20px">Could not load the file manager. Refresh to retry.</p>';}
+// Files and VMs are full pages served by Django; they run in same-origin frames and
+// call the Backend API with this page's session (window.authFetch).
+const framesLoaded=new Set();
+async function loadFrame(frame,page,label){
+  if(framesLoaded.has(page))return;framesLoaded.add(page);
+  try{const r=await authFetch('dashboard/'+page);if(r.status===401){location.replace('/');return;}if(!r.ok)throw Error();
+    $(frame).srcdoc=await r.text();
+  }catch(e){framesLoaded.delete(page);$(frame).srcdoc='<p style="font:14px system-ui;color:#ffb28b;padding:20px">Could not load '+label+'. Refresh to retry.</p>';}
 }
+const loadFiles=()=>loadFrame('filesFrame','files','the file manager');
 function navigate(){
   const view=currentView(),terminalRequested=location.hash.endsWith('/terminal');
   if((view==='docker'||view==='vms'||view==='files'||terminalRequested)&&!secureDashboard){
@@ -753,7 +753,7 @@ function navigate(){
   document.title=prefix+$('brand').textContent;
   if(view==='deployments')getLogs();
   else if(view==='overview')update();
-  else if(view==='vms'){if(!$('vmFrame').hasAttribute('src'))$('vmFrame').src=adminOrigin(9446)+'/embedded';}
+  else if(view==='vms')loadFrame('vmFrame','vms','the VM manager');
   else if(view==='files')loadFiles();
   else if(view==='docker')window.dockerView.open();
   if(terminalRequested){openTerminal();history.replaceState(null,'','#'+view);}

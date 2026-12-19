@@ -18,7 +18,7 @@ import secrets
 import time
 from urllib.parse import quote
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 import uvicorn
 
@@ -39,9 +39,9 @@ def docker():
 
 def vm_status():
     try:
-        status, data = agent.call('GET', '/v1/vms', timeout=5)
+        status, data = agent.call('GET', '/v1/vms', timeout=8)
         if status == 200 and isinstance(data.get('vms'), list):
-            return data
+            return {'fresh': True, 'vms': data['vms']}
     except (OSError, ValueError, agent.http.client.HTTPException):
         pass
     return None
@@ -329,6 +329,116 @@ async def file_upload(request: Request, dir: str = "", name: str = "", replace: 
         if r.status != 200:
             return fail(r.status, data.get("error") or "Upload failed.")
     return {"ok": True}
+
+
+# ------------------------------------------------------------------- VMs ---
+VM_NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,30}")
+VM_ACTIONS = {"start", "shutdown", "stop", "reset", "edit", "delete"}
+
+
+@app.get("/v1/vms")
+def vms():
+    return agent.require("GET", "/v1/vms", timeout=15)
+
+
+@app.post("/v1/vms")
+async def vm_create(request: Request):
+    try:
+        data = await read_json(request, 65536)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    await asyncio.to_thread(agent.require, "POST", "/v1/vms", data, timeout=120)
+    return {"ok": True}
+
+
+@app.post("/v1/vms/{name}/{action}")
+async def vm_action(name: str, action: str, request: Request):
+    if not VM_NAME.fullmatch(name) or action not in VM_ACTIONS:
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 65536) if action in ("edit", "delete") else None
+    except ValueError as exc:
+        return fail(400, str(exc))
+    await asyncio.to_thread(agent.require, "POST", f"/v1/vms/{name}/{action}", data if data is not None else {}, timeout=60)
+    INVENTORY['vms'] = await asyncio.to_thread(vm_status)
+    return {"ok": True}
+
+
+@app.post("/v1/isos/{action}")
+async def iso_action(action: str, request: Request):
+    if action not in ("check", "delete"):
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    return await asyncio.to_thread(agent.require, "POST", "/v1/isos/" + action, data)
+
+
+@app.put("/v1/isos/upload")
+async def iso_upload(request: Request, store: str = "", name: str = ""):
+    length = request.headers.get("content-length", "")
+    if not length.isdigit():
+        return fail(411, "Length required.")
+    s = await agent.session()
+    async with s.put("http://agent/v1/isos/upload", params={"store": store, "name": name}, data=request.stream(),
+                     headers={"Content-Length": length, "Content-Type": "application/octet-stream"}) as r:
+        data = await r.json(content_type=None)
+        if r.status != 200:
+            return fail(r.status, data.get("error") or "Upload failed.")
+    return {"ok": True}
+
+
+@app.websocket("/v1/vms/{name}/console")
+async def vm_console(ws: WebSocket, name: str):
+    """noVNC speaks websocket; the agent gives a raw VNC byte stream. Relay both ways."""
+    if not VM_NAME.fullmatch(name):
+        await ws.close(code=1008)
+        return
+    try:
+        reader, writer = await asyncio.open_unix_connection(settings.AGENT_SOCKET)
+    except OSError:
+        await ws.close(code=1011)
+        return
+    try:
+        writer.write(f"GET /v1/vms/{name}/vnc HTTP/1.1\r\nHost: agent\r\nConnection: Upgrade\r\nUpgrade: vnc\r\n\r\n".encode())
+        await writer.drain()
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
+        if not head.startswith(b"HTTP/1.1 101"):
+            await ws.close(code=1011, reason="Console unavailable. Start the VM first.")
+            return
+        protocols = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol="binary" if "binary" in protocols else None)
+
+        async def to_vm():
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    return
+                data = msg.get("bytes") or (msg.get("text") or "").encode()
+                writer.write(data)
+                await writer.drain()
+
+        async def to_browser():
+            while True:
+                data = await reader.read(262144)
+                if not data:
+                    return
+                await ws.send_bytes(data)
+
+        tasks = [asyncio.create_task(to_vm()), asyncio.create_task(to_browser())]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, WebSocketDisconnect):
+        pass
+    finally:
+        writer.close()
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass
 
 
 # -------------------------------------------------------------- internal ---
