@@ -6,6 +6,6 @@ command_background=yes
 pidfile=/run/valkyrie-install.pid
 error_log=/var/log/valkyrie-install.log
 depend() {
-    need docker
-    after networking
+    need localmount docker
+    after networking valkyrie-home portainer-usb
 }

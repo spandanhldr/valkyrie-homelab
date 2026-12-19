@@ -1,5 +1,8 @@
-"""Private Compose installer. Treat the access key as root access."""
+"""Private Compose installer. Authenticate installation using the local Alpine account."""
 import hmac
+import secrets
+import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -27,17 +30,116 @@ def update(line='', **values):
             STATE['output'] = (STATE['output'] + line)[-65536:]
 
 
-def install(project, content):
+MOUNTS = {'usb':Path('/media/usb'), 'ssd':Path('/mnt/ssd')}
+PROJECT = re.compile('[a-z0-9][a-z0-9_-]{0,62}')
+AUTH_LOCK = threading.Lock()
+FAILURES = []
+SESSION = None
+
+
+def authenticate(password):
+    if not password or len(password)>512 or any(c in password for c in (0,10,13)):
+        return False
+    if not AUTH_LOCK.acquire(False):
+        return False
     try:
-        folder = WORK / project
-        folder.mkdir(mode=0o700, exist_ok=True)
-        tmp = folder / 'upload.tmp.yaml'
-        tmp.write_bytes(content)
+        now = time.monotonic()
+        FAILURES[:] = [t for t in FAILURES if t > now-60]
+        if len(FAILURES) >= 5:
+            return False
+        result = subprocess.run([sys.executable,'-IB',ROOT/'auth.py'],
+            input=password+b'\n',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+            timeout=12, start_new_session=True)
+        if result.returncode == 0:
+            FAILURES.clear()
+            return True
+        FAILURES.append(now)
+        return False
+    except (OSError,subprocess.TimeoutExpired):
+        return False
+    finally:
+        AUTH_LOCK.release()
+
+
+def trusted(path):
+    st = path.lstat()
+    if path.is_symlink() or st.st_uid != 0 or st.st_mode & 0o022:
+        raise ValueError('Expected root ownership and no group or public writes on '+str(path))
+
+
+def storage(kind):
+    if kind == 'ram':
+        trusted(WORK)
+        return WORK
+    mount = MOUNTS[kind]
+    allowed = {'ext4','xfs','btrfs'} if kind=='ssd' else {'vfat','ext4'}
+    for line in Path('/proc/mounts').read_text().splitlines():
+        dev,target,fs,options,*_ = line.split()
+        if target==str(mount) and dev.startswith('/dev/') and fs in allowed and 'rw' in options.split(','):
+            trusted(mount)
+            if kind=='usb' and not (mount/'valkyrie.apkovl.tar.gz').is_file():
+                break
+            base = mount/'valkyrie-stacks'
+            if base.exists():
+                trusted(base)
+            return base
+    raise ValueError('No supported writable mount at '+str(mount))
+
+
+def available():
+    result = {'ram':True}
+    for kind in MOUNTS:
+        try:
+            storage(kind)
+            result[kind]=True
+        except (OSError,ValueError):
+            result[kind]=False
+    return result
+
+
+def deploy(project, kind, content=None, auto=False):
+    try:
+        base = storage(kind)
+        folder = base/project
+        if content is not None:
+            for other, online in available().items():
+                if other != kind and online and (storage(other)/project/'compose.yaml').exists():
+                    raise ValueError('Project already saved on '+other+'. Choose another name or the original storage.')
+            base.mkdir(mode=0o700,exist_ok=True)
+            trusted(base)
+            folder.mkdir(mode=0o700,exist_ok=True)
+        trusted(base)
+        trusted(folder)
+        saved = folder/'compose.yaml'
+        marker = folder/'.restore'
+        tmp = folder/'upload.tmp.yaml'
+        if content is None:
+            trusted(saved)
+            trusted(marker)
+            if not saved.is_file() or not marker.is_file():
+                raise ValueError('Invalid restore files')
+            path = saved.name
+        else:
+            if saved.exists():
+                trusted(saved)
+            tmp.unlink(missing_ok=True)
+            with tmp.open('xb') as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+            path = tmp.name
+        update(f'Project directory: {folder}\n')
         for index, (phase, args) in enumerate(STEPS):
             update(f'\n[{index+1}/3] {phase}\n', phase=phase, done=index)
-            if index == 1:
-                tmp.replace(folder / 'compose.yaml')
-            path = 'upload.tmp.yaml' if index == 0 else 'compose.yaml'
+            if storage(kind) != base:
+                raise ValueError('Storage changed during deployment')
+            if index==1:
+                if content is None:
+                    update('Using local images when available. Missing images will be pulled at startup.\n')
+                    continue
+                marker.unlink(missing_ok=True)
+                tmp.replace(saved)
+                path = saved.name
             cmd = [DOCKER, 'compose', '--ansi', 'never', '--progress', 'plain',
                    '-p', project, '-f', path, *args]
             with subprocess.Popen(cmd, cwd=folder, stdin=subprocess.DEVNULL,
@@ -55,9 +157,41 @@ def install(project, content):
                 if code:
                     update(f'\n{phase} exited with code {code}.\n', phase=phase+' failed')
                     return
+        if content is not None:
+            if auto and kind!='ram':
+                marker.touch(exist_ok=False)
+                update('Restore at boot enabled.\n')
         update('\nServices are running.\n', phase='Installed', done=3)
     except Exception as exc:
         update(f'\nInstaller error: {exc}\n', phase='Failed')
+    finally:
+        if content is not None and 'tmp' in locals() and base.exists():
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def install(*args):
+    try:
+        deploy(*args)
+    finally:
+        update(running=False)
+
+
+def restore():
+    try:
+        for kind in MOUNTS:
+            try:
+                base = storage(kind)
+                if not base.is_dir():
+                    continue
+                for folder in sorted(base.iterdir()):
+                    if PROJECT.fullmatch(folder.name) and (folder/'.restore').is_file():
+                        update(project=folder.name,done=0,phase='Restoring')
+                        deploy(folder.name,kind)
+            except (OSError,ValueError) as exc:
+                update(str(exc)+'\n')
     finally:
         update(running=False)
 
@@ -83,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == '/storage':
+            return self.reply(200,json.dumps(available()).encode(),'application/json')
         if self.path != '/':
             return self.reply(404,b'Unknown path')
         self.reply(200,(ROOT/'index.html').read_bytes(),'text/html')
@@ -91,31 +227,43 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get('Host','')
         if host not in self.server.hosts or self.headers.get('Origin') != 'https://'+host:
             return self.reply(403,b'Use the configured Valkyrie address.')
-        auth = self.headers.get('Authorization','').encode()
-        if not hmac.compare_digest(auth, self.server.auth):
-            return self.reply(401,b'Check your installer key.')
+        global SESSION
         if self.path == '/status':
+            token = self.headers.get('Authorization','')
+            session = SESSION
+            if not session or time.monotonic()>session[1] or not hmac.compare_digest(token.encode(), ('Bearer '+session[0]).encode()):
+                return self.reply(401,b'Use View latest output to sign in again.')
             with LOCK:
                 data = json.dumps(STATE).encode()
             return self.reply(200,data,'application/json')
-        match = re.fullmatch('/install/([a-z0-9][a-z0-9_-]{0,62})',self.path)
-        if not match:
-            return self.reply(400,b'Invalid project name.')
+        match = re.fullmatch('/install/(ram|usb|ssd)/(0|1)/([a-z0-9][a-z0-9_-]{0,62})',self.path)
+        if not match and self.path != '/watch':
+            return self.reply(400,b'Invalid project or storage.')
         length = self.headers.get('Content-Length','')
-        if not re.fullmatch('[0-9]{1,6}',length) or not 0 < int(length) <= 262144:
+        if not re.fullmatch('[0-9]{1,6}',length) or not 0 < int(length) <= 262657:
             return self.reply(413,b'Upload one YAML file up to 256 KiB.')
-        content = self.rfile.read(int(length))
-        if len(content) != int(length) or not content.strip():
-            return self.reply(400,b'Incomplete or empty upload.')
-        project = match[1]
-        with LOCK:
-            busy = STATE['running']
-            if not busy:
-                STATE.update(project=project,phase='Starting',done=0,running=True,output='')
-        if busy:
-            return self.reply(409,b'Another installation is running.')
-        threading.Thread(target=install,args=(project,content),daemon=True).start()
-        self.reply(202,b'Accepted')
+        body = self.rfile.read(int(length))
+        password, sep, content = body.partition(b'\n')
+        if not sep or len(body)!=int(length) or (match and (not content.strip() or len(content)>262144)):
+            return self.reply(400,b'Incomplete or invalid upload.')
+        del body
+        if not authenticate(password):
+            return self.reply(401,b'Check the bubun password. After five failures wait one minute.')
+        del password
+        ticket = secrets.token_urlsafe(32)
+        if match:
+            kind,auto,project = match.groups()
+            if not available()[kind] or (kind=='ram' and auto=='1'):
+                return self.reply(409,b'Storage unavailable. Refresh and check the mount.')
+            with LOCK:
+                busy = STATE['running']
+                if not busy:
+                    STATE.update(project=project,phase='Starting',done=0,running=True,output='')
+            if busy:
+                return self.reply(409,b'Another installation is running.')
+            threading.Thread(target=install,args=(project,kind,content,auto=='1'),daemon=True).start()
+        SESSION = (ticket,time.monotonic()+3600)
+        self.reply(202,json.dumps({'watch':ticket}).encode(),'application/json')
 
 
 class Server(ThreadingHTTPServer):
@@ -131,9 +279,8 @@ if __name__ == '__main__':
     ip = (ROOT/'ip').read_text().strip()
     srv = Server((ip,9444), Handler)
     srv.hosts = {ip+':9444','valkyrie.local:9444'}
-    srv.auth = b'Bearer '+(ROOT/'token').read_bytes().strip()
-    if len(srv.auth) < 39:
-        raise ValueError('Missing installer key')
     srv.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     srv.context.load_cert_chain(ROOT/'cert.pem',ROOT/'key.pem')
+    update(running=True)
+    threading.Thread(target=restore,daemon=True).start()
     srv.serve_forever()

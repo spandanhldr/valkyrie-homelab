@@ -6,7 +6,7 @@
 main{width:min(1060px,93%);margin:4vh auto}a,small{color:#87d0ff;text-decoration:none}
 h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.045em;margin:24px 0 4px}p{color:#afc0d4;margin:0 0 22px}
 .grid{display:grid;grid-template-columns:2fr 3fr;gap:18px}section,form{min-width:0;border:1px solid #29384d;background:#131d2a;border-radius:16px;padding:22px}
-input,button{font:inherit;display:block;width:100%;padding:12px;border-radius:9px;border:1px solid #36475e;background:#0c1522;margin:7px 0 17px}
+input,button,select{font:inherit;display:block;width:100%;padding:12px;border-radius:9px;border:1px solid #36475e;background:#0c1522;margin:7px 0 17px}
 input[type=file]{border:1px dashed #5484a7;padding:20px 10px}
 button{background:#86d5ff;color:#092335;font-weight:700;cursor:pointer;margin:16px 0 0}button:disabled{opacity:.55}
 button.secondary{background:transparent;color:#bfe8ff;margin:0 0 18px;padding:7px}
@@ -15,13 +15,22 @@ header,footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 progress{width:100%;height:10px;accent-color:#68dfba;margin:18px 0 7px}pre{background:#080e17;padding:15px;border-radius:9px;height:365px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#c5e5da;font:13px/1.55 monospace}
 #msg{color:#ffbf90;margin-top:10px}details{margin:18px 0;color:#afc0d4}summary{cursor:pointer}
 @media(max-width:760px){.grid{grid-template-columns:1fr}pre{height:240px}}
+dialog{background:#131d2a;color:inherit;width:min(92%,420px);border:1px solid #36475e;border-radius:16px;padding:0}
+dialog::backdrop{background:#060a13ce}dialog h2{margin-top:0}#cancel{margin:12px 0 0}#storageNote{display:block;margin:0 0 12px}#bootRow{display:block;margin-bottom:18px}#bootRow[hidden]{display:none}
 </style></head><body><main>
 <a href="http://valkyrie.local/">← Valkyrie overview</a>
 <h1>Docker install</h1><p>Deploy a Compose project on Valkyrie. Reusing a project name can replace its containers.</p>
 <div class="grid"><form id="form">
-<label>Installer key<input id="key" type="password" required autocomplete="off" placeholder="Private admin key"></label>
 <button type="button" class="secondary" id="watch">View latest output</button>
 <label>Project name<input id="project" required maxlength="63" pattern="[a-z0-9][a-z0-9_\-]{0,62}" placeholder="e.g. jellyfin"></label>
+<label>Project storage<select id="storage" required>
+<option value="" selected disabled>Choose storage…</option>
+<option value="ram">RAM · temporary</option>
+<option value="usb" disabled>USB · checking…</option>
+<option value="ssd" disabled>SSD · checking…</option>
+</select></label>
+<small id="storageNote">Checking mounted drives…</small>
+<label id="bootRow" hidden><input type="checkbox" id="boot">Start after reboot</label>
 <label>Compose file<input type="file" id="file" required accept=".yaml,.yml"></label>
 <small>One self-contained YAML file · 256 KiB max</small>
 <details><summary>Preview file locally</summary><pre id="preview">No file selected.</pre></details>
@@ -34,20 +43,57 @@ progress{width:100%;height:10px;accent-color:#68dfba;margin:18px 0 7px}pre{backg
 <pre id="output" tabindex="0">Docker output will appear here.</pre>
 <small id="live">Waiting for a project</small>
 </section></div>
-<details open><summary>Storage on this diskless server</summary>Compose files and relative paths live under /run/valkyrie-install in RAM. Use absolute bind paths on mounted persistent storage for important data. This installer does not restore projects after reboot. Output can contain secrets.</details>
+<details open><summary>What gets saved?</summary>Storage applies to the Compose file and relative bind mounts such as ./data. Absolute paths stay unchanged. Docker images and named volumes still use Docker’s storage in RAM. Restoring may need internet access. Use mounted SSD bind paths for databases. Output may contain secrets.</details>
+<dialog id="auth"><form id="confirm" autocomplete="off">
+<h2 id="question">Confirm install</h2><p id="context"></p>
+<label>Alpine password for bubun<input id="password" type="password" autocomplete="off" required></label>
+<button id="proceed">Install</button><button type="button" class="secondary" id="cancel">Cancel</button>
+</form></dialog>
 </main><script>
 const el=id=>document.getElementById(id);
-let timer,serial=0;
+let timer,serial=0,installing=false,watch='';
+const storage=el('storage');
+function describe(){
+ const persistent=storage.value==='usb'||storage.value==='ssd';
+ el('bootRow').hidden=!persistent;el('boot').checked=false;
+ el('storageNote').textContent=({
+ ram:'Temporary. This project disappears after reboot.',
+ usb:'Boot USB · /media/usb/valkyrie-stacks. FAT may expose YAML to local users. Avoid secrets and Linux permissions-dependent data.',
+ ssd:'Mounted drive · /mnt/ssd/valkyrie-stacks'
+ })[storage.value]||'Unavailable drives are disabled. SSD requires a writable Linux filesystem at /mnt/ssd.';
+}
+storage.onchange=describe;
+fetch('/storage').then(r=>r.json()).then(data=>{
+ for(const k of ['usb','ssd']){
+ const opt=storage.querySelector('option[value='+k+']');
+ opt.disabled=!data[k];opt.textContent=k.toUpperCase()+(data[k]?' · persistent':' · unavailable');
+ }
+ describe();
+}).catch(()=>{el('storageNote').textContent='Could not check drives. Refresh to retry.'});
+function ask(upload){
+ installing=upload;
+ el('question').textContent=upload?'Confirm install':'View latest output';
+ el('context').textContent=upload?el('project').value+' · '+storage.value.toUpperCase()+' · '+el('file').files[0].name+(el('boot').checked?' · Restore at boot':''):'Unlock the latest Docker output.';
+ el('proceed').textContent=upload?'Install':'View output';
+ el('auth').showModal();el('password').focus();
+}
+el('cancel').onclick=()=>el('auth').close();
+el('auth').onclose=()=>{el('password').value=''};
+el('confirm').onsubmit=e=>{
+ e.preventDefault();
+ const body=new Blob([el('password').value,'\n',...(installing?[el('file').files[0]]:[])]);
+ el('password').value='';el('auth').close();run(installing,body);
+};
 el('file').onchange=async()=>{
  const f=el('file').files[0];el('trust').checked=false;
  el('preview').textContent=f&&f.size<=262144?await f.text():'Select a file up to 256 KiB.';
 };
 async function request(path,body){
- const response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+el('key').value.trim()},body});
+ const response=await fetch(path,{method:'POST',body,headers:path==='/status'?{Authorization:'Bearer '+watch}:{}});
  if(!response.ok)throw Error(await response.text());
  return response;
 }
-async function run(upload){
+async function run(upload,body){
  const id=++serial;
  clearTimeout(timer);el('msg').textContent='';el('start').disabled=true;el('watch').disabled=true;
  try{
@@ -55,9 +101,11 @@ async function run(upload){
    const f=el('file').files[0];
    if(!/\.ya?ml$/i.test(f.name)||!f.size||f.size>262144)throw Error('Choose a .yaml or .yml file up to 256 KiB.');
    el('live').textContent='Uploading…';
-   await request('/install/'+el('project').value,f);
+   watch=(await (await request('/install/'+storage.value+'/'+Number(el('boot').checked)+'/'+el('project').value,body)).json()).watch;
    el('trust').checked=false;
   }
+  if(!upload&&body)watch=(await (await request('/watch',body)).json()).watch;
+  body=null;
   const s=await (await request('/status')).json();
   if(id!==serial)return;
   el('phase').textContent=s.phase;el('count').textContent=s.done+' / 3 complete';el('bar').value=s.done;
@@ -68,6 +116,6 @@ async function run(upload){
  }catch(e){el('msg').textContent=e.message;el('live').textContent='Use View latest output to reconnect.';}
  el('start').disabled=false;el('watch').disabled=false;
 }
-el('form').onsubmit=e=>{e.preventDefault();run(true)};
-el('watch').onclick=()=>run(false);
+el('form').onsubmit=e=>{e.preventDefault();ask(true)};
+el('watch').onclick=()=>ask(false);
 </script></body></html>
