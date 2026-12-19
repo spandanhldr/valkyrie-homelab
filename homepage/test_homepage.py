@@ -55,6 +55,13 @@ class HomepageTests(unittest.TestCase):
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
 
+    def test_overview_section_order(self):
+        page = Client(HTTP_HOST='valkyrie.local').get('/').content
+        markers = (b'id="overview"', b'id="resources"', b'<section class="apps" aria-label="Apps">',
+                   b'<div class="workloads">', b'id="vmPanel"', b'id="ctPanel"', b'id="dockerView"')
+        positions = [page.index(marker) for marker in markers]
+        self.assertEqual(positions, sorted(positions))
+
     def test_system_metrics(self):
         c=Client(HTTP_HOST='valkyrie.local')
         c.get('/api/services/')
