@@ -155,15 +155,24 @@ class WindowsTests(Base):
 
 
 class QemuVersionTests(unittest.TestCase):
+    def probe(self, accepts):
+        """Fake QEMU that accepts only the given option before -version."""
+        def run(*cmd, check=True, timeout=30):
+            ok = cmd[1] == accepts
+            return type('R', (), {'returncode': 0 if ok else 1, 'stdout': 'QEMU emulator version 10.1.0\n' if ok else '',
+                                  'stderr': '' if ok else f"qemu: {cmd[1]} {cmd[2]}: Invalid parameter\n"})
+        vmd._HELP.pop('drop', None)
+        return patch.object(vmd, 'run', side_effect=run)
+
     def test_drop_privileges_option(self):
-        q82 = '-runas user     change to user id user just before starting the VM\n-run-with [async-teardown=on|off][,chroot=dir]\n'
-        q91 = q82.replace('[,chroot=dir]', '[,chroot=dir][user=username|uid:gid]')
-        q10 = '-run-with [async-teardown=on|off][,chroot=dir][user=username|uid:gid]\n'
-        self.assertEqual(vmd.drop_privilege_args(q82), ['-runas', 'valvm'])
-        self.assertEqual(vmd.drop_privilege_args(q91), ['-run-with', 'user=valvm'])
-        self.assertEqual(vmd.drop_privilege_args(q10), ['-run-with', 'user=valvm'])
-        with self.assertRaises(ValueError):
-            vmd.drop_privilege_args('-sandbox on\n')
+        with self.probe('-run-with'):
+            self.assertEqual(vmd.drop_privilege_args(), ['-run-with', 'user=valvm'])     # QEMU 9.1+ / 10
+        with self.probe('-runas'):
+            self.assertEqual(vmd.drop_privilege_args(), ['-runas', 'valvm'])             # QEMU <= 9.0
+        with self.probe('-nothing'), self.assertRaises(ValueError) as ctx:
+            vmd.drop_privilege_args()
+        self.assertIn('will not be started as root', str(ctx.exception))
+        vmd._HELP.pop('drop', None)
 
 
 class StatusTests(unittest.TestCase):

@@ -509,14 +509,23 @@ def sandbox_args():
     return ['-sandbox', 'on,obsolete=deny,spawn=deny,resourcecontrol=deny'] if '-sandbox' in qemu_help() else []
 
 
-def drop_privilege_args(help_text=None):
-    """QEMU 9.1 deprecated -runas and 10.0 removed it in favour of -run-with user=."""
-    help_text = qemu_help() if help_text is None else help_text
-    if re.search(r'^-run-with .*user=', help_text, re.M):
-        return ['-run-with', 'user=' + VM_USER]
-    if re.search(r'^-runas ', help_text, re.M):
-        return ['-runas', VM_USER]
-    raise ValueError('This QEMU cannot drop root privileges (no -run-with user= or -runas); refusing to run VMs as root.')
+def drop_privilege_args():
+    """Ask QEMU itself which option drops root: QEMU 9.1 deprecated -runas and 10.0 removed it
+    in favour of -run-with user=. Options are parsed before -version prints, so this succeeds
+    only if the option exists in this build and the user is valid."""
+    if 'drop' not in _HELP:
+        errors = []
+        for args in (['-run-with', 'user=' + VM_USER], ['-runas', VM_USER]):
+            result = run(QEMU, *args, '-version', check=False)
+            if result.returncode == 0:
+                _HELP['drop'] = args
+                break
+            errors.append((result.stderr or result.stdout).strip().splitlines()[-1:] or ['no output'])
+        else:
+            raise ValueError('QEMU cannot switch to the unprivileged valvm user, so VMs will not be started as '
+                             'root. QEMU said: ' + ' | '.join(e[0] for e in errors)
+                             + '. Check that the valvm account exists (re-run the installer with vm).')
+    return _HELP['drop']
 
 
 def build_command(cfg, folder, sockdir, net_args):
