@@ -28,13 +28,14 @@ code{font:13px ui-monospace,monospace}.pill{display:inline-flex;border-radius:6p
 .pill.active,.pill.healthy{color:#84e3b6;background:#143c34}.pill.rejected{background:#492432;color:#ffb5bc}
 #logs footer{margin-top:16px}.warn{color:#ffbf90;font-size:13px;margin-bottom:14px}
 @media(max-width:1050px){aside{width:190px;padding:24px 10px}main{padding:30px 20px}}
-@media(max-width:880px){body{display:block}aside{width:100%;border-bottom:1px solid var(--line);border-right:none;padding:10px 14px}.brand{display:none}nav{display:flex;gap:8px}nav a{margin:0;font-size:13px;padding:10px}main{padding:24px 16px}.controls input{min-width:120px}}
+@media(max-width:880px){body{display:block}aside{width:100%;border-bottom:1px solid var(--line);border-right:none;padding:10px 14px}.brand{display:none}nav{display:flex;flex-wrap:wrap;gap:8px}nav a{margin:0;font-size:13px;padding:10px}main{padding:24px 16px}.controls input{min-width:120px}}
 @media(max-width:680px){table,tbody,td{display:block}table{border:none}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;gap:9px;background:var(--panel);padding:15px;border-radius:12px;margin-bottom:12px;border:1px solid var(--line)}td{padding:0;border:0;background:transparent!important}td:nth-child(2){grid-row:1;grid-column:1}td:nth-child(4){grid-row:1;grid-column:2;text-align:right}td:nth-child(3){text-align:right;max-width:130px}td:nth-child(5){grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}td:first-child,td:nth-child(3){color:var(--muted)}.current{padding:16px}.controls select{max-width:145px}}
 </style></head><body>
 <aside><div class="brand"><img src="/favicon.ico?v=2" alt=""><span id="brand">{{ title }}</span></div>
 <nav aria-label="Navigation">
 <a id="homeTab" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
 <a id="logTab" href="#deployments"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>Deployment logs</a>
+<a id="installTab" href="https://valkyrie.local:9444/" rel="noreferrer"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Docker install ↗</a>
 </nav></aside><main>
 <section id="logs" hidden>
 <header><div><div class="eyebrow">HOMEPAGE / PRODUCTION</div><h2>Deployment logs</h2></div>
@@ -56,6 +57,7 @@ code{font:13px ui-monospace,monospace}.pill{display:inline-flex;border-radius:6p
 <footer><span id="docker">Docker metadata: checking…</span><span>Local HTTP(S) discovery · automatically refreshed · LAN access may depend on firewall</span></footer>
 </section></main><script>
 const $=id=>document.getElementById(id);let items=[];let fetching=false;
+if(location.hostname==='192.168.1.100')$('installTab').href='https://192.168.1.100:9444/';
 $('hostname').textContent=location.hostname+' · Local services';
 function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function render(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const grid=$('grid');grid.replaceChildren();let visible=items.filter(x=>`${x.name} ${x.port} ${x.category}`.toLowerCase().includes(q)&&(f==='all'||(f==='online'&&x.status==='online')||(f==='offline'&&x.status!=='online')||(f==='discovered'&&x.source==='discovered')));for(const x of visible){const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=`${x.scheme}://${location.hostname}:${x.port}/`;a.target='_blank';a.rel='noopener noreferrer';const top=element('div','top'),desc=element('div');top.append(element('div','icon',x.icon));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);const foot=element('div','foot');foot.append(element('span','status',x.status),element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);grid.append(a);}if(!visible.length)grid.append(element('p','empty','No matching services yet.'));}

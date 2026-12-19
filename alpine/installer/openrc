@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+description="Valkyrie HTTPS Compose installer"
+command=/usr/bin/python3
+command_args="-IB /etc/valkyrie-install/server.py"
+command_background=yes
+pidfile=/run/valkyrie-install.pid
+error_log=/var/log/valkyrie-install.log
+depend() {
+    need docker
+    after networking
+}

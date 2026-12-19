@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docker install · Valkyrie</title>
+<style>
+*{box-sizing:border-box}body{background:#0b111b;color:#e7edf7;font:15px/1.55 system-ui;margin:0;color-scheme:dark}
+main{width:min(1060px,93%);margin:4vh auto}a,small{color:#87d0ff;text-decoration:none}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.045em;margin:24px 0 4px}p{color:#afc0d4;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:2fr 3fr;gap:18px}section,form{min-width:0;border:1px solid #29384d;background:#131d2a;border-radius:16px;padding:22px}
+input,button{font:inherit;display:block;width:100%;padding:12px;border-radius:9px;border:1px solid #36475e;background:#0c1522;margin:7px 0 17px}
+input[type=file]{border:1px dashed #5484a7;padding:20px 10px}
+button{background:#86d5ff;color:#092335;font-weight:700;cursor:pointer;margin:16px 0 0}button:disabled{opacity:.55}
+button.secondary{background:transparent;color:#bfe8ff;margin:0 0 18px;padding:7px}
+label{font-weight:600;font-size:14px}input[type=checkbox]{display:inline;width:auto;margin:0 5px 0 0}
+header,footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}footer{color:#a7b8cd;font-size:13px}
+progress{width:100%;height:10px;accent-color:#68dfba;margin:18px 0 7px}pre{background:#080e17;padding:15px;border-radius:9px;height:365px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#c5e5da;font:13px/1.55 monospace}
+#msg{color:#ffbf90;margin-top:10px}details{margin:18px 0;color:#afc0d4}summary{cursor:pointer}
+@media(max-width:760px){.grid{grid-template-columns:1fr}pre{height:240px}}
+</style></head><body><main>
+<a href="http://valkyrie.local/">← Valkyrie overview</a>
+<h1>Docker install</h1><p>Deploy a Compose project on Valkyrie. Reusing a project name can replace its containers.</p>
+<div class="grid"><form id="form">
+<label>Installer key<input id="key" type="password" required autocomplete="off" placeholder="Private admin key"></label>
+<button type="button" class="secondary" id="watch">View latest output</button>
+<label>Project name<input id="project" required maxlength="63" pattern="[a-z0-9][a-z0-9_\-]{0,62}" placeholder="e.g. jellyfin"></label>
+<label>Compose file<input type="file" id="file" required accept=".yaml,.yml"></label>
+<small>One self-contained YAML file · 256 KiB max</small>
+<details><summary>Preview file locally</summary><pre id="preview">No file selected.</pre></details>
+<label><input type="checkbox" id="trust" required>I trust this file with full control of the server.</label>
+<button id="start">Install project</button><div role="alert" id="msg"></div>
+</form><section>
+<header><strong id="phase" role="status">Ready</strong><small id="count">0 / 3 complete</small></header>
+<progress id="bar" max="3" value="0" aria-label="Completed installation stages"></progress>
+<footer><span>01 Validate</span><span>02 Pull images</span><span>03 Start services</span></footer>
+<pre id="output" tabindex="0">Docker output will appear here.</pre>
+<small id="live">Waiting for a project</small>
+</section></div>
+<details open><summary>Storage on this diskless server</summary>Compose files and relative paths live under /run/valkyrie-install in RAM. Use absolute bind paths on mounted persistent storage for important data. This installer does not restore projects after reboot. Output can contain secrets.</details>
+</main><script>
+const el=id=>document.getElementById(id);
+let timer,serial=0;
+el('file').onchange=async()=>{
+ const f=el('file').files[0];el('trust').checked=false;
+ el('preview').textContent=f&&f.size<=262144?await f.text():'Select a file up to 256 KiB.';
+};
+async function request(path,body){
+ const response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+el('key').value.trim()},body});
+ if(!response.ok)throw Error(await response.text());
+ return response;
+}
+async function run(upload){
+ const id=++serial;
+ clearTimeout(timer);el('msg').textContent='';el('start').disabled=true;el('watch').disabled=true;
+ try{
+  if(upload){
+   const f=el('file').files[0];
+   if(!/\.ya?ml$/i.test(f.name)||!f.size||f.size>262144)throw Error('Choose a .yaml or .yml file up to 256 KiB.');
+   el('live').textContent='Uploading…';
+   await request('/install/'+el('project').value,f);
+   el('trust').checked=false;
+  }
+  const s=await (await request('/status')).json();
+  if(id!==serial)return;
+  el('phase').textContent=s.phase;el('count').textContent=s.done+' / 3 complete';el('bar').value=s.done;
+  const log=el('output'),bottom=log.scrollHeight-log.scrollTop-log.clientHeight<32;
+  log.textContent=s.output||'No output yet.';if(bottom)log.scrollTop=log.scrollHeight;
+  el('live').textContent=(s.project||'No project')+(s.running?' · Live':' · Idle');
+  if(s.running){timer=setTimeout(()=>run(false),650);return;}
+ }catch(e){el('msg').textContent=e.message;el('live').textContent='Use View latest output to reconnect.';}
+ el('start').disabled=false;el('watch').disabled=false;
+}
+el('form').onsubmit=e=>{e.preventDefault();run(true)};
+el('watch').onclick=()=>run(false);
+</script></body></html>
