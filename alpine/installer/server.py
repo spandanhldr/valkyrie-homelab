@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         # Only the explicit installer panel may be framed, and only by the local HTTPS dashboard.
-        ancestors = "https://valkyrie-console.local https://valkyrie.local https://192.168.1.100" if embedded else "'none'"
+        ancestors = "https://valkyrie.local https://192.168.1.100" if embedded else "'none'"
         self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors "+ancestors+"; base-uri 'none'; form-action 'none'")
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()

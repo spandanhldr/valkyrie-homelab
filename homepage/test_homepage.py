@@ -30,7 +30,7 @@ class HomepageTests(unittest.TestCase):
         c=Client(HTTP_HOST='valkyrie.local')
         with patch('homepage.views.socket.gethostname',return_value='valkyrie'):
             page=c.get('/').content
-        for value in (b'VALKYRIE',b'id="terminalButton"',b':9445/',b'/power/reboot',b'/power/poweroff',b'id="accountButton"',b'action="/auth/logout"',b'valkyrie-console.local'):
+        for value in (b'VALKYRIE',b'id="terminalButton"',b':9445/',b'/power/reboot',b'/power/poweroff',b'id="accountButton"',b'action="/__valkyrie/logout"',b'X-Valkyrie-Proof'):
             self.assertIn(value,page)
         self.assertEqual(c.post('/power/reboot').status_code,404)
 
@@ -57,7 +57,7 @@ class HomepageTests(unittest.TestCase):
 
     def assertContainsPage(self,response):
         self.assertEqual(response.status_code,200)
-        self.assertIn(b'/api/services/',response.content)
+        self.assertIn(b'api/services/',response.content)
 
     def test_cache(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -23,16 +23,13 @@ umask 077
 mkdir -p "$dir"
 chown root:root "$dir"
 chmod 700 "$dir"
-cp portal.py "$dir/portal.py"
-chmod 600 "$dir/portal.py"
-if [ ! -s "$dir/cert.pem" ] && [ ! -s "$dir/key.pem" ]; then
-    openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj '/CN=valkyrie-console.local' \
-      -addext 'subjectAltName=DNS:valkyrie-console.local' -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
-fi
-test -s "$dir/cert.pem"
-test -s "$dir/key.pem"
-openssl x509 -in "$dir/cert.pem" -noout -checkhost valkyrie-console.local | grep -q 'does match'
-chmod 600 "$dir/key.pem" "$dir/cert.pem"
+for file in portal.py portal-login.html portal-terminal.html portal-bridge.html portal-terminal-shim.js; do
+    cp "$file" "$dir/$file"
+    chown root:root "$dir/$file"
+    chmod 600 "$dir/$file"
+done
+# Reuse the existing certificate valid for the original hostname.
+openssl x509 -in /etc/valkyrie-install/cert.pem -noout -checkhost valkyrie.local | grep -q 'does match'
 # Patch only the expected trusted files, never replace a customized launcher or deployment key.
 # Abort before shutting down the existing web services if the source differs.
 python3 -IB - <<'PYCODE'
@@ -55,16 +52,9 @@ patch("/etc/valkyrie-host/host.py",
  "sock.bind(('0.0.0.0',PORT))",
  "sock.bind(('127.0.0.1' if (HERE/'private-dashboard').is_file() else '0.0.0.0',PORT))")
 patch("/etc/valkyrie-install/server.py",
- 'ancestors = "https://valkyrie.local https://192.168.1.100" if embedded',
- 'ancestors = "https://valkyrie-console.local https://valkyrie.local https://192.168.1.100" if embedded')
+ 'ancestors = "https://valkyrie-console.local https://valkyrie.local https://192.168.1.100" if embedded',
+ 'ancestors = "https://valkyrie.local https://192.168.1.100" if embedded')
 PYCODE
-# A separate DNS name is essential: cookies are not segregated by TCP port.
-if grep -Eq '^[^#]*[[:space:]]valkyrie-console\.local([[:space:]]|$)' /etc/avahi/hosts; then
-    grep -Eq '^192\.168\.1\.100[[:space:]]+valkyrie-console\.local([[:space:]]|$)' /etc/avahi/hosts || { echo 'Console alias already maps elsewhere.'; exit 1; }
-else
-    printf '\n%s\n' '192.168.1.100 valkyrie-console.local' >> /etc/avahi/hosts
-fi
-rc-service avahi-daemon restart
 # Do not leave the old public HTTPS proxy serving private dashboard routes.
 if [ -e /etc/init.d/valkyrie-https ]; then rc-service valkyrie-https stop; fi
 # Replace the legacy proxy before persisting the private binding. If a later
@@ -101,14 +91,21 @@ test -S /run/valkyrie-portal/gateway.sock
 rc-service valkyrie-install restart
 rc-service valkyrie-install status
 sh https-setup.sh
-for f in /etc/avahi/hosts /etc/valkyrie-install/server.py "$dir/portal.py" "$dir/key.pem" "$dir/cert.pem" "$svc" /etc/runlevels/default/valkyrie-portal; do lbu include "$f"; done
+# Remove only the old automatically added alias, if this host received the
+# earlier implementation. Do not change the hostname or any other DNS mappings.
+if [ -f /etc/avahi/hosts ] && grep -Eq '^192\.168\.1\.100[[:space:]]+valkyrie-console\.local[[:space:]]*$' /etc/avahi/hosts; then
+    sed -E -i '/^192\.168\.1\.100[[:space:]]+valkyrie-console\.local[[:space:]]*$/d' /etc/avahi/hosts
+    rc-service avahi-daemon restart
+    lbu include /etc/avahi/hosts
+fi
+for f in /etc/valkyrie-install/server.py "$dir/portal.py" "$dir/portal-login.html" "$dir/portal-terminal.html" "$dir/portal-bridge.html" "$dir/portal-terminal-shim.js" "$svc" /etc/runlevels/default/valkyrie-portal; do lbu include "$f"; done
 apk cache sync
 lbu commit
 sync
 saved=$(tar -tzf "$archive")
-for f in /etc/valkyrie-host/private-dashboard /etc/valkyrie-host/host.py /etc/avahi/hosts /etc/valkyrie-install/server.py /etc/valkyrie-terminal/connect.sh "$dir/portal.py" "$dir/key.pem" "$dir/cert.pem" "$svc" /etc/init.d/valkyrie-terminal /etc/init.d/valkyrie-https /etc/valkyrie-https/nginx.conf /etc/runlevels/default/valkyrie-portal /etc/runlevels/default/valkyrie-terminal /etc/runlevels/default/valkyrie-https; do
+for f in /etc/valkyrie-host/private-dashboard /etc/valkyrie-host/host.py /etc/valkyrie-install/server.py /etc/valkyrie-terminal/connect.sh "$dir/portal.py" "$dir/portal-login.html" "$dir/portal-terminal.html" "$dir/portal-bridge.html" "$dir/portal-terminal-shim.js" "$svc" /etc/init.d/valkyrie-terminal /etc/init.d/valkyrie-https /etc/valkyrie-https/nginx.conf /etc/runlevels/default/valkyrie-portal /etc/runlevels/default/valkyrie-terminal /etc/runlevels/default/valkyrie-https; do
     echo "$saved" | grep -Fxq "${f#/}" || { echo "Boot archive missing $f. Check before reboot."; exit 1; }
 done
-echo 'Validate this new certificate fingerprint before entering a password at https://valkyrie-console.local/:'
-openssl x509 -in "$dir/cert.pem" -noout -fingerprint -sha256
-echo 'Existing HTTP address redirects to this dedicated console. Sign in with bubun.'
+echo 'Verify the existing installer certificate before entering a password at https://valkyrie.local/:'
+openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
+echo 'The original homepage and terminal addresses are restored. Sign in with bubun.'

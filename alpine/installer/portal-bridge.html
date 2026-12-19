@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Valkyrie terminal sign-in bridge</title>
+<script>
+(()=>{
+ const terminalOrigin='https://valkyrie.local:9445';
+ let issued=false;
+ window.addEventListener('message',async event=>{
+   if(issued||event.origin!==terminalOrigin||event.source!==parent||event.data!=='valkyrie-terminal-request')return;
+   issued=true;
+   let message={type:'valkyrie-terminal-error'};
+   try{
+     const proof=localStorage.getItem('valkyrie.dashboard.proof.v2')||'';
+     if(!/^[A-Za-z0-9_-]{43}$/.test(proof))throw Error('No session');
+     const response=await fetch('/__valkyrie/terminal-ticket',{method:'POST',headers:{'X-Valkyrie-Proof':proof},credentials:'same-origin',cache:'no-store',redirect:'error'});
+     if(!response.ok)throw Error('Session ended');
+     const data=await response.json();
+     if(!/^[A-Za-z0-9_-]{43}$/.test(data.ticket))throw Error('Invalid ticket');
+     message={type:'valkyrie-terminal-ticket',ticket:data.ticket};
+   }catch(e){}
+   parent.postMessage(message,terminalOrigin);
+ });
+})();
+</script>

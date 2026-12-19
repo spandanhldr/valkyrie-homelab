@@ -41,14 +41,14 @@ The examples intentionally use this hostname, account and IP. To reproduce the s
 | Service | Address | Where it runs |
 | --- | --- | --- |
 | SSH | `ssh bubun@valkyrie.local` | OpenSSH on TCP 22 |
-| Homepage | [https://valkyrie-console.local/](https://valkyrie-console.local/) ([old entry redirects](http://valkyrie.local/)) | PAM login, HTTPS gateway 443; Django on loopback 80 |
-| Deployment logs | [https://valkyrie-console.local/#deployments](https://valkyrie-console.local/#deployments) | Homepage sidebar |
+| Homepage | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | PAM login, HTTPS gateway 443; Django on loopback 80 |
+| Deployment logs | [https://valkyrie.local/#deployments](https://valkyrie.local/#deployments) | Homepage sidebar |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
-| Docker install | [Integrated view](https://valkyrie-console.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
-| Browser terminal | Dashboard bottom panel or [direct](https://valkyrie-console.local:9445/) | Shared console login; private ttyd Unix socket and reconnectable tmux |
+| Docker install | [Integrated view](https://valkyrie.local/#docker) or [direct](https://valkyrie.local:9444/) | Separate password-protected HTTPS installer |
+| Browser terminal | Dashboard bottom panel or [direct](https://valkyrie.local:9445/) | Shared console login; private ttyd Unix socket and reconnectable tmux |
 | Reboot / power off | [Reboot](https://valkyrie.local:9444/power/reboot) / [Power off](https://valkyrie.local:9444/power/poweroff) | Confirm each action with the current Alpine administrator password |
 
-Use the reserved IP address for individual apps if the client cannot resolve `valkyrie.local`. The login console requires the dedicated name `valkyrie-console.local`; configure LAN DNS or a client hosts entry if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
+The existing hostname remains `valkyrie.local` for the dashboard, terminal, installer and applications. Configure LAN DNS or a client hosts entry for it if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
 
 ## How it works
 
@@ -68,7 +68,7 @@ flowchart TD
   Installer --> Storage["RAM / USB / mounted SSD"]
 ```
 
-The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The compact fixed 40-pixel header includes terminal, reboot, power-off and a user account menu with Sign out. The [secure console setup](alpine/installer/README.md#13-secure-integrated-dashboard) uses a dedicated mDNS name, verifies the bubun account using PAM, stores only hashed session identifiers in RAM and protects the dashboard and terminal with the same browser login. Use https://valkyrie-console.local/ only for console and terminal; applications use valkyrie.local. The existing HTTP homepage redirects after setup. A login lasts up to 24 hours (eight hours idle), but a service/host restart or sign-out revokes it. The terminal runs as bubun using a protected Unix socket and attaches to the user's named tmux session; it survives browser disconnects, not host reboots. Sign-out disconnects the terminal, not its tmux processes. Reboot, shutdown and Compose installation still require fresh password confirmation. Trusted host infrastructure upgrades are manual, never a homepage CI/CD side effect. The sidebar can collapse to a 48px icon-only rail, with the preference saved in the browser. See [dashboard navigation](docs/03-homepage-cicd.md#collapsible-navigation).
+The local launcher polls GitHub approximately every two minutes, checks a candidate release and keeps the last working ZIP on USB. The homepage account is unprivileged. Portainer and the installer can administer Docker and must be treated as privileged interfaces. The compact fixed 40-pixel header includes terminal, reboot, power-off and a user account menu with Sign out. The [secure console setup](alpine/installer/README.md#13-secure-integrated-dashboard) retains the existing hostname and verifies bubun using PAM. A path-scoped HttpOnly cookie plus a companion credential held in the dashboard browser origin protect the session. The terminal receives a separate proof using a short-lived one-use ticket through an origin-checked bridge; possession of a cookie alone is not sufficient on another port. Session identifiers and proof hashes are held in RAM. The existing HTTP homepage redirects after setup. A login lasts up to 24 hours (eight hours idle), but a service/host restart or sign-out revokes it. The terminal runs as bubun using a protected Unix socket and attaches to the user's named tmux session; it survives browser disconnects, not host reboots. Sign-out disconnects the terminal, not its tmux processes. Reboot, shutdown and Compose installation still require fresh password confirmation. Trusted host infrastructure upgrades are manual, never a homepage CI/CD side effect. The sidebar can collapse to a 48px icon-only rail, with the preference saved in the browser. See [dashboard navigation](docs/03-homepage-cicd.md#collapsible-navigation).
 
 ## Repository map
 

@@ -10,7 +10,7 @@ At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px a
 
 ### Collapsible navigation
 
-1. Open [https://valkyrie-console.local/](https://valkyrie-console.local/) after setting up the [secure dashboard gateway](../alpine/installer/README.md#13-secure-integrated-dashboard). The old HTTP address redirects to the login-protected HTTPS console.
+1. Open [https://valkyrie.local/](https://valkyrie.local/) after setting up the [secure dashboard gateway](../alpine/installer/README.md#13-secure-integrated-dashboard). The old HTTP address redirects to the login-protected HTTPS console.
 2. Click the double-left chevron at the top of the sidebar to switch to a compact 48 CSS-pixel icon-only rail. The desktop dashboard uses the freed width automatically.
 3. Hover over an icon for its label, or use Tab and Enter to navigate. Overview, Deployment logs and Docker install work in either state; the active view stays highlighted.
 4. Click the double-right chevron to expand the sidebar again. The same state applies to the overview and deployment views and is saved locally in the current browser. On narrow screens, the navigation remains horizontal and the toggle switches between labels and icons.
@@ -18,11 +18,11 @@ At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px a
 
 ### Integrated Docker install and terminal
 
-After the [one-time secure dashboard installation](../alpine/installer/README.md#13-secure-integrated-dashboard), open https://valkyrie-console.local/ and sign in as bubun with your Alpine password. The user icon beside power-off opens the account menu; **Sign out** revokes the current login and terminal connections. A verified login remains valid after refresh or browser restart, for up to 24 hours (eight hours idle). The host or gateway restart requires a new login because sessions are RAM-only.
+After the [one-time secure dashboard installation](../alpine/installer/README.md#13-secure-integrated-dashboard), open https://valkyrie.local/ and sign in as bubun with your Alpine password. The user icon beside power-off opens the account menu; **Sign out** revokes the current login and terminal connections. A verified login remains valid after refresh or browser restart, for up to 24 hours (eight hours idle). The host or gateway restart requires a new login because sessions are RAM-only.
 
 Choose Docker install in the sidebar to load the existing installer at the separate valkyrie.local:9444 origin. Compose installation and power actions still require a fresh password. Click the terminal icon to open the docked terminal with your existing console login; no SSH password replay or saved login key. Minimize keeps the connection; maximize expands the panel; close disconnects the client without ending the named tmux session. Reopen to reconnect. See [tmux session usage](../alpine/installer/README.md#reconnectable-shell-sessions-with-tmux). A host reboot ends the RAM-backed session.
 
-The nginx gateway redirects HTTP to HTTPS, and the local Django listener is restricted to loopback. The trusted portal verifies PAM, protects dashboard APIs and checks active terminal WebSocket sessions. Browser tokens are never routed to Django or ttyd. Application links still use valkyrie.local, not the dedicated console hostname. Verify the new console certificate and the separate installer certificate before entering a password; see the [verification checklist](../alpine/installer/README.md#132-verify-the-https-entry-point). Browser preferences are per origin, so the first console visit may start with an expanded sidebar.
+The nginx gateway redirects HTTP to HTTPS, and Django listens only on loopback. The trusted portal verifies PAM and requires both a path-scoped HttpOnly cookie and an origin-scoped companion credential for private requests. The terminal exchanges a one-use ticket for its own origin-scoped proof. Browser credentials are never forwarded to Django or ttyd. All existing addresses still use valkyrie.local and all three administration ports reuse the existing installer TLS certificate. Verify its fingerprint before entering a password; see the [verification checklist](../alpine/installer/README.md#132-verify-the-https-entry-point). Browser preferences are per origin, so the first console visit may start with an expanded sidebar.
 
 ## 1. Prepare the private GitHub repository
 

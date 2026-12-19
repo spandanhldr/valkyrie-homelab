@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Valkyrie</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b111b;color:#e7edf7;font:14px system-ui;color-scheme:dark}main{width:min(380px,calc(100% - 32px));padding:32px;background:#131d2a;border:1px solid #263344;border-radius:14px}h1{font-size:24px;margin:0 0 7px}p{color:#a9bdd1;margin:0 0 24px}label{display:block;margin:16px 0 6px}input,button{font:inherit;width:100%;min-height:42px;border:1px solid #43576c;border-radius:7px;padding:8px 12px;background:#0b111b;color:inherit}button{margin-top:24px;background:#73c8fa;color:#081526;font-weight:700;cursor:pointer}input:focus,button:focus{outline:2px solid #73c8fa}.error{color:#ffb3a9;margin:12px 0}
+</style></head><body><main><h1>VALKYRIE</h1><p id="status">Checking your session…</p>
+<form id="login" method="post" action="/__valkyrie/login" hidden><label for="user">Username</label><input id="user" name="username" autocomplete="username" required maxlength="64"><label for="pass">Password</label><input id="pass" name="password" type="password" autocomplete="current-password" required maxlength="512"><button type="submit">Sign in</button></form><noscript>JavaScript is required to establish a secure browser session.</noscript></main>
+<script>
+(()=>{
+const prefix='/__valkyrie/',storageKey='valkyrie.dashboard.proof.v2',form=document.getElementById('login'),status=document.getElementById('status');
+function proof(){try{return localStorage.getItem(storageKey)||''}catch(e){return ''}}
+function clearProof(){try{localStorage.removeItem(storageKey)}catch(e){}}
+function showLogin(message='Sign in with your server account.'){status.textContent=message;form.hidden=false;}
+async function resume(){
+  const value=proof();
+  if(!value){showLogin();return;}
+  const response=await fetch(prefix+'dashboard',{headers:{'X-Valkyrie-Proof':value},cache:'no-store',credentials:'same-origin',redirect:'error'});
+  if(response.status===401){clearProof();showLogin();return;}
+  if(!response.ok)throw Error('Dashboard unavailable');
+  const html=await response.text();
+  // This is the authenticated, server-rendered local dashboard, not submitted HTML.
+  document.open();document.write(html);document.close();
+}
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const button=form.querySelector('button');button.disabled=true;
+  status.textContent='Signing in…';
+  let body=new URLSearchParams(new FormData(form));
+  form.elements.password.value='';
+  try{
+    const response=await fetch(prefix+'login',{method:'POST',body,credentials:'same-origin',cache:'no-store',redirect:'error'});
+    body=null;
+    if(!response.ok){showLogin(response.status===429?'Too many attempts. Wait a minute.':'Sign-in failed. Check your username and password.');return;}
+    const result=await response.json();
+    if(!/^[A-Za-z0-9_-]{43}$/.test(result.proof))throw Error('Session unavailable');
+    try{localStorage.setItem(storageKey,result.proof)}catch(e){throw Error('Browser storage is blocked')}
+    form.hidden=true;
+    await resume();
+  }catch(e){showLogin('Secure session or dashboard unavailable. Allow site storage and retry.');}
+  finally{button.disabled=false;}
+});
+resume().catch(()=>showLogin('Dashboard unavailable. Try again shortly.'));
+})();
+</script></body></html>

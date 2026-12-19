@@ -12,22 +12,28 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web, WSMsgType
 
-HOST = "valkyrie-console.local"
+HOST = "valkyrie.local"
 ORIGIN = "https://" + HOST
 TERM_ORIGIN = ORIGIN + ":9445"
-COOKIE = "__Host-valkyrie_session"
+# The cookie's path limits incidental delivery to other apps. It is NOT a security
+# boundary between ports. Every protected resource also requires an origin proof.
+PREFIX = "/__valkyrie/"
+COOKIE = "__Secure-valkyrie_session_v2"
 ACCOUNT = "bubun"
 LIFETIME = 24 * 3600
 IDLE = 8 * 3600
-DASHBOARD = {"/", "/favicon.ico", "/api/services/", "/api/deployments/"}
-TERMINAL = {"/", "/token", "/ws", "/favicon.ico"}
+TICKET_LIFETIME = 30
+PROOF_RE = re.compile(r"[A-Za-z0-9_-]{43}")
+DASHBOARD = {"dashboard": "/", "api/services/": "/api/services/", "api/deployments/": "/api/deployments/"}
 HERE = Path(__file__).resolve().parent
-LOGIN = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Valkyrie</title><style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b111b;color:#e7edf7;font:14px system-ui;color-scheme:dark}main{width:min(380px,calc(100% - 32px));padding:32px;background:#131d2a;border:1px solid #263344;border-radius:14px}h1{font-size:24px;margin:0 0 7px}p{color:#a9bdd1;margin:0 0 24px}label{display:block;margin:16px 0 6px}input,button{font:inherit;width:100%;min-height:42px;border:1px solid #43576c;border-radius:7px;padding:8px 12px;background:#0b111b;color:inherit}button{margin-top:24px;background:#73c8fa;color:#081526;font-weight:700;cursor:pointer}input:focus,button:focus{outline:2px solid #73c8fa} .error{color:#ffb3a9;margin:12px 0}
-</style><main><h1>VALKYRIE</h1><p>Sign in with your server account.</p>ERROR<form method="post" action="/auth/login"><label for="user">Username</label><input id="user" name="username" autocomplete="username" required maxlength="64"><label for="pass">Password</label><input id="pass" name="password" type="password" autocomplete="current-password" required maxlength="512"><button type="submit">Sign in</button></form></main></html>"""
+LOGIN = (HERE / "portal-login.html").read_text()
+TERMINAL_LOGIN = (HERE / "portal-terminal.html").read_text()
+TERMINAL_SHIM = (HERE / "portal-terminal-shim.js").read_text()
+BRIDGE = (HERE / "portal-bridge.html").read_text()
 LOGIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 DASH_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; frame-src " + TERM_ORIGIN + " https://valkyrie.local:9444; form-action 'self'; base-uri 'none'; object-src 'none'"
-TERM_CSP = "frame-ancestors " + ORIGIN + "; base-uri 'none'; object-src 'none'"
+BRIDGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors " + ORIGIN + " " + TERM_ORIGIN + "; base-uri 'none'; form-action 'none'"
+TERM_CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors " + ORIGIN + "; frame-src " + ORIGIN + "; base-uri 'none'; object-src 'none'; connect-src 'self' wss://valkyrie.local:9445; form-action 'none'"
 
 def now():
     return time.monotonic()
@@ -68,17 +74,37 @@ class Gateway:
         self.attempts = deque()
         self.auth_lock = asyncio.Lock()
 
-    def lookup(self, request, touch=True):
+    def cookie_record(self, request):
         token = request.cookies.get(COOKIE, "")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
-            return None
+        if not PROOF_RE.fullmatch(token):
+            return None, None
         key = digest(token)
         record = self.sessions.get(key)
         t = now()
         if not record or t >= record["expires"] or t >= record["idle"]:
+            return None, None
+        return key, record
+
+    def lookup(self, request, terminal=False, websocket=False, touch=True):
+        key, record = self.cookie_record(request)
+        if not record:
+            return None
+        if websocket:
+            protocols = [p.strip() for p in request.headers.get("Sec-WebSocket-Protocol","").split(",")]
+            proofs = [p[len("valkyrie."):] for p in protocols if p.startswith("valkyrie.")]
+            token = proofs[0] if len(proofs) == 1 else ""
+        else:
+            token = request.headers.get("X-Valkyrie-Proof", "")
+        if not PROOF_RE.fullmatch(token):
+            return None
+        candidate = digest(token)
+        if terminal:
+            if not any(secrets.compare_digest(candidate,p) for p in record["terminal_proofs"]):
+                return None
+        elif not secrets.compare_digest(candidate,record["dashboard_proof"]):
             return None
         if touch:
-            record["idle"] = min(record["expires"], t + IDLE)
+            record["idle"] = min(record["expires"], now()+IDLE)
         return key
 
     async def revoke(self, key):
@@ -116,70 +142,107 @@ class Gateway:
             await self.http.close()
             await self.tty.close()
 
-    def login_page(self, message="", status=200):
-        error = '<p class="error" role="alert">' + message + '</p>' if message else ""
-        return web.Response(text=LOGIN.replace("ERROR", error), content_type="text/html",
-            status=status, headers={"Content-Security-Policy": LOGIN_CSP})
+    def login_page(self):
+        return web.Response(text=LOGIN, content_type="text/html",
+            headers={"Content-Security-Policy":DASH_CSP})
 
     async def login(self, request):
-        if request.method == "GET":
-            if self.lookup(request):
-                raise web.HTTPSeeOther("/")
-            return self.login_page()
         if request.method != "POST" or request.headers.get("Origin") != ORIGIN:
             raise web.HTTPForbidden()
         if request.content_type != "application/x-www-form-urlencoded":
             raise web.HTTPUnsupportedMediaType()
-        # Global rate limit, independent of spoofable client headers. No password logging.
         t = now()
         while self.attempts and t - self.attempts[0] >= 60:
             self.attempts.popleft()
         if len(self.attempts) >= 5 or self.auth_lock.locked():
-            return self.login_page("Too many attempts. Wait a minute and try again.", 429)
+            raise web.HTTPTooManyRequests()
         self.attempts.append(t)
         form = await request.post()
         user, password = form.get("username"), form.get("password")
-        if not isinstance(password, str) or not isinstance(user, str):
-            return self.login_page("Invalid username or password.", 401)
+        if not isinstance(password,str) or not isinstance(user,str):
+            raise web.HTTPUnauthorized()
         data = password.encode("utf-8")
         del password, form
-        if user != ACCOUNT or not 1 <= len(data) <= 512 or any(x in data for x in (b"\n", b"\r", b"\0")):
-            return self.login_page("Invalid username or password.", 401)
+        if user != ACCOUNT or not 1 <= len(data) <= 512 or any(x in data for x in (b"\n",b"\r",b"\0")):
+            raise web.HTTPUnauthorized()
         async with self.auth_lock:
             valid = await self.check(data)
         del data
         if not valid:
-            return self.login_page("Invalid username or password.", 401)
-        old = self.lookup(request, touch=False)
+            raise web.HTTPUnauthorized()
+        old, _ = self.cookie_record(request)
         if old:
             await self.revoke(old)
         if len(self.sessions) >= 32:
             await self.revoke(next(iter(self.sessions)))
-        token = secrets.token_urlsafe(32)
+        token, proof = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         t = now()
-        self.sessions[digest(token)] = {"expires":t + LIFETIME, "idle":t + IDLE, "sockets":set()}
-        response = web.HTTPSeeOther("/")
-        response.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="Strict",
-            path="/", max_age=LIFETIME)
-        raise response
+        self.sessions[digest(token)] = {"expires":t+LIFETIME,"idle":t+IDLE,"sockets":set(),
+            "dashboard_proof":digest(proof),"tickets":{},"terminal_proofs":deque(maxlen=32)}
+        response = web.json_response({"proof":proof})
+        response.set_cookie(COOKIE,token,secure=True,httponly=True,samesite="Strict",
+            path=PREFIX,max_age=LIFETIME)
+        return response
 
     async def logout(self, request):
         if request.method != "POST" or request.headers.get("Origin") != ORIGIN:
             raise web.HTTPForbidden()
-        key = self.lookup(request, touch=False)
-        if key:
-            await self.revoke(key)
-        response = web.HTTPSeeOther("/auth/login")
-        response.set_cookie(COOKIE, "", secure=True, httponly=True, samesite="Strict",
-            path="/", max_age=0)
-        raise response
+        key = self.lookup(request,touch=False)
+        if not key:
+            raise web.HTTPUnauthorized()
+        await self.revoke(key)
+        response = web.json_response({"signed_out":True})
+        response.set_cookie(COOKIE,"",secure=True,httponly=True,samesite="Strict",
+            path=PREFIX,max_age=0)
+        return response
 
-    async def proxy_get(self, request, terminal=False):
+    async def ticket(self,request):
+        if request.method != "POST" or request.headers.get("Origin") != ORIGIN:
+            raise web.HTTPForbidden()
+        key = self.lookup(request)
+        if not key:
+            raise web.HTTPUnauthorized()
+        record = self.sessions[key]
+        t = now()
+        tickets = record["tickets"] = {k:v for k,v in record["tickets"].items() if v>t}
+        if len(tickets)>=8:
+            raise web.HTTPTooManyRequests()
+        token = secrets.token_urlsafe(32)
+        tickets[digest(token)] = t+TICKET_LIFETIME
+        return web.json_response({"ticket":token})
+
+    async def exchange(self,request):
+        if request.method != "POST" or request.headers.get("Origin") != TERM_ORIGIN:
+            raise web.HTTPForbidden()
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        key, record = self.cookie_record(request)
+        if not record:
+            raise web.HTTPUnauthorized()
+        try:
+            data = await request.json()
+            token = data.get("ticket","") if isinstance(data,dict) else ""
+        except (ValueError,TypeError):
+            raise web.HTTPBadRequest()
+        if not isinstance(token,str) or not PROOF_RE.fullmatch(token):
+            raise web.HTTPUnauthorized()
+        # Revalidate after reading the request body; consume the ticket atomically.
+        if self.cookie_record(request)[0] != key:
+            raise web.HTTPUnauthorized()
+        expires = record["tickets"].pop(digest(token),0)
+        if expires <= now():
+            raise web.HTTPUnauthorized()
+        proof = secrets.token_urlsafe(32)
+        record["terminal_proofs"].append(digest(proof))
+        record["idle"] = min(record["expires"],now()+IDLE)
+        return web.json_response({"proof":proof})
+
+    async def proxy_get(self, request, path, terminal=False):
         client = self.tty if terminal else self.http
         base = self.terminal_base if terminal else self.dashboard
         upstream_host = HOST + ":9445" if terminal else "valkyrie.local"
         try:
-            async with client.request(request.method, base + request.path,
+            async with client.request(request.method, base + path,
                 headers={"Host": upstream_host}, allow_redirects=False) as response:
                 if response.status not in (200, 404, 503):
                     raise web.HTTPBadGateway()
@@ -192,7 +255,16 @@ class Gateway:
                     chunks.append(chunk)
                 if total > 8 * 1024 * 1024:
                     raise web.HTTPBadGateway()
-                return web.Response(body=b"".join(chunks), status=response.status,
+                body=b"".join(chunks)
+                if terminal and path=="/" and response.status==200 and request.method=="GET":
+                    # ttyd 1.7.x serves self-contained HTML. Install the origin proof
+                    # shim before its bundled JS; fail closed if its HTML changes.
+                    html=body.decode("utf-8")
+                    html,n=re.subn(r"(<head(?:\s[^>]*)?>)",lambda m:m.group(1)+"<script>"+TERMINAL_SHIM+"</script>",html,count=1,flags=re.I)
+                    if n!=1:
+                        raise web.HTTPBadGateway(text="Unsupported ttyd client HTML.")
+                    body=html.encode("utf-8")
+                return web.Response(body=body, status=response.status,
                     headers={"Content-Type":response.headers.get("Content-Type","application/octet-stream"),
                              "Content-Security-Policy": TERM_CSP if terminal else DASH_CSP})
         except (aiohttp.ClientError, asyncio.TimeoutError):
@@ -212,7 +284,7 @@ class Gateway:
         except (aiohttp.ClientError, asyncio.TimeoutError):
             raise web.HTTPServiceUnavailable(text="Terminal unavailable.")
         browser = web.WebSocketResponse(protocols=("tty",), max_msg_size=1024*1024, heartbeat=30)
-        if self.lookup(request, touch=False) != key or len(record["sockets"]) >= 4:
+        if self.lookup(request, terminal=True, websocket=True, touch=False) != key or len(record["sockets"]) >= 4:
             await backend.close()
             raise web.HTTPUnauthorized()
         record["sockets"].update((browser, backend))
@@ -220,7 +292,7 @@ class Gateway:
             await browser.prepare(request)
             async def pipe(source, dest):
                 async for msg in source:
-                    if self.lookup(request) != key:
+                    if self.lookup(request, terminal=True, websocket=True) != key:
                         break
                     if msg.type == WSMsgType.BINARY:
                         await dest.send_bytes(msg.data)
@@ -242,34 +314,51 @@ class Gateway:
         return browser
 
     async def route(self, request):
-        host = request.headers.get("Host", "").lower()
+        host = request.headers.get("Host","").lower()
         path = request.path
-        if host not in (HOST, HOST+":443", HOST+":9445"):
+        if host not in (HOST,HOST+":443",HOST+":9445"):
             raise web.HTTPMisdirectedRequest()
         terminal = host.endswith(":9445")
+        if path=="/" and request.method in ("GET","HEAD"):
+            if terminal:
+                return web.Response(text=TERMINAL_LOGIN,content_type="text/html",
+                    headers={"Content-Security-Policy":TERM_CSP})
+            return self.login_page()
+        # The favicon is public but contains no private dashboard or shell data.
+        if not terminal and path=="/favicon.ico" and request.method in ("GET","HEAD"):
+            return await self.proxy_get(request,"/favicon.ico")
+        if not path.startswith(PREFIX):
+            raise web.HTTPUnauthorized()
+        action=path[len(PREFIX):]
+        if terminal and action=="terminal/exchange":
+            return await self.exchange(request)
         if not terminal:
-            if path == "/auth/login":
+            if action=="terminal-bridge" and request.method in ("GET","HEAD"):
+                return web.Response(text=BRIDGE,content_type="text/html",headers={"Content-Security-Policy":BRIDGE_CSP})
+            if action=="login":
                 return await self.login(request)
-            if path == "/auth/logout":
+            if action=="logout":
                 return await self.logout(request)
-        if request.method not in ("GET", "HEAD"):
-            raise web.HTTPMethodNotAllowed(request.method, ["GET","HEAD"])
-        key = self.lookup(request)
+            if action=="terminal-ticket":
+                return await self.ticket(request)
+        if request.method not in ("GET","HEAD"):
+            raise web.HTTPMethodNotAllowed(request.method,["GET","HEAD"])
+        key=self.lookup(request,terminal=terminal,websocket=terminal and action=="ws")
         if not key:
-            if not terminal and path == "/":
-                raise web.HTTPSeeOther("/auth/login")
-            raise web.HTTPUnauthorized(text="Sign in at " + ORIGIN + " first.")
-        if not terminal:
-            if path == "/auth/session":
-                return web.json_response({"username":ACCOUNT})
-            if path not in DASHBOARD:
-                raise web.HTTPNotFound()
-        else:
-            if path not in TERMINAL:
-                raise web.HTTPNotFound()
-            if path == "/ws":
+            raise web.HTTPUnauthorized()
+        if terminal:
+            if action=="ws":
                 return await self.terminal_ws(request,key)
-        return await self.proxy_get(request, terminal=terminal)
+            if action=="terminal/document":
+                return await self.proxy_get(request,"/",terminal=True)
+            if action=="token":
+                return await self.proxy_get(request,"/token",terminal=True)
+        else:
+            if action=="session":
+                return web.json_response({"username":ACCOUNT})
+            if action in DASHBOARD:
+                return await self.proxy_get(request,DASHBOARD[action])
+        raise web.HTTPNotFound()
 
     def app(self):
         app = web.Application(client_max_size=8192)

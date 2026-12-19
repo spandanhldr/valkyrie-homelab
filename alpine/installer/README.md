@@ -140,6 +140,7 @@ doas cat "$work/alpine/installer/auth.py"
 doas cat "$work/alpine/installer/server.py"
 doas cat "$work/alpine/installer/index.html"
 doas cat "$work/alpine/installer/portal-setup.sh" "$work/alpine/installer/portal.py" "$work/alpine/installer/portal-openrc"
+doas cat "$work/alpine/installer/portal-login.html" "$work/alpine/installer/portal-terminal.html" "$work/alpine/installer/portal-bridge.html" "$work/alpine/installer/portal-terminal-shim.js"
 doas cat "$work/alpine/installer/terminal-setup.sh" "$work/alpine/installer/terminal-openrc" "$work/alpine/installer/terminal-connect.sh"
 doas cat "$work/alpine/installer/https-setup.sh" "$work/alpine/installer/https-openrc" "$work/alpine/installer/https-nginx.conf"
 ```
@@ -152,7 +153,7 @@ doas sh "$work/alpine/installer/setup.sh"
 
 The setup installs OpenSSL and Linux PAM, copies the installer to `/etc/valkyrie-install`, creates a PAM service for bubun, generates a self-signed TLS certificate if one does not exist, registers the OpenRC service, saves the package cache/configuration to USB and restarts the service. An existing certificate is retained, and the former installer token (if present) is removed. Existing Docker project directories are left in place.
 
-Setup also installs the private console session gateway, ttyd and tmux, configures a separate mDNS console name, and restricts Django to loopback. The terminal shares the PAM-authenticated web session instead of asking for the password again. The gateway serves HTTPS on 443 and 9445. The installer stays on 9444 with fresh password confirmation. There are two certificate fingerprints: installer and console. See sections 12–13 for verification and usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if the setup succeeded.
+Setup also installs the private console session gateway, ttyd and tmux, preserves the existing hostname and restricts Django to loopback. The terminal shares the PAM-authenticated web session instead of asking for the password again. The gateway serves HTTPS on 443 and 9445. The installer stays on 9444 with fresh password confirmation. The dashboard and terminal reuse the existing installer certificate. See sections 12–13 for verification and usage. Continue to [section 4](#4-verify-and-open-the-interface). You do not need section 3 if the setup succeeded.
 
 ## 3. Alternative installation from your computer
 
@@ -242,7 +243,7 @@ The request checks the actual HTTPS endpoint without sending your password.
 
 ### 4.2 Open the webpage on your computer or phone
 
-Open [the secure dashboard](https://valkyrie-console.local/#docker) and choose **Docker install** in the left sidebar, or open [Docker install directly](https://valkyrie.local:9444/). See section 13 before using embedded administration.
+Open [the secure dashboard](https://valkyrie.local/#docker) and choose **Docker install** in the left sidebar, or open [Docker install directly](https://valkyrie.local:9444/). See section 13 before using embedded administration.
 
 The generated certificate is self-signed, so the browser may report an untrusted certificate. Open the certificate information, locate its SHA256 fingerprint and compare it with the value shown by the trusted SSH session in section 4.1. Use your client OS/browser's certificate trust procedure for the verified certificate, or configure a trusted certificate. Do not enter the server password if the certificate differs, cannot be verified, or has unexpectedly changed. Do not disable certificate checking across the browser.
 
@@ -640,23 +641,22 @@ The top bar contains the terminal, reboot, power-off and user-account icons. The
 
 The normal GitHub deployment updates the page only. For the trusted host services, follow section 13.1 from a **regular SSH connection**, not from the terminal panel that will be restarted. No Docker daemon restart or operating-system reboot is required.
 
-### 12.2 Verify the two HTTPS endpoints before password entry
+### 12.2 Verify the HTTPS endpoints before password entry
 
 From your already trusted SSH session:
 
 ```sh
-doas openssl x509 -in /etc/valkyrie-portal/cert.pem -noout -subject -fingerprint -sha256 -dates
 doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -subject -fingerprint -sha256 -dates
 ```
 
-The first certificate covers **valkyrie-console.local** on both 443 and 9445. The second covers **valkyrie.local** and 192.168.1.100 on 9444. Compare each SHA256 fingerprint using the browser certificate viewer. Establish trust for the exact verified public certificate, following section 4.2 (substitute the console certificate path for that certificate). Do not globally disable TLS checking or enter credentials after an unexplained certificate change. You may use a trusted local CA instead. The console name needs to resolve to 192.168.1.100. No account or GitHub password belongs in a certificate file.
+All three administration ports (443, 9444 and 9445) use this existing certificate for **valkyrie.local**. Compare the SHA256 fingerprint using the browser certificate viewer. Establish trust for the exact verified public certificate, following section 4.2. Do not globally disable TLS checking or enter credentials after an unexplained certificate change. You can use a trusted local CA instead. No account or GitHub password belongs in a certificate file.
 
 ### 12.3 Open the terminal
 
-1. Open [Valkyrie Console](https://valkyrie-console.local/) and sign in with username **bubun** and your current Alpine password.
+1. Open [Valkyrie Console](https://valkyrie.local/) and sign in with username **bubun** and your current Alpine password.
 2. Click the terminal icon in the top bar. The panel opens in the same page, below the current view, and attaches automatically to **valkyrie-web**. No second password prompt or saved SSH key is used. If you need to elevate a command, run `doas` normally.
 3. Minimize or maximize the panel using the toolbar. Close disconnects the browser only. Reopening resumes the session.
-4. If the panel is blocked, verify the certificate and visit [the direct terminal](https://valkyrie-console.local:9445/) in the **same browser profile**. A signed-out browser receives 401, not an SSH prompt.
+4. If the panel is blocked, verify the certificate and visit [the direct terminal](https://valkyrie.local:9445/) in the **same browser profile**. A signed-out browser sees the terminal connection page with a link back to the dashboard, not a shell or SSH password prompt. Protected terminal requests return 401 until the sign-in completes.
 
 #### Reconnectable shell sessions with tmux
 
@@ -690,7 +690,9 @@ The reboot and power buttons open the separate HTTPS confirmation page at the ve
 
 ### 13.1 One-time setup or upgrade
 
-The new portal separates administrator login cookies from other Docker applications. **Use valkyrie-console.local exclusively for the console and terminal.** The old homepage address http://valkyrie.local/ redirects to the console, while Portainer and application cards continue using valkyrie.local. Browser cookies are hostname-scoped, not port-scoped; do not use the console name to access any unrelated HTTPS service or trust its certificate under that alias.
+**The existing hostname and URLs are unchanged.** Visit https://valkyrie.local/ for the dashboard, https://valkyrie.local:9445/ for the terminal, https://valkyrie.local:9444/ for the installer, and https://valkyrie.local:9443/ for Portainer. HTTP port 80 redirects to the HTTPS homepage.
+
+Browser cookies alone cannot be isolated by TCP port. Instead, the portal uses two independent random browser session credentials. The HttpOnly cookie is scoped to a reserved URL prefix, and a companion proof is kept in browser storage for the exact dashboard origin (HTTPS + hostname + port). Other HTTPS applications on the same hostname cannot read that origin's storage or use the cookie alone. The terminal gets a separate proof using a short-lived one-use ticket via a trusted, origin-checked iframe bridge. No new hostname, DNS record, manually configured client key, or SSH password replay is needed.
 
 Requirements: the already healthy GitHub-connected homepage, Avahi mDNS, Docker installer (including PAM), a fixed 192.168.1.100 LAN IP and a writable USB boot archive. For a fresh installation, complete sections 1–3 first; setup.sh invokes portal-setup.sh automatically.
 
@@ -704,7 +706,7 @@ doas cat "$work/alpine/installer/https-nginx.conf"
 doas sh "$work/alpine/installer/portal-setup.sh"
 ```
 
-This root-only migration adds the mDNS alias, installs the packages, restricts Django to 127.0.0.1:80, moves ttyd behind a private Unix socket, installs the PAM session gateway and reconfigures the existing Nginx gateway. It restarts the homepage, installer, terminal and gateway; it leaves Docker, Portainer, project data, and the deploy key untouched. Save ongoing installer work before upgrading. Active browser sessions disconnect. It saves the APKs and trusted configuration to the USB with `lbu commit`, checks the boot archive and prints the new console certificate fingerprint. Do not reboot if the script reports an error or missing archive member.
+This root-only migration keeps valkyrie.local, removes only the retired automatically added console alias if present, installs the packages, restricts Django to 127.0.0.1:80, moves ttyd behind a private Unix socket, installs the PAM session gateway and reconfigures the existing Nginx gateway. It restarts the homepage, installer, terminal and gateway; it leaves Docker, Portainer, project data, and the deploy key untouched. Save ongoing installer work before upgrading. Active browser sessions disconnect. It saves the APKs and trusted configuration to the USB with `lbu commit`, checks the boot archive and prints the existing installer certificate fingerprint. Do not reboot if the script reports an error or missing archive member.
 
 ### 13.2 Verify the HTTPS entry point
 
@@ -717,36 +719,38 @@ doas rc-service valkyrie-https status
 doas netstat -lntp | grep -E ':(80|443|9444|9445) '
 doas ls -ld /run/valkyrie-terminal /run/valkyrie-portal
 doas ls -l /run/valkyrie-terminal/ttyd.sock /run/valkyrie-portal/gateway.sock
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-portal|private-dashboard|avahi/hosts'
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-portal|private-dashboard'
 ```
 
-Expected: all five services started; Django listens only at 127.0.0.1:80, Nginx on 192.168.1.100:80/443/9445, installer on 192.168.1.100:9444; ttyd has no LAN TCP listener. Terminal socket directory is 0700 and owned by bubun; gateway directory is root:nginx 0750. The boot archive includes the private binding marker, portal, service files and mDNS alias.
+Expected: all five services started; Django listens only at 127.0.0.1:80, Nginx on 192.168.1.100:80/443/9445, installer on 192.168.1.100:9444; ttyd has no LAN TCP listener. Terminal socket directory is 0700 and owned by bubun; gateway directory is root:nginx 0750. The boot archive includes the private binding marker, portal Python/HTML/JS files and service registrations.
 
 If curl is already installed, verify using the actual public certificate, without a password:
 
 ```sh
-doas curl --cacert /etc/valkyrie-portal/cert.pem --resolve valkyrie-console.local:443:192.168.1.100 -I https://valkyrie-console.local/
-doas curl --cacert /etc/valkyrie-portal/cert.pem --resolve valkyrie-console.local:9445:192.168.1.100 -I https://valkyrie-console.local:9445/
+doas curl --cacert /etc/valkyrie-install/cert.pem --resolve valkyrie.local:443:192.168.1.100 -I https://valkyrie.local/
+doas curl --cacert /etc/valkyrie-install/cert.pem --resolve valkyrie.local:443:192.168.1.100 -I https://valkyrie.local/__valkyrie/dashboard
+doas curl --cacert /etc/valkyrie-install/cert.pem --resolve valkyrie.local:9445:192.168.1.100 -I https://valkyrie.local:9445/__valkyrie/terminal/document
 ```
 
-Expected: 303 to /auth/login at the dashboard (use a GET if the client or gateway returns 401 for HEAD); 401 for the terminal. The old HTTP address should redirect to https://valkyrie-console.local/. Once the certificate is verified (section 12.2), log in using bubun. Confirm that the account icon is next to power-off, refresh/reopen the browser, open the terminal without signing in again, and sign out. Test in a private browser window as well: the overview, logs, and direct terminal must not expose data without login.
+Expected: 200 for the trusted sign-in page at /; 401 for the private dashboard and terminal document without both session credentials. HTTP redirects to https://valkyrie.local/. Once the certificate is verified (section 12.2), log in using bubun. Confirm that the account icon is next to power-off, refresh/reopen the browser, open the terminal without signing in again, and sign out. Test in a private browser window as well: the overview, logs, and direct terminal must not expose data without login.
 
 ### 13.3 Session security and lifetime
 
-- PAM validates the existing bubun account and password, in an isolated helper through stdin. No password, SSH login secret or session token is persisted to USB, localStorage, or GitHub.
-- A random 256-bit session cookie is Secure, HttpOnly, SameSite=Strict and host-only. Its hash and expiry are stored in RAM; the original cookie is not forwarded to Django or ttyd.
-- Login attempts are limited to five per minute globally, and cross-origin login/logout submissions and terminal WebSocket upgrades are rejected.
-- Login remains valid for up to 24 hours, or eight hours without authenticated activity; a dashboard left open polls periodically. Closing and reopening the browser normally preserves login until expiration. The session is intentionally lost if the portal service or host restarts. Sign-out revokes this browser's session and closes its active terminal WebSockets. Other signed-in browser profiles remain separate.
-- The terminal is served by Nginx on its own HTTPS origin (same dedicated hostname, different port). ttyd runs as bubun and accepts connections only via a private Unix socket that the trusted gateway opens. It never receives a password or browser cookie. No root terminal is granted automatically.
-- The existing installer and power controls continue requiring fresh admin password confirmation at the separate installer origin.
-- Keep ports 80, 443, 9444 and 9445 off the public Internet. Do not forward them through your router. The USB boot archive contains local TLS private keys and OS account settings; protect physical access and backups. Only trusted administrators may upload Compose files.
+- PAM checks the existing bubun account via an isolated helper using stdin. No password, SSH login secret, manual key or session credential is saved to USB or GitHub.
+- A random 256-bit HttpOnly cookie is Secure, SameSite=Strict, host-only (no Domain attribute) and scoped to /__valkyrie/. Cookie paths reduce ordinary delivery to other apps but are not a hard boundary. A separate 256-bit random companion credential in the dashboard's origin-specific localStorage is also required for every protected dashboard request. The browser's same-origin policy includes the TCP port. Neither credential is sufficient alone. This protects against another port obtaining just the cookie, not against a compromised dashboard origin or a compromised browser.
+- A dedicated origin-checked bridge shares a short-lived (30 seconds), single-use ticket only between valkyrie.local:443 and valkyrie.local:9445 using postMessage. The terminal exchanges it for its own independent sessionStorage proof, bound to the original cookie/session. Dashboard and terminal proofs are not interchangeable. The terminal supplies its proof on protected HTTP and WebSocket requests; the gateway forwards only the normal tty protocol to the Unix socket. No credential appears in the URL, or is forwarded to Django or ttyd.
+- Login attempts are limited to five per minute globally. Cross-origin login, logout, ticket-exchange and terminal WebSocket requests are blocked. The browser's storage must be enabled for the existing two HTTPS origins.
+- Login remains valid for up to 24 hours, or eight hours without authenticated activity; periodic dashboard polling counts as activity. Browser close/reopen normally preserves login until expiry. Server-side session and proof hashes exist only in RAM: host or portal restart requires a fresh login. Sign-out revokes this browser session, all its terminal proofs/tickets and live WebSockets. Other signed-in browser profiles remain separate.
+- ttyd runs as bubun and is reachable only via a private Unix socket. It does not receive passwords, browser cookies or companion credentials. No root terminal is granted automatically.
+- Installer and power controls still require fresh administrator password confirmation, and retain their independent HTTPS origin on 9444.
+- Never port-forward the administration ports to the Internet. Verify the TLS certificate, review trusted source updates, and protect the boot USB and browser profile. Do not put untrusted content on the dashboard or terminal origins.
 
 ### 13.4 Troubleshooting and recovery
 
-- **Name doesn't resolve:** check `doas rc-service avahi-daemon status` and `doas cat /etc/avahi/hosts`. It must contain `192.168.1.100 valkyrie-console.local`. If the client blocks mDNS, configure LAN DNS or a client hosts-file entry for that exact name; do not substitute an IP URL for the console (its cookie and certificate intentionally use a dedicated hostname).
-- **Certificate or frame error:** compare the SHA256 fingerprint via SSH, then establish trusted TLS for both the console and installer. The old terminal certificate/address is no longer used. Do not disable TLS or origin checks.
+- **Name doesn't resolve:** check `hostname` (valkyrie) and `doas rc-service avahi-daemon status`. The original name is advertised automatically. If the client blocks mDNS, configure LAN DNS or a client hosts-file entry mapping 192.168.1.100 to valkyrie.local. No additional alias is needed.
+- **Certificate or frame error:** compare the SHA256 fingerprint via SSH, then establish trusted TLS for the existing hostname on ports 443, 9444 and 9445. The old separately generated terminal or retired console certificate is no longer used. Do not disable TLS or origin checks.
 - **502/503:** inspect `doas tail -n 50 /var/log/valkyrie-portal.log`, `doas tail -n 50 /var/log/valkyrie-https.log` and `doas tail -n 50 /var/log/valkyrie-home.log`. Verify the sockets and run `doas rc-service valkyrie-portal restart` if needed. This revokes current logins.
-- **Terminal won't connect:** `doas tail -n 50 /var/log/valkyrie-terminal.log`, `doas rc-service valkyrie-terminal status`; check the socket and ownership above. Do not open ttyd on a public TCP port as a workaround.
+- **Terminal won't connect:** confirm browser site storage is enabled and both existing HTTPS origins are trusted. Open https://valkyrie.local:9445/ in the same signed-in browser profile. Then `doas tail -n 50 /var/log/valkyrie-terminal.log`, `doas rc-service valkyrie-terminal status`; check the socket and ownership above. Do not open ttyd on a public TCP port as a workaround.
 - **Failed upgrade:** keep the SSH session open. Check the script error, review and rerun the same portal-setup.sh when fixed. The private binding should stay enabled; do not restore a wildcard dashboard or legacy unauthenticated gateway. Do not reboot until all services and the USB archive checks pass.
 
-The homepage UI deploys automatically from master through GitHub Actions. Root-level setup is manual by design. The local tests use simulated PAM and local HTTP/WebSocket servers; actual Alpine OpenRC, ttyd Unix-socket behavior and mDNS/certificate trust must be verified on the target with the commands above.
+The homepage UI deploys automatically from master through GitHub Actions. Root-level setup is manual by design. The local tests use simulated PAM and local HTTP/WebSocket servers; actual browser iframe/storage and ttyd-client integration, Alpine OpenRC, Unix-socket behavior and certificate trust must be verified on the target with the commands above.
