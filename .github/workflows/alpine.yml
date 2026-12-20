@@ -8,7 +8,7 @@ name: Alpine 3.25
 # Weekly as well, so a change in Alpine's packages shows up even without a commit here.
 on:
   push:
-    branches: [master, ci-alpine]
+    branches: [master]
   pull_request:
   schedule:
     - cron: '17 3 * * 1'

@@ -108,6 +108,7 @@ Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dash
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage tests (no deployment) |
 | [.github/workflows/backend.yml](.github/workflows/backend.yml) | Backend API and gateway tests, installer syntax and Alpine package check (no deployment) |
 | [.github/workflows/system-agent.yml](.github/workflows/system-agent.yml) | Go agent build and tests (no deployment) |
+| [.github/workflows/alpine.yml](.github/workflows/alpine.yml) | Checks on Alpine 3.25 itself: all tests with Alpine's packages, and a diskless Alpine machine that installs, uses and reboots Valkyrie ([details](#automated-checks-on-alpine)) |
 | [projects/](projects/) | Future independent applications |
 | [docs/](docs/) | Setup, administration and recovery wiki |
 
@@ -119,6 +120,19 @@ Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dash
 - Update the README index and the appropriate guide in the same change whenever behavior, commands, paths, ports, dependencies, authentication or persistence changes. See [repository maintenance instructions](AGENTS.md).
 
 ## Verification
+
+### Automated checks on Alpine
+
+Every push to `master`, every pull request and once a week (Monday 03:17 UTC, to catch changes in Alpine's own packages) GitHub runs the **Alpine 3.25** workflow ([alpine.yml](.github/workflows/alpine.yml)):
+
+| Job | What it proves |
+| --- | --- |
+| Tests on Alpine packages | The agent builds with Alpine's Go exactly as the installer builds it, and every Go, Backend API, gateway and homepage test passes with Alpine's Python, FastAPI, aiohttp and Django (apk, never pip). Installer scripts pass BusyBox `sh -n` and shellcheck. Script: [.github/alpine/unit.sh](.github/alpine/unit.sh) |
+| Diskless boot, install and reboot | A QEMU/KVM machine boots the official Alpine ISO (checksum checked) from a virtual FAT USB stick and runs `setup-alpine` diskless (configuration and package cache on the USB, user `admin`). After a reboot, the one-line installer `get.sh` installs this exact commit with every component. Through the dashboard's HTTPS sign-in it then formats and mounts a data disk, installs a Compose project with *Start again after a reboot*, creates a share user and share (checked with Samba) and creates, starts and stops a VM. After another reboot it checks that the services, the mount, the Compose project (images pulled again into RAM), the share, the share user and the VM all came back, then deletes the VM. Scripts: [.github/alpine/diskless.py](.github/alpine/diskless.py), [.github/alpine/verify.py](.github/alpine/verify.py) |
+
+A failed run shows the serial console in the job log; the full console is kept as the *serial-console* artifact for 14 days. Start a run by hand from the repository's **Actions** tab → *Alpine 3.25* → **Run workflow**. Not covered by any automated check: real KVM speed, Windows installs, PCI passthrough, Wi-Fi, a physical USB stick and your router.
+
+### By hand on the server
 
 After completing the guides, test SSH, the dashboard, files, the browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 

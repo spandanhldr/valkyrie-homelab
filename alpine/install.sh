@@ -626,7 +626,6 @@ install_console() {
 install_shares() {
     step 'File sharing (Samba)'
     sh "$STAGE/shares/setup.sh"
-    ok "File sharing ready: create shares on https://$V_HOST.local/#shares"
 }
 
 install_vm() {

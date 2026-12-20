@@ -1,8 +1,8 @@
 package vm
 
 import (
-	"log"
 	"bufio"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
