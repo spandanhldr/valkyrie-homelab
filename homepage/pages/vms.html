@@ -87,6 +87,13 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .sec>label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea}
 .hw{align-items:start}
 textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e7edf7;background:#0b121c;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;resize:vertical}
+.xmled{position:relative;border:1px solid var(--line);border-radius:8px;background:#0b121c;overflow:hidden}
+.xmled pre,.xmled textarea{margin:0;padding:10px 12px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0;tab-size:2;white-space:pre;overflow-wrap:normal;word-break:normal;border:0;border-radius:0}
+.xmled pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#d4deea}
+.xmled textarea{position:relative;display:block;width:100%;height:62vh;min-height:240px;background:transparent;color:transparent;caret-color:#e7edf7;resize:vertical;outline:none}
+.xmled textarea::selection{background:#2c6a9870;color:transparent}.xmled:focus-within{border-color:var(--accent)}
+.xmled .t{color:#7cb7ff}.xmled .a{color:#9fd8a0}.xmled .v{color:#f0c27b}.xmled .p{color:#6f8296}.xmled .c{color:#6f8296;font-style:italic}.xmled .e{color:#e59ad6}.xmled .ns{color:#c79bff}
+.xmlstat{font-size:12px;color:var(--muted);margin:6px 2px 0}.xmlstat.bad{color:#ffb28b}
 .item{border:1px solid #223146;border-radius:10px;padding:10px;display:grid;gap:8px;background:#0f1824}
 .item .ihead{display:flex;align-items:center;gap:8px;font-size:12.5px}.item .ihead b{font-weight:650}.item .ihead .x{margin-left:auto}
 .item .ihead code,.mono{font:11.5px ui-monospace,monospace;color:#b8c7d8}
@@ -536,16 +543,60 @@ async function snapshotsTab(body){
 }
 
 /* ---- XML ---- */
+// Syntax highlighting: a highlighted copy sits under a transparent textarea, so typing,
+// selection, undo and copy/paste stay the browser's own. Built with text nodes only.
+const XML_TOKEN=/(<!--[\s\S]*?(?:-->|$))|(<!\[CDATA\[[\s\S]*?(?:\]\]>|$))|(<\?[\s\S]*?(?:\?>|$))|(<\/?)([A-Za-z_][\w.:-]*)?((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"?|'[^']*'?))?)*)\s*(\/?>)?|(&[#\w]+;)/g;
+function highlightXML(src){
+ const f=document.createDocumentFragment();let last=0,m;
+ const add=(cls,text)=>{if(!text)return;if(!cls){f.append(text);return;}const sp=document.createElement('span');sp.className=cls;sp.textContent=text;f.append(sp);};
+ const name=(n,cls)=>{const i=n.indexOf(':');if(i>0){add('ns',n.slice(0,i+1));add(cls,n.slice(i+1));}else add(cls,n);};
+ XML_TOKEN.lastIndex=0;
+ while((m=XML_TOKEN.exec(src))){
+  if(m[0]===''){XML_TOKEN.lastIndex++;continue;}
+  add('',src.slice(last,m.index));last=XML_TOKEN.lastIndex;
+  if(m[1]){add('c',m[1]);continue;}if(m[2]||m[3]){add('p',m[2]||m[3]);continue;}if(m[9]){add('e',m[9]);continue;}
+  add('p',m[4]);if(m[5])name(m[5],'t');
+  const attrs=m[6]||'';const re=/(\s+)([^\s=>\/]+)(?:(\s*=\s*)("[^"]*"?|'[^']*'?))?/g;let a,al=0;
+  while((a=re.exec(attrs))){add('',attrs.slice(al,a.index));al=re.lastIndex;add('',a[1]);name(a[2],'a');if(a[3]){add('p',a[3]);add('v',a[4]);}}
+  add('',attrs.slice(al));
+  const rest=m[0].slice(m[4].length+(m[5]||'').length+attrs.length);
+  if(rest){const end=m[7]||'';add('',rest.slice(0,rest.length-end.length));add('p',end);}}
+ add('',src.slice(last));
+ f.append('\n'); // keeps the last line's height when the text ends in a newline
+ return f;}
+function xmlEditor(value){
+ const box=el('div','xmled'),pre=el('pre'),ta=el('textarea');pre.setAttribute('aria-hidden','true');
+ ta.spellcheck=false;ta.wrap='off';ta.value=value;ta.setAttribute('aria-label','Domain XML');ta.setAttribute('autocapitalize','off');ta.setAttribute('autocomplete','off');
+ const stat=el('p','xmlstat');let raf=0,chk=0;
+ const paint=()=>{raf=0;pre.replaceChildren(highlightXML(ta.value));pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;};
+ const check=()=>{chk=0;const doc=new DOMParser().parseFromString(ta.value,'application/xml'),e=doc.querySelector('parsererror');
+  if(e){const t=((e.querySelector('div')||e).textContent||'').split(/Below is a rendering|Location:/)[0].replace(/\s+/g,' ').trim(),ln=t.match(/line (?:number )?(\d+)/i);stat.className='xmlstat bad';stat.textContent='Not well-formed'+(ln?' near line '+ln[1]:'')+': '+t.replace(/^.*?error[^:]*:\s*/i,'').slice(0,160);}
+  else{stat.className='xmlstat';stat.textContent='Well-formed XML · '+ta.value.split('\n').length+' lines. libvirt checks the schema when you save.';}};
+ ta.addEventListener('input',()=>{if(!raf)raf=requestAnimationFrame(paint);clearTimeout(chk);chk=setTimeout(check,300);});
+ ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;});
+ // Tab indents (two spaces) instead of leaving the editor; Esc then Tab moves on.
+ let esc=false;ta.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'){esc=true;return;}
+  if(ev.key==='Tab'&&!esc&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey){ev.preventDefault();
+   const s0=ta.selectionStart,e0=ta.selectionEnd,v=ta.value,ls=v.lastIndexOf('\n',s0-1)+1;
+   if(s0===e0&&!ev.shiftKey){ta.setRangeText('  ',s0,e0,'end');}
+   else{const le=v.indexOf('\n',e0-(e0>s0&&v[e0-1]==='\n'?1:0));const end=le<0?v.length:le,block=v.slice(ls,end);
+    const out=ev.shiftKey?block.replace(/^ {1,2}/gm,''):block.replace(/^/gm,'  ');ta.setRangeText(out,ls,end,'select');}
+   ta.dispatchEvent(new Event('input'));}
+  esc=false;});
+ new ResizeObserver(()=>{pre.scrollTop=ta.scrollTop;}).observe(ta);
+ box.append(pre,ta);paint();check();
+ return {box,ta,stat};}
 async function xmlTab(body){
  const d=await api('GET',`vms/${current}/xml`);
- const ta=el('textarea');ta.rows=30;ta.spellcheck=false;ta.value=d.xml;
+ const ed=xmlEditor(d.xml),ta=ed.ta;
  const pw=Object.assign(el('input'),{type:'password',placeholder:'Your password',autocomplete:'current-password'});
  const err=el('span','err'),save=el('button','primary','Save XML');
  save.onclick=async()=>{if(!pw.value){err.textContent='Enter your password.';return;}save.disabled=true;err.textContent='Checking…';
   try{await api('POST',`vms/${current}/xml`,{xml:ta.value,password:pw.value});pw.value='';err.textContent='';toast('XML saved and validated by libvirt.');refresh();showTab('xml');}
   catch(e){err.textContent=e.message;}finally{save.disabled=false;}};
  body.replaceChildren(el('p','note','The full libvirt domain XML, like virt-manager\'s XML editor. libvirt checks it against its schema before saving. The name and UUID cannot change here; Valkyrie\'s own settings are under <metadata><valkyrie:vm>. Saving needs your password because XML can give the VM any host file or device.'),
-  ta,(()=>{const b=el('div','savebar');b.append(err,smallBtn('Reload',null,()=>showTab('xml')),pw,save);return b;})());
+  ed.box,ed.stat,(()=>{const b=el('div','savebar');b.append(err,smallBtn('Reload',null,()=>showTab('xml')),pw,save);return b;})());
 }
 
 /* ---- clone ---- */

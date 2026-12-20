@@ -273,6 +273,8 @@ Passthrough was tested here for the configuration it writes; a real device on yo
 
 **Manage → XML** shows the full libvirt domain XML, like virt-manager's XML tab. Anything libvirt supports can be set here (`<qemu:commandline>`, extra devices, CPU pinning, hugepages…). Saving needs your password, because XML can give a VM any file or device of the server. libvirt checks the XML against its schema first and shows its error if something is wrong.
 
+The editor highlights the syntax (tags, attributes, values, comments, the `valkyrie:` namespace) and checks as you type that the XML is well-formed: a missing quote or closing tag shows *Not well-formed near line N* under the editor before you save. **Tab** indents by two spaces (with a selection, every selected line; **Shift+Tab** removes it); press **Esc**, then **Tab**, to move on to the next field. Undo, copy and paste work as in any text box.
+
 - The name and UUID cannot change here (Clone makes a copy under another name; the UUID identifies the TPM state).
 - Valkyrie's own settings are under `<metadata><valkyrie:vm>`; if you delete that block, the previous settings are kept.
 - The hardware editor changes only what it manages and keeps the rest, so hand-written XML survives later edits there.
