@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"valkyrie.local/system-agent/internal/storage"
 )
 
 func manager(t *testing.T) (*Manager, string, *[][]string) {
@@ -23,7 +24,7 @@ func manager(t *testing.T) (*Manager, string, *[][]string) {
 	m.Mounts = mounts
 	m.Storages["ram"] = Storage{Kind: "ram", Base: filepath.Join(d, "ram")}
 	m.Storages["usb"] = Storage{Kind: "usb", Mount: usb, Base: filepath.Join(usb, "valkyrie-stacks"), FS: []string{"vfat"}, Require: "odin.apkovl.tar.gz"}
-	m.Storages["ssd"] = Storage{Kind: "ssd", Mount: filepath.Join(d, "ssd"), Base: filepath.Join(d, "ssd", "stacks"), FS: []string{"ext4"}}
+	m.Disks = storage.Finder{Root: filepath.Join(d, "mnt"), Mounts: mounts}
 	calls := &[][]string{}
 	m.Command = func(ctx context.Context, dir string, args ...string) *exec.Cmd {
 		*calls = append(*calls, args)
@@ -127,5 +128,71 @@ func TestFailedValidationKeepsOldFile(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(folder, "compose.yaml")); string(b) != "old" {
 		t.Fatal("invalid upload replaced the saved file")
+	}
+}
+
+func TestDataDisks(t *testing.T) {
+	m, d, calls := manager(t)
+	mnt := filepath.Join(d, "mnt")
+	for _, n := range []string{"data", "ssd", "photos", "ro", "portainer-usb"} {
+		os.MkdirAll(filepath.Join(mnt, n), 0o755)
+	}
+	usb := filepath.Join(d, "usb")
+	os.WriteFile(m.Mounts, []byte("/dev/sdb1 "+usb+" vfat rw 0 0\n"+
+		"/dev/nvme0n1p1 "+mnt+"/data ext4 rw,relatime 0 0\n"+
+		"/dev/sda2 "+mnt+"/ssd xfs rw 0 0\n"+
+		"/dev/sdc1 "+mnt+"/photos exfat rw 0 0\n"+
+		"/dev/sdd1 "+mnt+"/ro ext4 ro 0 0\n"+
+		"/dev/loop0 "+mnt+"/portainer-usb ext4 rw 0 0\n"+
+		"/dev/sde1 "+mnt+"/deep/er ext4 rw 0 0\n"), 0o600)
+	opts := map[string]Option{}
+	for _, o := range m.Options() {
+		opts[o.ID] = o
+	}
+	if len(opts) != 6 || !opts["disk:data"].Available || !opts["disk:ssd"].Available || opts["disk:photos"].Available ||
+		!strings.Contains(opts["disk:photos"].Reason, "exfat has no Linux permissions") || opts["disk:ro"].Available {
+		t.Fatalf("%+v", opts)
+	}
+	if _, ok := opts["disk:portainer-usb"]; ok {
+		t.Fatal("loop device listed")
+	}
+	if !strings.Contains(opts["disk:data"].Label, "nvme0n1p1") {
+		t.Fatalf("label %q", opts["disk:data"].Label)
+	}
+	// Install on a named disk; the old name "ssd" still means /mnt/ssd.
+	if err := m.Start(Request{Project: "media", Storage: "disk:data", Restore: true, YAML: []byte("services: {}")}); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(m); s.Phase != "Installed" {
+		t.Fatalf("%+v", s)
+	}
+	if _, err := os.Stat(filepath.Join(mnt, "data", "valkyrie-stacks", "media", ".restore")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(Request{Project: "old", Storage: "ssd", YAML: []byte("services: {}")}); err != nil {
+		t.Fatal(err)
+	}
+	wait(m)
+	if _, err := os.Stat(filepath.Join(mnt, "ssd", "valkyrie-stacks", "old", "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"disk:photos", "disk:ro", "disk:portainer-usb", "disk:../etc", "disk:nothere"} {
+		if m.Start(Request{Project: "x", Storage: bad, YAML: []byte("a: 1")}) == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if err := m.Start(Request{Project: "media", Storage: "disk:ssd", YAML: []byte("a: 1")}); err == nil || !strings.Contains(err.Error(), "/mnt/data") {
+		t.Fatalf("duplicate on another disk: %v", err)
+	}
+	// Restore at boot finds projects on every disk.
+	*calls = nil
+	m.RestoreAll()
+	wait(m)
+	joined := ""
+	for _, c := range *calls {
+		joined += strings.Join(c, " ") + "\n"
+	}
+	if !strings.Contains(joined, "-p media") || strings.Contains(joined, "-p old") {
+		t.Fatalf("restore calls:\n%s", joined)
 	}
 }

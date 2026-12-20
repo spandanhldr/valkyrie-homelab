@@ -18,6 +18,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"valkyrie.local/system-agent/internal/storage"
 )
 
 var ProjectRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -38,8 +39,9 @@ type Storage struct {
 }
 
 type Manager struct {
-	Storages map[string]Storage
-	Mounts   string // /proc/mounts
+	Storages map[string]Storage // RAM and the boot USB
+	Disks    storage.Finder     // every data disk mounted under /mnt
+	Mounts   string             // /proc/mounts
 	Command  func(ctx context.Context, dir string, args ...string) *exec.Cmd
 	Owner    uint32 // required owner of storage folders (root)
 
@@ -63,8 +65,8 @@ func New(hostname string) *Manager {
 			"ram": {Kind: "ram", Base: "/run/valkyrie-stacks"},
 			"usb": {Kind: "usb", Mount: "/media/usb", Base: "/media/usb/valkyrie-stacks", FS: []string{"vfat", "ext4"},
 				Require: hostname + ".apkovl.tar.gz"},
-			"ssd": {Kind: "ssd", Mount: "/mnt/ssd", Base: "/mnt/ssd/valkyrie-stacks", FS: []string{"ext4", "xfs", "btrfs"}},
 		},
+		Disks:  storage.Default(),
 		Mounts: "/proc/mounts",
 		Command: func(ctx context.Context, dir string, args ...string) *exec.Cmd {
 			cmd := exec.CommandContext(ctx, Docker, args...)
@@ -91,11 +93,27 @@ func (m *Manager) trusted(path string) error {
 	return nil
 }
 
-// Base returns the validated project base folder for a storage kind.
+// Base returns the validated project base folder for a storage kind: "ram", "usb" or a
+// data disk ("disk:<folder under /mnt>", or "ssd" for /mnt/ssd).
 func (m *Manager) Base(kind string) (string, error) {
 	s, ok := m.Storages[kind]
 	if !ok {
-		return "", errors.New("unknown storage")
+		if _, isDisk := storage.IDFor(kind); !isDisk {
+			return "", errors.New("unknown storage")
+		}
+		f := m.Disks
+		f.Owner = m.Owner
+		d, err := f.Find(kind)
+		if err != nil {
+			return "", err
+		}
+		base := filepath.Join(d.Mount, "valkyrie-stacks")
+		if _, err := os.Lstat(base); err == nil {
+			if err := m.trusted(base); err != nil {
+				return "", err
+			}
+		}
+		return base, nil
 	}
 	if s.Mount != "" {
 		data, err := os.ReadFile(m.Mounts)
@@ -140,9 +158,60 @@ func (m *Manager) Base(kind string) (string, error) {
 
 func (m *Manager) Available() map[string]bool {
 	out := map[string]bool{}
-	for k := range m.Storages {
-		_, err := m.Base(k)
-		out[k] = err == nil
+	for _, o := range m.Options() {
+		out[o.ID] = o.Available
+	}
+	return out
+}
+
+// Option is one storage choice shown on the Docker install page.
+type Option struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	Detail     string `json:"detail"`
+	Available  bool   `json:"available"`
+	Persistent bool   `json:"persistent"`
+	Reason     string `json:"reason"`
+	Free       int64  `json:"free"`
+}
+
+// Options lists RAM, the boot USB and every data disk, usable or not.
+func (m *Manager) Options() []Option {
+	out := []Option{}
+	for _, k := range []string{"ram", "usb"} {
+		if _, ok := m.Storages[k]; !ok {
+			continue
+		}
+		o := Option{ID: k, Label: map[string]string{"ram": "RAM", "usb": "Boot USB"}[k], Persistent: k != "ram",
+			Detail: map[string]string{"ram": "temporary: gone after a reboot", "usb": "valkyrie-stacks on the boot USB"}[k]}
+		if _, err := m.Base(k); err != nil {
+			o.Reason = err.Error()
+		} else {
+			o.Available = true
+		}
+		out = append(out, o)
+	}
+	f := m.Disks
+	f.Owner = m.Owner
+	for _, d := range f.List() {
+		o := Option{ID: d.ID, Label: d.Label(), Detail: d.FSType, Persistent: true, Free: d.Free, Available: d.Available, Reason: d.Reason}
+		if o.Available {
+			if _, err := m.Base(d.ID); err != nil {
+				o.Available, o.Reason = false, err.Error()
+			}
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// kinds lists the persistent storages that are usable now (for restore and name checks).
+func (m *Manager) kinds() []string {
+	out := []string{}
+	for _, o := range m.Options() {
+		if o.Available {
+			out = append(out, o.ID)
+		}
 	}
 	return out
 }
@@ -182,12 +251,17 @@ type Request struct {
 	YAML    []byte
 }
 
+func isDisk(kind string) bool {
+	_, ok := storage.IDFor(kind)
+	return ok
+}
+
 func (r Request) Validate() error {
 	switch {
 	case !ProjectRE.MatchString(r.Project):
 		return errors.New("Project names use lower-case letters, digits, - and _ (up to 63).")
-	case r.Storage != "ram" && r.Storage != "usb" && r.Storage != "ssd":
-		return errors.New("Choose RAM, USB or SSD storage.")
+	case r.Storage != "ram" && r.Storage != "usb" && !isDisk(r.Storage):
+		return errors.New("Choose a storage.")
 	case r.Restore && r.Storage == "ram":
 		return errors.New("RAM projects cannot start after a reboot.")
 	case len(strings.TrimSpace(string(r.YAML))) == 0 || len(r.YAML) > MaxYAML:
@@ -201,16 +275,23 @@ func (m *Manager) Start(r Request) error {
 	if err := r.Validate(); err != nil {
 		return err
 	}
+	if id, ok := storage.IDFor(r.Storage); ok {
+		r.Storage = id
+	}
 	if _, err := m.Base(r.Storage); err != nil {
 		return errors.New("That storage is not available: " + err.Error())
 	}
-	for kind := range m.Storages {
+	for _, kind := range append([]string{"ram"}, m.kinds()...) {
 		if kind == r.Storage {
 			continue
 		}
 		if base, err := m.Base(kind); err == nil {
 			if _, err := os.Stat(filepath.Join(base, r.Project, "compose.yaml")); err == nil {
-				return fmt.Errorf("Project %q is already saved on %s. Choose another name or that storage.", r.Project, strings.ToUpper(kind))
+				where := strings.ToUpper(kind)
+				if d, ok := strings.CutPrefix(kind, "disk:"); ok {
+					where = "/mnt/" + d
+				}
+				return fmt.Errorf("Project %q is already saved on %s. Choose another name or that storage.", r.Project, where)
 			}
 		}
 	}
@@ -385,7 +466,7 @@ func (m *Manager) RestoreAll() {
 			s.Phase = "Ready"
 		}
 	})
-	for _, kind := range []string{"usb", "ssd"} {
+	for _, kind := range m.kinds() {
 		base, err := m.Base(kind)
 		if err != nil {
 			continue

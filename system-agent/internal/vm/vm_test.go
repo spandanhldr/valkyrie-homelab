@@ -5,13 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"valkyrie.local/system-agent/internal/storage"
 )
 
 func testManager(t *testing.T) *Manager {
 	d := t.TempDir()
 	os.Chmod(d, 0o755)
 	m := New()
-	m.Paths = Paths{Run: filepath.Join(d, "run"), SSD: filepath.Join(d, "ssd"), Mounts: filepath.Join(d, "mounts"),
+	m.Paths = Paths{Run: filepath.Join(d, "run"), Disks: storage.Finder{Root: filepath.Join(d, "mnt")}, Mounts: filepath.Join(d, "mounts"),
 		LANIPFile: filepath.Join(d, "ip"), Owner: uint32(os.Getuid())}
 	os.MkdirAll(m.Paths.RAMStore(), 0o700)
 	os.WriteFile(m.Paths.Mounts, []byte("valkyrie-vm-ram "+m.Paths.RAMStore()+" tmpfs rw 0 0\n"), 0o600)
@@ -135,5 +136,47 @@ func TestISOPrecheck(t *testing.T) {
 func TestTapName(t *testing.T) {
 	if n := TapName("web"); !tapRE.MatchString(n) || len(n) > 15 {
 		t.Fatalf("bad tap name %q", n)
+	}
+}
+
+func TestDiskStores(t *testing.T) {
+	m := testManager(t)
+	mnt := m.Paths.Disks.Root
+	for _, n := range []string{"ssd", "media", "stick"} {
+		os.MkdirAll(filepath.Join(mnt, n), 0o755)
+	}
+	os.WriteFile(m.Paths.Mounts, []byte("valkyrie-vm-ram "+m.Paths.RAMStore()+" tmpfs rw 0 0\n"+
+		"/dev/sda1 "+mnt+"/ssd ext4 rw 0 0\n/dev/nvme0n1p1 "+mnt+"/media xfs rw 0 0\n/dev/sdb1 "+mnt+"/stick vfat rw 0 0\n"), 0o600)
+	caps := m.Capabilities()
+	if !caps.Stores["ram"] || !caps.Stores["disk:ssd"] || !caps.Stores["disk:media"] || caps.Stores["disk:stick"] || len(caps.StoreList) != 4 {
+		t.Fatalf("%+v", caps.Stores)
+	}
+	// A VM on a named disk; ISOs keep working with the old "ssd:" references.
+	if err := m.Create(Input{Name: "nas", Storage: "disk:media", DiskGB: ptr(1)}); err != nil && !strings.Contains(err.Error(), "qemu-img") {
+		t.Fatal(err)
+	}
+	if err := m.Create(Input{Name: "bad", Storage: "disk:stick", DiskGB: ptr(1)}); err == nil {
+		t.Fatal("VM on a FAT disk accepted")
+	}
+	iso := filepath.Join(mnt, "ssd", "valkyrie-vms", "iso")
+	os.MkdirAll(iso, 0o755)
+	os.WriteFile(filepath.Join(iso, "alpine.iso"), []byte("x"), 0o644)
+	for _, ref := range []string{"ssd:alpine.iso", "disk:ssd:alpine.iso"} {
+		if p, err := m.ISOPath(ref); err != nil || p != filepath.Join(iso, "alpine.iso") {
+			t.Errorf("%s: %q %v", ref, p, err)
+		}
+	}
+	if _, err := m.ISOPath("disk:../x:alpine.iso"); err == nil {
+		t.Error("bad store accepted")
+	}
+	found := false
+	for _, i := range m.ISOs() {
+		found = found || i.ID == "disk:ssd:alpine.iso"
+	}
+	if !found {
+		t.Errorf("%+v", m.ISOs())
+	}
+	if _, err := m.ISOPrecheck("disk:media", "new.iso", 10); err != nil {
+		t.Error(err)
 	}
 }

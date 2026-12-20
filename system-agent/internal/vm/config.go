@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"valkyrie.local/system-agent/internal/storage"
 )
 
 var (
@@ -70,8 +71,8 @@ type Config struct {
 
 // Paths groups every host location the manager touches (overridable in tests).
 type Paths struct {
-	Run       string // /run/valkyrie-vms
-	SSD       string // /mnt/ssd
+	Run       string         // /run/valkyrie-vms
+	Disks     storage.Finder // data disks mounted under /mnt
 	NoVNC     string
 	Mounts    string
 	LANIPFile string
@@ -79,7 +80,7 @@ type Paths struct {
 }
 
 func DefaultPaths() Paths {
-	return Paths{Run: "/run/valkyrie-vms", SSD: "/mnt/ssd", NoVNC: "/usr/share/novnc", Mounts: "/proc/mounts",
+	return Paths{Run: "/run/valkyrie-vms", Disks: storage.Default(), NoVNC: "/usr/share/novnc", Mounts: "/proc/mounts",
 		LANIPFile: "/etc/valkyrie-install/ip"}
 }
 
@@ -283,24 +284,21 @@ func (m *Manager) StoreRoot(kind string) (string, error) {
 			return "", errors.New("RAM storage is not mounted. Restart the agent: doas rc-service valkyrie-agent restart")
 		}
 		return base, m.trusted(base)
-	case "ssd":
-		for _, f := range m.mounts() {
-			if f[1] != m.Paths.SSD || !strings.HasPrefix(f[0], "/dev/") || !slicesContains([]string{"ext4", "xfs", "btrfs"}, f[2]) ||
-				!slicesContains(strings.Split(f[3], ","), "rw") {
-				continue
-			}
-			if err := m.trusted(m.Paths.SSD); err != nil {
+	default:
+		if _, ok := storage.IDFor(kind); !ok {
+			break
+		}
+		d, err := m.disks().Find(kind)
+		if err != nil {
+			return "", err
+		}
+		base := filepath.Join(d.Mount, "valkyrie-vms")
+		if _, err := os.Lstat(base); err == nil {
+			if err := m.trusted(base); err != nil {
 				return "", err
 			}
-			base := filepath.Join(m.Paths.SSD, "valkyrie-vms")
-			if _, err := os.Lstat(base); err == nil {
-				if err := m.trusted(base); err != nil {
-					return "", err
-				}
-			}
-			return base, nil
 		}
-		return "", errors.New("No writable Linux filesystem mounted at " + m.Paths.SSD)
+		return base, nil
 	}
 	return "", errors.New("Unknown storage")
 }
@@ -314,15 +312,75 @@ func slicesContains(list []string, v string) bool {
 	return false
 }
 
-var storeKinds = []string{"ssd", "ram"}
+func (m *Manager) disks() storage.Finder {
+	f := m.Paths.Disks
+	f.Owner, f.Mounts = m.Paths.Owner, m.Paths.Mounts
+	return f
+}
+
+// StoreOption is one place VMs and ISOs can be kept.
+type StoreOption struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	Free      int64  `json:"free"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason"`
+}
+
+// StoreOptions lists RAM and every data disk mounted under /mnt, usable or not.
+func (m *Manager) StoreOptions() []StoreOption {
+	ram := StoreOption{ID: "ram", Label: "RAM (temporary: gone after a reboot)", Free: freeBytes(m.Paths.RAMStore())}
+	if _, err := m.StoreRoot("ram"); err != nil {
+		ram.Reason = err.Error()
+	} else {
+		ram.Available = true
+	}
+	out := []StoreOption{}
+	for _, d := range m.disks().List() {
+		o := StoreOption{ID: d.ID, Label: d.Label(), Free: d.Free, Available: d.Available, Reason: d.Reason}
+		if o.Available {
+			if _, err := m.StoreRoot(d.ID); err != nil {
+				o.Available, o.Reason = false, err.Error()
+			}
+		}
+		out = append(out, o)
+	}
+	return append(out, ram)
+}
+
+// storeKinds lists the usable stores; VMs and ISOs are looked up on each.
+func (m *Manager) storeKinds() []string {
+	out := []string{}
+	for _, o := range m.StoreOptions() {
+		if o.Available {
+			out = append(out, o.ID)
+		}
+	}
+	return out
+}
 
 func (m *Manager) StoresAvailable() map[string]bool {
 	out := map[string]bool{}
-	for _, k := range storeKinds {
-		_, err := m.StoreRoot(k)
-		out[k] = err == nil
+	for _, o := range m.StoreOptions() {
+		out[o.ID] = o.Available
 	}
 	return out
+}
+
+// storeName is how a store is named in messages.
+func storeName(kind string) string {
+	if d, ok := strings.CutPrefix(kind, "disk:"); ok {
+		return "/mnt/" + d
+	}
+	if kind == "ssd" {
+		return "/mnt/ssd"
+	}
+	return strings.ToUpper(kind)
+}
+
+func validStore(kind string) bool {
+	_, ok := storage.IDFor(kind)
+	return kind == "ram" || ok
 }
 
 type Caps struct {
@@ -333,6 +391,7 @@ type Caps struct {
 	Memory       int64           `json:"memory"`
 	MemAvailable int64           `json:"mem_available"`
 	Stores       map[string]bool `json:"stores"`
+	StoreList    []StoreOption   `json:"store_list"`
 	Bridge       bool            `json:"bridge"`
 	UEFI         bool            `json:"uefi"`
 	Console      bool            `json:"console"`
@@ -353,7 +412,11 @@ type NetInfo struct {
 func kvmUsable() bool { return syscall.Access("/dev/kvm", 6) == nil }
 
 func (m *Manager) Capabilities() Caps {
-	c := Caps{KVM: kvmUsable(), CPUs: runtime.NumCPU(), Stores: m.StoresAvailable()}
+	list := m.StoreOptions()
+	c := Caps{KVM: kvmUsable(), CPUs: runtime.NumCPU(), Stores: map[string]bool{}, StoreList: list}
+	for _, o := range list {
+		c.Stores[o.ID] = o.Available
+	}
 	if data, err := os.ReadFile("/proc/cpuinfo"); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
 			if strings.HasPrefix(line, "flags") {
@@ -394,7 +457,7 @@ type folder struct{ kind, path string }
 // dirs lists saved VMs on every available storage.
 func (m *Manager) dirs() []folder {
 	var out []folder
-	for _, k := range storeKinds {
+	for _, k := range m.storeKinds() {
 		base, err := m.StoreRoot(k)
 		if err != nil {
 			continue
@@ -484,7 +547,7 @@ func (m *Manager) isoDir(kind string) (string, error) {
 
 func (m *Manager) ISOs() []ISO {
 	out := []ISO{}
-	for _, k := range storeKinds {
+	for _, k := range m.storeKinds() {
 		dir, err := m.isoDir(k)
 		if err != nil {
 			continue
@@ -510,8 +573,12 @@ func (m *Manager) ISOPath(ref string) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
-	kind, name, _ := strings.Cut(ref, ":")
-	if (kind != "ssd" && kind != "ram") || !ISORE.MatchString(name) {
+	i := strings.LastIndex(ref, ":") // "ram:x.iso", "disk:data:x.iso" or the older "ssd:x.iso"
+	if i < 0 {
+		return "", errors.New("Invalid ISO")
+	}
+	kind, name := ref[:i], ref[i+1:]
+	if !validStore(kind) || !ISORE.MatchString(name) {
 		return "", errors.New("Invalid ISO")
 	}
 	dir, err := m.isoDir(kind)
@@ -528,7 +595,7 @@ func (m *Manager) ISOPath(ref string) (string, error) {
 
 // ISOPrecheck validates an upload before any byte is sent.
 func (m *Manager) ISOPrecheck(kind, name string, length int64) (string, error) {
-	if (kind != "ssd" && kind != "ram") || !ISORE.MatchString(name) {
+	if !validStore(kind) || !ISORE.MatchString(name) {
 		return "", errors.New("Use a file name ending in .iso (letters, digits, dot, dash, underscore).")
 	}
 	dir, err := m.isoDir(kind)
@@ -544,7 +611,7 @@ func (m *Manager) ISOPrecheck(kind, name string, length int64) (string, error) {
 	}
 	free := freeBytes(filepath.Dir(dir))
 	if length+reserve > free {
-		where := "the SSD"
+		where := storeName(kind)
 		if kind == "ram" {
 			where = fmt.Sprintf("RAM storage (capped at %s, half of the server memory)", human(m.RAMStoreSize()))
 		}
@@ -552,7 +619,7 @@ func (m *Manager) ISOPrecheck(kind, name string, length int64) (string, error) {
 	}
 	if kind == "ram" {
 		if avail := meminfo()["MemAvailable"]; length+gib > avail {
-			return "", fmt.Errorf("Not enough free memory: this ISO needs %s plus 1 GiB for the host, %s is available. Stop VMs or containers, or use the SSD.", human(length), human(avail))
+			return "", fmt.Errorf("Not enough free memory: this ISO needs %s plus 1 GiB for the host, %s is available. Stop VMs or containers, or use a disk.", human(length), human(avail))
 		}
 	}
 	if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
@@ -591,8 +658,11 @@ func (m *Manager) Validate(in Input, existing *Config) (*Config, error) {
 		if !NameRE.MatchString(in.Name) || in.Name == "iso" {
 			return nil, errors.New(`Name: lowercase letters, digits and hyphens, up to 31 characters (not "iso").`)
 		}
-		if (in.Storage != "ssd" && in.Storage != "ram") || !caps.Stores[in.Storage] {
-			return nil, errors.New("Choose available storage (SSD needs a Linux filesystem at /mnt/ssd).")
+		if id, ok := storage.IDFor(in.Storage); ok {
+			in.Storage = id
+		}
+		if !validStore(in.Storage) || !caps.Stores[in.Storage] {
+			return nil, errors.New("Choose available storage: RAM, or a disk with a Linux filesystem mounted under /mnt (Disks → Mount).")
 		}
 		c = Config{Name: in.Name, Storage: in.Storage, Created: time.Now().Unix(), MAC: randomMAC()}
 		disk := 0
@@ -606,7 +676,7 @@ func (m *Manager) Validate(in Input, existing *Config) (*Config, error) {
 		}
 		limit = max(1, limit)
 		if disk < 1 || int64(disk) > limit || disk > 16384 {
-			return nil, fmt.Errorf("Disk size: 1 to %d GiB on %s.", limit, strings.ToUpper(in.Storage))
+			return nil, fmt.Errorf("Disk size: 1 to %d GiB on %s.", limit, storeName(in.Storage))
 		}
 		c.DiskGB = disk
 		c.OS = "linux"

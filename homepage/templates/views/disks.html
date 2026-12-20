@@ -229,7 +229,7 @@ function openOp(kind,d,p,gap){
     case 'check':{title=`Check ${what}`;info='A read-only check reports problems without changing anything. A repair fixes them.';const [l,c]=chk('Repair problems that are found',false);F.repair=c;if(p.fstype!=='btrfs')fields.push(l);else info+=' Btrfs repair is only offered over SSH.';break;}
     case 'mount':{title=`Mount ${what}`;const base=(p.label||'disk-'+p.name).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32)||'disk';
       F.dir=inp({value:base,maxLength:32});const [l1,c1]=chk('Mount it again at every boot',true),[l2,c2]=chk('Read-only',false);F.persist=c1;F.ro=c2;
-      fields.push(field('Folder in /mnt',F.dir,'It is mounted at /mnt/<name>. Use “ssd” for Docker install’s SSD storage.'),l1,l2);break;}
+      fields.push(field('Folder in /mnt',F.dir,'It is mounted at /mnt/<name>. Docker install and Virtual machines can keep data on any disk mounted here with ext4, XFS or Btrfs.'),l1,l2);break;}
     case 'unmount':{title=`Unmount ${what}`;info=p.mounts.length?'Containers, VMs or shells using '+p.mounts.join(', ')+' must be stopped first.':'It is not mounted now.';
       const [l,c]=chk('Also stop mounting it at boot',!p.mounts.length);F.forget=c;if(p.persisted)fields.push(l);break;}
   }

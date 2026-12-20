@@ -301,7 +301,7 @@ func (a *Agent) DiskRoutes(s *rpc.Server) {
 
 func (a *Agent) ComposeRoutes(s *rpc.Server) {
 	s.Handle("GET /v1/compose/storage", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
-		rpc.JSON(w, 200, a.Compose.Available())
+		rpc.JSON(w, 200, map[string]any{"storages": a.Compose.Options()})
 	})
 	s.Handle("GET /v1/compose/status", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		rpc.JSON(w, 200, a.Compose.Status())
@@ -434,6 +434,9 @@ func main() {
 		if strings.HasPrefix(l, "loop") && disks.ValidDevice(l) {
 			disks.TestLoops[l] = true
 		}
+	}
+	if len(disks.TestLoops) > 0 {
+		a.Compose.Disks.AllowLoops, a.VMs.Paths.Disks.AllowLoops = true, true
 	}
 	defer a.Files.Stop()
 	// Disks kept mounted at boot first: VM disks and Compose projects may live on them.

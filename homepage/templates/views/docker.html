@@ -28,7 +28,7 @@
 <form class="card" id="dkForm" autocomplete="off" novalidate>
 <label>Project name<input id="dkProject" maxlength="63" placeholder="e.g. jellyfin" spellcheck="false" required></label>
 <label>Storage<select id="dkStorage" required>
-<option value="ram">RAM · temporary</option><option value="usb" disabled>USB · checking…</option><option value="ssd" disabled>SSD · checking…</option></select></label>
+<option value="ram">RAM · temporary</option></select></label>
 <p class="hint" id="dkStorageNote">Checking drives…</p>
 <label class="check" id="dkRestoreRow" hidden><input type="checkbox" id="dkRestore">Start this project again after a reboot</label>
 <label class="drop" id="dkDrop"><input type="file" id="dkFile" accept=".yaml,.yml"><span id="dkFileName"><b>Choose compose.yaml</b> or drop it here · up to 256 KB</span></label>
@@ -48,12 +48,25 @@
 <script>
 (()=>{
 const $=id=>document.getElementById(id);let yaml='',timer=0,storage={};
-const notes={ram:'Temporary: the project disappears after a reboot.',usb:'Boot USB · valkyrie-stacks. Avoid secrets: FAT has no file permissions.',ssd:'Mounted SSD · /mnt/ssd/valkyrie-stacks'};
-function describe(){const v=$('dkStorage').value;$('dkStorageNote').textContent=notes[v]||'';$('dkRestoreRow').hidden=v==='ram';if(v==='ram')$('dkRestore').checked=false;}
+let storageList=[];
+function gb(n){return n>=1e12?(n/1e12).toFixed(1)+' TB':Math.round(n/1e9)+' GB';}
+function describe(){const v=$('dkStorage').value,x=storageList.find(o=>o.id===v);
+  const note=v==='ram'?'Temporary: the project disappears after a reboot.':v==='usb'?'Boot USB · valkyrie-stacks. Avoid secrets: FAT has no file permissions.':
+    x?x.label.replace(/.*\((.*)\)$/,'$1')+'/valkyrie-stacks · '+(x.detail||'')+(x.free?' · '+gb(x.free)+' free':''):'';
+  const off=storageList.filter(o=>!o.available&&o.id!=='ram'&&o.id!=='usb');
+  $('dkStorageNote').textContent=note+(off.length?' Not usable: '+off.map(o=>o.label+' ('+o.reason+')').join('; ')+'.':'')+(storageList.some(o=>o.id.startsWith('disk:'))?'':' Mount a disk under /mnt on the Disks page to keep projects on it.');
+  $('dkRestoreRow').hidden=v==='ram';if(v==='ram')$('dkRestore').checked=false;}
 $('dkStorage').onchange=describe;
 async function loadStorage(){
   try{const r=await authFetch('api/v1/compose/storage');storage=await r.json();if(!r.ok)throw Error(storage.error);
-    for(const k of ['usb','ssd']){const o=$('dkStorage').querySelector('option[value='+k+']');o.disabled=!storage[k];o.textContent=k.toUpperCase()+(storage[k]?' · persistent':' · not available');}
+    // Newer agents list every disk; older ones answer {ram,usb,ssd} with true/false.
+    storageList=Array.isArray(storage.storages)?storage.storages:Object.keys(storage).map(k=>({id:k,label:k==='ssd'?'SSD (/mnt/ssd)':k.toUpperCase(),available:!!storage[k],reason:'not mounted',detail:''}));
+    const prev=$('dkStorage').value;
+    $('dkStorage').replaceChildren(...storageList.map(o=>{const opt=document.createElement('option');opt.value=o.id;
+      opt.textContent=o.id==='ram'?'RAM · temporary':o.id==='usb'?'Boot USB · persistent':o.label+(o.available?' · '+(o.free?gb(o.free)+' free':'persistent'):' · not usable');
+      opt.disabled=!o.available;return opt;}));
+    const firstDisk=storageList.find(o=>o.available&&o.id.startsWith('disk:'));
+    $('dkStorage').value=[...$('dkStorage').options].some(o=>o.value===prev&&!o.disabled)&&prev!=='ram'?prev:(firstDisk?firstDisk.id:'ram');
     describe();
   }catch(e){$('dkStorageNote').textContent=e.message||'Could not check drives.';}
 }

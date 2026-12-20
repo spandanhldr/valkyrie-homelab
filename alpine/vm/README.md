@@ -6,7 +6,7 @@ Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM 
 
 - **Open:** dashboard sidebar → **Virtual machines** (`https://<hostname>.local/#vms`).
 - **Engine:** QEMU with KVM hardware acceleration, falling back to (slow) software emulation when VT-x/AMD-V is off.
-- **Storage:** VM disks (qcow2, thin-provisioned) and ISOs on the SSD (persistent) or in RAM (throwaway test VMs).
+- **Storage:** VM disks (qcow2, thin-provisioned) and ISOs on any data disk mounted under `/mnt` (persistent) or in RAM (throwaway test VMs).
 - **Networking, chosen per VM:** NAT with port forwards, a bridge on Ethernet, or a routed LAN IP that also works over Wi-Fi.
 - **Windows 10/11 ready:** a Windows profile with UEFI, Secure Boot, TPM 2.0 and devices whose drivers ship with Windows.
 
@@ -14,7 +14,7 @@ Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM 
 
 - [Install](#install)
 - [CPU virtualization (VT-x / AMD-V) and IOMMU](#cpu-virtualization-vt-x--amd-v-and-iommu)
-- [Prepare the SSD](#prepare-the-ssd)
+- [Prepare a disk](#prepare-a-disk)
 - [Create your first VM](#create-your-first-vm)
 - [Windows 10 and 11](#windows-10-and-11)
 - [Networking modes](#networking-modes)
@@ -70,22 +70,22 @@ VT-x/AMD-V is a firmware switch. Linux cannot change it, so the installer only d
 
 If the server ever fails to boot after this, put the USB stick in another computer and copy the backup file over the edited one. FAT is readable everywhere.
 
-## Prepare the SSD
+## Prepare a disk
 
-VMs on the SSD survive reboots; VMs in RAM do not. The VM manager uses `/mnt/ssd` when a Linux filesystem (`ext4`, `xfs` or `btrfs`) is mounted there, the same rule as the Docker installer. Follow [Make an existing SSD available](../console/README.md#63-make-an-existing-ssd-available). Disks and ISOs then go to `/mnt/ssd/valkyrie-vms/`.
+VMs on a disk survive reboots; VMs in RAM do not. Every disk mounted directly under `/mnt` with a Linux filesystem (`ext4`, `xfs` or `btrfs`) can hold VMs, the same rule as Docker install: mount one on the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms) with *Mount it again at every boot*. The storage lists then show it by device, model and free space. VM disks and ISOs go to `/mnt/<folder>/valkyrie-vms/`.
 
-Without an SSD you can still create **RAM** VMs to try things out. RAM storage is a separate RAM disk capped at **half of the server's memory** (the rest stays with the host, which also runs from RAM); it only uses memory for what is actually stored. An ISO plus a VM disk must fit in that half, so RAM is fine for small Linux test VMs but not for Windows, which needs a 32–64 GB disk: use the SSD for Windows.
+Without a disk you can still create **RAM** VMs to try things out. RAM storage is a separate RAM disk capped at **half of the server's memory** (the rest stays with the host, which also runs from RAM); it only uses memory for what is actually stored. An ISO plus a VM disk must fit in that half, so RAM is fine for small Linux test VMs but not for Windows, which needs a 32–64 GB disk: use a disk for Windows.
 
 ## Create your first VM
 
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
-2. **Add an installer ISO:** under *Installation media*, pick **SSD** and choose an `.iso` file (e.g. Ubuntu Server, Debian, Windows). A progress bar shows the upload. For very large files you can instead copy them over SSH:
+2. **Add an installer ISO:** under *Installation media*, pick your disk and choose an `.iso` file (e.g. Ubuntu Server, Debian, Windows). A progress bar shows the upload. For very large files you can instead copy them over SSH:
    ```sh
    scp -O ubuntu-24.04-live-server-amd64.iso bubun@192.168.1.100:/tmp/
-   ssh bubun@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'
+   ssh bubun@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
    ```
    Note that `/tmp` is RAM on this server, so the file must fit in free memory while it waits there.
-3. **New VM:** name (`ubuntu-server`), storage **SSD**, CPUs, memory, disk size (e.g. 2 CPUs, 4096 MiB, 32 GiB), **Boot ISO**, firmware (**BIOS** for most Linux; **UEFI** for Windows 11 and modern installers), network (start with **NAT** and add host `2222` → guest `22` for SSH).
+3. **New VM:** name (`ubuntu-server`), storage: your disk, CPUs, memory, disk size (e.g. 2 CPUs, 4096 MiB, 32 GiB), **Boot ISO**, firmware (**BIOS** for most Linux; **UEFI** for Windows 11 and modern installers), network (start with **NAT** and add host `2222` → guest `22` for SSH).
 4. **Start**, then **Console**: the VM's screen opens full-window in the browser. Install the OS as usual. *Ctrl+Alt+Del* and full-screen buttons are at the top.
 5. After installation: **Shut down**, **Edit** → *Boot ISO: None*, tick *Start automatically when the server boots* if wanted, **Save**, **Start**.
 
@@ -109,9 +109,9 @@ The dialog shows ✓/✗ for UEFI, Secure Boot and TPM 2.0 on your server before
 
 **Install:**
 
-1. Mount the SSD ([Prepare the SSD](#prepare-the-ssd)). A Windows disk does not fit in RAM storage.
-2. Download the Windows ISO from Microsoft and upload it under *Installation media* with **SSD** selected.
-3. **New VM** → **Windows 10 / 11**, storage **SSD**, Boot ISO = the Windows ISO, network **NAT** (add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
+1. Mount a disk ([Prepare a disk](#prepare-a-disk)). A Windows disk does not fit in RAM storage.
+2. Download the Windows ISO from Microsoft and upload it under *Installation media* with your disk selected.
+3. **New VM** → **Windows 10 / 11**, storage: your disk, Boot ISO = the Windows ISO, network **NAT** (add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
 4. **Start.** The console opens by itself. When it shows *Press any key to boot from CD or DVD…*, click into the console and press a key within about 5 seconds. Missed it? Press **Reset** and try again.
 5. Install Windows as usual. Afterwards: **Shut down**, **Edit** → Boot ISO *None*, **Save**, **Start**.
 
@@ -172,13 +172,13 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 | Path | Contents | Survives reboot |
 | --- | --- | --- |
 | `/etc/valkyrie-agent/agent` | System agent (runs the VMs) | Yes (boot USB) |
-| `/mnt/ssd/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI), `tpm/` (TPM 2.0 state) | Yes (SSD) |
-| `/mnt/ssd/valkyrie-vms/iso/` | Installer ISOs | Yes (SSD) |
+| `/mnt/<folder>/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI), `tpm/` (TPM 2.0 state) | Yes (disk) |
+| `/mnt/<folder>/valkyrie-vms/iso/` | Installer ISOs | Yes (disk) |
 | `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
 | `/run/valkyrie-vms/sock/<vm>/` | QMP/VNC sockets, `qemu.log`, routed-mode `dhcp.log` | No |
 | `/var/log/valkyrie-agent.log` | Agent log, including VM events | No (RAM) |
 
-Back up a VM by shutting it down and copying its folder from `/mnt/ssd/valkyrie-vms/`.
+Back up a VM by shutting it down and copying its folder from `/mnt/<folder>/valkyrie-vms/`.
 
 Unit tests (development machine): `cd system-agent && go test ./internal/vm/`.
 

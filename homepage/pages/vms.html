@@ -84,7 +84,7 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 <div class="uptrack"><i id="isoBar"></i></div>
 <span class="upstats" id="isoText">Starting…</span><button type="button" class="danger" id="isoCancel">Cancel upload</button></div>
 <table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th></th></tr></thead><tbody id="isos"></tbody></table>
-<p class="hint" style="margin-top:8px">Large ISOs can also be copied over SSH into <code>/mnt/ssd/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
+<p class="hint" style="margin-top:8px">Large ISOs can also be copied over SSH into <code>/mnt/&lt;disk&gt;/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
 </section>
 </div>
 
@@ -123,6 +123,16 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 <div id="toast" hidden role="status"></div>
 </main>
 <script>
+/* Where VMs and ISOs can be kept: RAM and every disk mounted under /mnt (older agents only report "ssd"). */
+let lastStores=[];
+function storeList(c){
+  if(Array.isArray(c.store_list)){lastStores=c.store_list;return c.store_list;}
+  lastStores=Object.keys(c.stores||{}).map(k=>({id:k,label:k==='ram'?'RAM (temporary: gone after a reboot)':'/mnt/'+k,available:!!c.stores[k],reason:'not mounted',free:0}));return lastStores;}
+function storeLabel(id,short){
+  if(id==='ram')return 'RAM';if(id==='ssd')return '/mnt/ssd';
+  const x=lastStores.find(s=>s.id===id);if(x&&!short)return x.label;
+  return id&&id.startsWith('disk:')?'/mnt/'+id.slice(5):String(id||'').toUpperCase();}
+
 const $=id=>document.getElementById(id);
 // Runs inside the signed-in dashboard (same origin): every action goes to the Backend API,
 // which asks the system agent. No separate password or port.
@@ -161,7 +171,7 @@ function render(){
   c.kvm?cap('KVM hardware acceleration'):cap(c.cpu_virt?'KVM unavailable: load kvm module (re-run installer)':'No VT-x/AMD-V: enable it in the BIOS · VMs run slowly','warn'),
   cap('IOMMU '+(c.iommu?'on':'off'),c.iommu?'':'off'),
   cap(c.cpus+' CPUs · '+bytes(c.mem_available)+' RAM free'),
-  cap('SSD '+(c.stores.ssd?'available':'not mounted'),c.stores.ssd?'':'off'),
+  (()=>{const n=storeList(c).filter(x=>x.id!=='ram'&&x.available).length;return cap(n?n+' disk'+(n>1?'s':'')+' for VMs':'No disk for VMs',n?'':'off');})(),
   cap(c.bridge?'Bridge br0 ready':'No bridge (Ethernet only)',c.bridge?'':'off'),
   ...(c.net.uplink?[cap('Network '+c.net.uplink+(c.net.wireless?' · Wi-Fi':' · wired'))]:[]));
  const grid=$('vms');grid.replaceChildren();
@@ -172,14 +182,14 @@ function render(){
  const iso=$('isos');iso.replaceChildren();
  for(const i of data.isos){const tr=el('tr');const b=el('button','danger');b.innerHTML=svg('trash')+'Delete';
   b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('/api/iso/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
-  const td=el('td');td.append(b);tr.append(el('td',null,i.name),el('td',null,i.store.toUpperCase()),el('td',null,bytes(i.size)),td);iso.append(tr);}
+  const td=el('td');td.append(b);tr.append(el('td',null,i.name),el('td',null,storeLabel(i.store,true)),el('td',null,bytes(i.size)),td);iso.append(tr);}
  if(!data.isos.length){const tr=el('tr'),td=el('td','muted','No ISO files yet.');td.colSpan=4;tr.append(td);iso.append(tr);}
- const st=$('isoStore');const prev=st.value;st.replaceChildren(...['ssd','ram'].filter(k=>c.stores[k]).map(k=>{const o=el('option',null,k==='ssd'?'SSD':'RAM (temporary)');o.value=k;return o;}));if(prev)st.value=prev;
+ const st=$('isoStore');const prev=st.value;st.replaceChildren(...storeList(c).filter(x=>x.available).map(x=>{const o=el('option',null,x.label);o.value=x.id;return o;}));if(prev&&[...st.options].some(o=>o.value===prev))st.value=prev;
 }
 function card(v){
  const on=v.state!=='stopped',c=el('article','vm '+(on?'running':''));
  const top=el('div','vm-top'),ic=el('div','vm-icon');ic.innerHTML=svg('screen');
- const t=el('div');t.append(el('div','vm-name',v.name),el('div','vm-sub',`${v.cpus} vCPU · ${bytes(v.memory*1048576)} memory · ${v.disk_gb} GiB disk on ${v.storage==='ssd'?'SSD':'RAM'}`));
+ const t=el('div');t.append(el('div','vm-name',v.name),el('div','vm-sub',`${v.cpus} vCPU · ${bytes(v.memory*1048576)} memory · ${v.disk_gb} GiB disk on ${storeLabel(v.storage,true)}`));
  const s=el('span','state');s.append(el('i'),v.state);top.append(ic,t,s);c.append(top);
  if(on){const m=el('div','meters');
   for(const [label,val,pct] of [['CPU',v.cpu==null?'—':v.cpu+'%',v.cpu||0],['Memory',bytes(v.rss),v.rss?Math.min(100,v.rss/(v.memory*1048576)*100):0]]){
@@ -252,9 +262,10 @@ function openEditor(v){
  editing=v||null;const c=caps;$('formErr').textContent='';
  $('formTitle').textContent=v?'Edit '+v.name:'New virtual machine';$('save').textContent=v?'Save':'Create';
  for(const id of ['f_name','f_storage','f_disk','f_firmware'])$(id).disabled=!!v;
- $('f_storage').replaceChildren(...['ssd','ram'].map(k=>{const o=el('option',null,k==='ssd'?'SSD · persistent':'RAM · lost at reboot');o.value=k;o.disabled=!c.stores[k];return o;}));
- $('f_storage').value=c.stores.ssd?'ssd':'ram';
- $('f_iso').replaceChildren(el('option',null,'None (boot from disk)'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+i.store.toUpperCase());o.value=i.id;return o;}));$('f_iso').options[0].value='';
+ const list=storeList(c);
+ $('f_storage').replaceChildren(...list.map(x=>{const o=el('option',null,x.label+(x.available?(x.id==='ram'?'':' · '+bytes(x.free)+' free'):' · not usable: '+x.reason));o.value=x.id;o.disabled=!x.available;return o;}));
+ const firstDisk=list.find(x=>x.id!=='ram'&&x.available);$('f_storage').value=firstDisk?firstDisk.id:'ram';
+ $('f_iso').replaceChildren(el('option',null,'None (boot from disk)'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+storeLabel(i.store,true));o.value=i.id;return o;}));$('f_iso').options[0].value='';
  $('f_cpus').max=c.cpus;$('f_firmware').querySelector('[value=uefi]').disabled=!c.uefi;
  $('f_name').value=v?v.name:'';$('f_cpus').value=v?v.cpus:Math.min(2,c.cpus);$('f_memory').value=v?v.memory:2048;$('f_disk').value=v?v.disk_gb:20;
  $('f_iso').value=v?v.iso:(data.isos[0]?.id||'');$('f_firmware').value=v?v.firmware:'bios';$('f_autostart').checked=v?v.autostart:false;
@@ -288,7 +299,7 @@ $('isoFile').onchange=async()=>{
  try{await api('/api/iso/check',{store:$('isoStore').value,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';return;}
  const x=new XMLHttpRequest();x.open('PUT','/__valkyrie/api/v1/isos/upload?'+new URLSearchParams({store:$('isoStore').value,name}));
  x.setRequestHeader('X-Valkyrie-Proof',proof());x.setRequestHeader('Content-Type','application/octet-stream');
- $('isoName').textContent=name+' → '+($('isoStore').value==='ssd'?'SSD':'RAM');$('isoPct').textContent='0%';$('isoBar').style.width='0';
+ $('isoName').textContent=name+' → '+storeLabel($('isoStore').value,true);$('isoPct').textContent='0%';$('isoBar').style.width='0';
  $('isoText').textContent='Starting…';$('isoProgress').hidden=false;$('isoFile').disabled=true;$('isoStore').disabled=true;
  const samples=[[Date.now(),0]];let cancelled=false;
  const fmtTime=s=>s<60?Math.max(1,Math.round(s))+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h';

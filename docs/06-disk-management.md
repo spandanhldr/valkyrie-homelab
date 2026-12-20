@@ -50,9 +50,9 @@ While a change runs, the dialog lists each step; open **Command output** to see 
 1. Connect the SSD and open **Disks**. Find it by model and size; note its name (for example `sdb`).
 2. If it has old partitions you do not need: unmount them, then **New partition table…** → GPT, type `sdb`, password.
 3. Select the unallocated space → **New partition…** → full size, ext4, label `ssd`.
-4. Select the new partition → **Mount…** → folder `ssd`, **Mount it again at every boot** on.
+4. Select the new partition → **Mount…** → any folder name (for example `ssd`), **Mount it again at every boot** on.
 
-Docker install's SSD storage and the VM manager use `/mnt/ssd`. Verify on the server:
+Docker install and Virtual machines list every disk mounted directly under `/mnt` with ext4, XFS or Btrfs, by device, model and free space; pick it there. Disks with exFAT, NTFS or FAT, or mounted read-only, are listed as not usable with the reason. Verify on the server (with your folder name):
 
 ```sh
 mount | grep ' /mnt/ssd '

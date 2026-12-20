@@ -140,7 +140,7 @@ The Compose file remains in RAM until reboot or manual cleanup. No volume-remova
 | --- | --- | --- | --- |
 | RAM | `/run/valkyrie-stacks/<project>/compose.yaml` | Quick tests | Unavailable |
 | USB | `/media/usb/valkyrie-stacks/<project>/compose.yaml` | Small, non-sensitive projects or simple static files | Optional |
-| SSD | `/mnt/ssd/valkyrie-stacks/<project>/compose.yaml` | Databases and persistent application files | Optional |
+| A data disk (SSD, HDD, NVMe, USB disk…) | `/mnt/<folder>/valkyrie-stacks/<project>/compose.yaml` | Databases and persistent application files | Optional |
 
 The selection controls the project directory, including relative bind mounts such as ./data. It does **not** move Docker's global image store, container writable layers or default named volumes. In this diskless configuration they normally reside in RAM. Absolute bind paths and external volume definitions remain as authored. For persistent data, use a bind mount on suitable persistent storage. See [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/).
 
@@ -151,7 +151,7 @@ volumes:
   - ./data:/application/data
 ```
 
-For project myapp on SSD, this maps the server directory /mnt/ssd/valkyrie-stacks/myapp/data into the container path /application/data. Choose the actual path documented by your application's image. The same relative mapping uses the USB project directory if USB is selected. Standard Docker named volumes do not automatically become persistent through this storage selector.
+For project myapp on a disk mounted at /mnt/data, this maps the server directory /mnt/data/valkyrie-stacks/myapp/data into the container path /application/data. Choose the actual path documented by your application's image. The same relative mapping uses the USB project directory if USB is selected. Standard Docker named volumes do not automatically become persistent through this storage selector.
 
 ### 6.2 Enable USB storage
 
@@ -173,11 +173,11 @@ mount | grep ' /media/usb '
 
 Refresh the browser. USB should now be available. Do not use a fallback directory when the drive is absent or remount fails. Check for filesystem errors first.
 
-The boot USB is normally FAT and cannot preserve Linux ownership/permissions per file. Local users may read stored Compose configuration. Use SSD for databases or sensitive configuration, and leave space for boot packages and backups. Portainer's special ext4 image-file storage is a separate setup; Docker install does not automatically create an ext4 image for every USB project.
+The boot USB is normally FAT and cannot preserve Linux ownership/permissions per file. Local users may read stored Compose configuration. Use a data disk for databases or sensitive configuration, and leave space for boot packages and backups. Portainer's special ext4 image-file storage is a separate setup; Docker install does not automatically create an ext4 image for every USB project.
 
 ### 6.3 Make an existing SSD available
 
-Docker install supports a mounted block device with ext4, XFS or Btrfs. The expected mount path is /mnt/ssd. Docker install does not partition or format disks; the easiest way is the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms) (format if needed, then **Mount…** with folder `ssd` and *Mount it again at every boot*). The manual steps over SSH follow.
+Docker install lists **every disk mounted directly under `/mnt`** (any SSD, HDD, NVMe or USB disk), by device, model and free space. A disk is usable when it is mounted read-write with ext4, XFS or Btrfs and its folder is owned by root; others are listed as *not usable* with the reason (exFAT, NTFS and FAT have no Linux permissions). Docker install does not partition or format disks; the easiest way is the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms): format if needed, then **Mount…** with any folder name and *Mount it again at every boot*. The manual steps over SSH follow, using `/mnt/ssd` as the example folder.
 
 On the server, identify the actual SSD and its filesystem:
 
@@ -225,7 +225,7 @@ Refresh the Docker install page; SSD should now be selectable. Verify the mount 
 
 ## 7. Create a persistent application and test reboot restore
 
-This example intentionally stores a small static website in a bind mount on USB. If your SSD is mounted, you may substitute SSD in the UI and /mnt/ssd/valkyrie-stacks in the server commands. Do not proceed until the selected drive is verified as mounted read-write.
+This example intentionally stores a small static website in a bind mount on USB. If a data disk is mounted, you may choose it in the UI and use /mnt/<folder>/valkyrie-stacks in the server commands. Do not proceed until the selected drive is verified as mounted read-write.
 
 ### 7.1 Create the project
 
@@ -407,4 +407,4 @@ Logs: `/var/log/valkyrie-portal.log`, `/var/log/valkyrie-https.log`, `/var/log/v
 | `/etc/init.d/valkyrie-portal` | Gateway service | Yes |
 | `/etc/valkyrie-install/cert.pem`, `key.pem` | TLS certificate and key | Yes |
 | `/run/valkyrie-portal/gateway.sock` | Gateway socket for nginx | No (RAM) |
-| `/run/valkyrie-stacks/`, `/media/usb/valkyrie-stacks/`, `/mnt/ssd/valkyrie-stacks/` | Docker install projects (RAM, USB, SSD) | USB folder only |
+| `/run/valkyrie-stacks/`, `/media/usb/valkyrie-stacks/`, `/mnt/<folder>/valkyrie-stacks/` | Docker install projects (RAM, USB, each data disk) | USB folder only |

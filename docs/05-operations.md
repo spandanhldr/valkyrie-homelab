@@ -83,10 +83,10 @@ Do not include large Docker state directories in lbu. Application data and conta
 | Boot media, configuration and cached APKs | Entire boot USB |
 | Homepage cached releases | `/media/usb/valkyrie-home/` |
 | App card edits and discovery state | `/media/usb/valkyrie-api/` |
-| VM disks, ISOs and TPM state | `/mnt/ssd/valkyrie-vms/` (shut the VM down first) |
+| VM disks, ISOs and TPM state | `/mnt/<folder>/valkyrie-vms/` on each data disk (shut the VM down first) |
 | Portainer saved image and database image | `/media/usb/portainer-usb/` |
 | USB Compose stacks | `/media/usb/valkyrie-stacks/` |
-| SSD Compose stacks and durable app data | `/mnt/ssd/valkyrie-stacks/` and other explicit bind mounts |
+| Compose stacks and durable app data on disks | `/mnt/<folder>/valkyrie-stacks/` and other explicit bind mounts |
 | Git-managed source | Private GitHub repository and a trusted development checkout |
 
 For a consistent boot USB backup, stop workloads gracefully and shut down Valkyrie. Remove the USB only after shutdown and copy or image it on another trusted machine. Store the backup securely; it contains the Alpine account configuration, Wi-Fi credentials, SSH/deploy private keys and installer certificate/private key. Never put it in Git. Back up application databases using their recommended backup procedures before copying their storage, and consider a separate offline or encrypted copy.
@@ -212,15 +212,15 @@ The password is bubun's Alpine password, not Portainer's or root's. After five f
 
 Check the agent and API (above). The terminal needs `tmux` (`apk info -e tmux`). Reboot and power-off refuse a wrong password or a running Docker install. Use SSH to check the state if the server disconnects after a confirmed reboot; do not submit a power action again if its outcome is unknown.
 
-### USB or SSD storage is disabled
+### USB or a disk is not usable for storage
 
 ```sh
-mount | grep -E ' /media/usb | /mnt/ssd '
+mount | grep -E ' /media/usb | /mnt/'
 df -h
-doas ls -ld /media/usb /mnt/ssd
+doas ls -ld /media/usb /mnt/*
 ```
 
-USB must be the writable boot volume with the valkyrie boot archive. SSD must be a mounted supported Linux filesystem. Both mount roots and existing project directories must be owned by root and not writable by group or others. Do not make them world writable or use the unmounted directory for data. Check [SSD mounting](../alpine/console/README.md#63-make-an-existing-ssd-available).
+USB must be the writable boot volume with the valkyrie boot archive. A data disk must be mounted read-write directly under `/mnt` with ext4, XFS or Btrfs; the storage list shows the reason when it is not usable. Both mount roots and existing project directories must be owned by root and not writable by group or others. Do not make them world writable or use the unmounted directory for data. Check [disk mounting](../alpine/console/README.md#63-make-an-existing-ssd-available).
 
 ### Everything disappeared after reboot
 

@@ -166,7 +166,7 @@ The installer is safe to run again at any time:
 | Component | Installs | Ports | Kept on the USB |
 | --- | --- | --- | --- |
 | `base` | Community package repository; OpenSSH with the SFTP add-on, started at boot (your `sshd_config` is not changed); Avahi + D-Bus so `<hostname>.local` works on your LAN | 22, 5353/udp | Package list, service settings |
-| `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB/SSD storage |
+| `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB or disk storage |
 | `portainer` | Portainer CE via [portainer-usb.sh](portainer-usb.sh), database in a 512 MiB ext4 image file on the USB | 9443 | `/media/usb/portainer-usb/` |
 | `core` | System agent (root) and Backend API (`valapi`) via [core/setup.sh](core/setup.sh); PAM password check; replaces the old services. Guide: [core/README.md](core/README.md) | None (Unix sockets only) | Agent, API and service files in `/etc`; API state in `/media/usb/valkyrie-api/` |
 | `homepage` | Django, the read-only deploy key and GitHub's pinned host key via [homepage/setup.sh](homepage/setup.sh); the agent downloads and runs each release as `valhome` | 127.0.0.1:80 (not on the LAN) | Deploy key; last two releases in `/media/usb/valkyrie-home/` |
