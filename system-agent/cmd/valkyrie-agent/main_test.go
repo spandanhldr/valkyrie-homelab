@@ -113,6 +113,26 @@ func TestComposeDeployNeedsPassword(t *testing.T) {
 	}
 }
 
+func TestComposeProjectActionsNeedPassword(t *testing.T) {
+	a := &Agent{Auth: &auth.Verifier{Check: func(_ context.Context, p []byte) bool { return string(p) == "right" }}, Compose: compose.New("odin")}
+	s := rpc.New(apiUID)
+	a.ComposeRoutes(s)
+	for _, action := range []string{"start", "down", "delete"} {
+		if w := call(s, apiUID, "POST", "/v1/compose/projects/action", `{"project":"web","storage":"usb","action":"`+action+`","password":"wrong"}`); w.Code != 403 {
+			t.Errorf("%s with a wrong password: %d", action, w.Code)
+		}
+	}
+	for _, body := range []string{`{"project":"web","storage":"usb","action":"shell"}`, `{"project":"web","storage":"usb","action":"stop","extra":1}`} {
+		if w := call(s, apiUID, "POST", "/v1/compose/projects/action", body); w.Code != 400 {
+			t.Errorf("%s: %d", body, w.Code)
+		}
+	}
+	// stop needs no password; a project that is not saved is refused.
+	if w := call(s, apiUID, "POST", "/v1/compose/projects/action", `{"project":"no-such-project","storage":"ram","action":"stop"}`); w.Code != 409 {
+		t.Errorf("stop of a missing project: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestSharesNeedPassword(t *testing.T) {
 	ran := []string{}
 	m := shares.New("nobody")
@@ -127,6 +147,7 @@ func TestSharesNeedPassword(t *testing.T) {
 	if w := call(s, apiUID, "GET", "/v1/shares", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"shares":[]`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	ran = nil // reading the status may ask Samba (when installed)
 	for _, c := range []struct{ path, body string }{
 		{"/v1/shares/save", `{"share":{"name":"a","path":"/mnt/a","guest":true},"password":"wrong"}`},
 		{"/v1/shares/delete", `{"name":"a","password":"wrong"}`},

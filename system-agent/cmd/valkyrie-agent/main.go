@@ -349,6 +349,37 @@ func (a *Agent) ComposeRoutes(s *rpc.Server) {
 		}
 		rpc.JSON(w, 202, map[string]bool{"ok": true})
 	})
+	// Projects saved on RAM, the boot USB and data disks, with their containers.
+	s.Handle("GET /v1/compose/projects", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		list, dockerOK := a.Compose.Projects()
+		rpc.JSON(w, 200, map[string]any{"projects": list, "docker": dockerOK})
+	})
+	// start, down and delete run the project's compose file (or remove its data), so they
+	// need the password like an install; stop and the restore flag do not.
+	s.Handle("POST /v1/compose/projects/action", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Project  string `json:"project"`
+			Storage  string `json:"storage"`
+			Action   string `json:"action"`
+			Password string `json:"password"`
+		}
+		if err := rpc.ReadJSON(w, r, 4096, &body); err != nil || !compose.ProjectActions[body.Action] {
+			rpc.JSON(w, 400, rpc.Error("Invalid request."))
+			return
+		}
+		pw := []byte(body.Password)
+		defer clear(pw)
+		body.Password = ""
+		if (body.Action == "start" || body.Action == "down" || body.Action == "delete") && !a.Auth.Verify(r.Context(), pw) {
+			rpc.JSON(w, 403, rpc.Error("Incorrect password, or too many attempts. Wait a minute and try again."))
+			return
+		}
+		if err := a.Compose.Act(body.Project, body.Storage, body.Action); err != nil {
+			rpc.JSON(w, 409, rpc.Error(err.Error()))
+			return
+		}
+		rpc.JSON(w, 200, map[string]bool{"ok": true})
+	})
 }
 
 // FileRoutes forwards file manager operations to the helper running as the administrator,

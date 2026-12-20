@@ -21,6 +21,18 @@
 #dockerView .phase{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#dockerView .phase strong{font-size:15px}
 #dockerView .phase .failed{color:#ffb28b}#dockerView .phase .ok{color:#84e3b6}
 #dockerView .note{font-size:12px;color:var(--muted);margin-top:12px}
+#dockerView .saved{margin-top:14px}#dockerView .saved h3{margin:0;font-size:15px}
+#dockerView .shead{display:flex;align-items:center;gap:10px;margin-bottom:10px}#dockerView .shead .muted{font-size:12px}
+#dockerView .shead button{margin-left:auto;min-height:28px;padding:3px 10px;font-size:12px}
+#dockerView table{width:100%;border-collapse:collapse;font-size:12.5px}
+#dockerView td,#dockerView th{text-align:left;padding:8px;border-bottom:1px solid #1d2a3a;vertical-align:middle}#dockerView th{color:var(--muted);font-weight:600;font-size:12px}
+#dockerView tr:last-child td{border-bottom:0}#dockerView td.path{font:11.5px ui-monospace,monospace;color:#b8c7d8;overflow-wrap:anywhere}
+#dockerView td.acts{white-space:nowrap;text-align:right}#dockerView td.acts button{min-height:26px;padding:2px 9px;font-size:12px;margin-left:4px}
+#dockerView td.acts button.danger{color:#ffb28b;border-color:#5a3328}
+#dockerView .st{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8c9aab}#dockerView .st.on{color:#69d3a0}#dockerView .st.part{color:#f4c775}
+#dockerView td .check{margin:0;font-size:12px}#dockerView .tablewrap{overflow-x:auto}
+#dkActDlg{width:min(440px,96vw)}#dkActDlg .edbody p{margin:0;font-size:13px;line-height:1.5}#dkActDlg .warnbox{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:9px 12px;font-size:12px}
+#dkActDlg label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
 @media(max-width:900px){#dockerView .dk{grid-template-columns:1fr}#dkOutput{height:260px}}
 </style>
 <header><div><h2 id="dockerTitle">Docker install</h2><p class="muted">Deploy a Compose project. Installing needs your server password every time.</p></div></header>
@@ -30,7 +42,8 @@
 <label>Storage<select id="dkStorage" required>
 <option value="ram">RAM · temporary</option></select></label>
 <p class="hint" id="dkStorageNote">Checking drives…</p>
-<label class="check" id="dkRestoreRow" hidden><input type="checkbox" id="dkRestore">Start this project again after a reboot</label>
+<label class="check" id="dkRestoreRow" hidden><input type="checkbox" id="dkRestore" checked>Start this project again after a reboot</label>
+<p class="hint" id="dkRestoreNote" hidden>Docker itself runs from RAM: after a reboot its images and containers are gone, and Valkyrie pulls the images and starts the project again from this drive. Untick to keep only the files.</p>
 <label class="drop" id="dkDrop"><input type="file" id="dkFile" accept=".yaml,.yml"><span id="dkFileName"><b>Choose compose.yaml</b> or drop it here · up to 256 KB</span></label>
 <details id="dkPreviewBox"><summary>Preview the file</summary><pre id="dkPreview">No file selected.</pre></details>
 <label class="check"><input type="checkbox" id="dkTrust">I trust this file with full control of the server.</label>
@@ -45,9 +58,18 @@
 <pre id="dkOutput" tabindex="0">Docker output will appear here.</pre>
 <p class="note">Storage holds the Compose file and relative bind mounts such as <code>./data</code>. Images and named volumes use Docker's own storage. Output may contain secrets.</p>
 </section></div>
+<section class="card saved" aria-labelledby="dkSavedTitle">
+<div class="shead"><h3 id="dkSavedTitle">Saved projects</h3><span class="muted" id="dkSavedNote"></span><button type="button" id="dkSavedRefresh">Refresh</button></div>
+<div class="tablewrap" id="dkSaved"><p class="muted">Reading saved projects…</p></div>
+</section>
+<dialog class="ed" id="dkActDlg" aria-labelledby="dkActTitle"><form id="dkActForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="dkActTitle"></h2></div></div>
+<div class="edbody" id="dkActBody"></div>
+<div class="edfoot"><span class="err" id="dkActErr" role="status"></span><button type="button" id="dkActCancel">Cancel</button><button type="submit" class="save" id="dkActGo">OK</button></div>
+</form></dialog>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let yaml='',timer=0,storage={};
+const $=id=>document.getElementById(id);let yaml='',timer=0,storage={},wasRunning=false;
 let storageList=[];
 function gb(n){return n>=1e12?(n/1e12).toFixed(1)+' TB':Math.round(n/1e9)+' GB';}
 function describe(){const v=$('dkStorage').value,x=storageList.find(o=>o.id===v);
@@ -55,7 +77,7 @@ function describe(){const v=$('dkStorage').value,x=storageList.find(o=>o.id===v)
     x?x.label.replace(/.*\((.*)\)$/,'$1')+'/valkyrie-stacks · '+(x.detail||'')+(x.free?' · '+gb(x.free)+' free':''):'';
   const off=storageList.filter(o=>!o.available&&o.id!=='ram'&&o.id!=='usb');
   $('dkStorageNote').textContent=note+(off.length?' Not usable: '+off.map(o=>o.label+' ('+o.reason+')').join('; ')+'.':'')+(storageList.some(o=>o.id.startsWith('disk:'))?'':' Mount a disk under /mnt on the Disks page to keep projects on it.');
-  $('dkRestoreRow').hidden=v==='ram';if(v==='ram')$('dkRestore').checked=false;}
+  $('dkRestoreRow').hidden=v==='ram';$('dkRestoreNote').hidden=v==='ram';$('dkRestore').checked=v!=='ram';}
 $('dkStorage').onchange=describe;
 async function loadStorage(){
   try{const r=await authFetch('api/v1/compose/storage');storage=await r.json();if(!r.ok)throw Error(storage.error);
@@ -94,6 +116,7 @@ async function poll(){
   clearTimeout(timer);
   if($('dockerView').hidden)return;
   try{const r=await authFetch('api/v1/compose/status');const s=await r.json();if(!r.ok)throw Error(s.error);show(s);
+    if(wasRunning&&!s.running)loadSaved();wasRunning=!!s.running;
     timer=setTimeout(poll,s.running?800:5000);
   }catch(e){$('dkErr').textContent=e.message||'Status unavailable.';timer=setTimeout(poll,5000);}
 }
@@ -109,7 +132,56 @@ $('dkForm').onsubmit=async e=>{
     $('dkErr').textContent='';$('dkTrust').checked=false;poll();
   }catch(err){$('dkErr').textContent=err.message;$('dkGo').disabled=false;}
 };
-window.dockerView={open(){loadStorage();poll();}};
+/* ---- saved projects (USB, data disks, RAM) ---- */
+const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+async function call(path,body){
+  const r=await authFetch('api/v1/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));
+  if(r.status===404&&!d.error)throw Error('Saved projects need the latest core update on the server (see the console guide).');
+  if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+async function loadSaved(){
+  let d;try{d=await call('compose/projects');}catch(e){$('dkSaved').replaceChildren(mk('p','muted',e.message));return;}
+  $('dkSavedNote').textContent=d.docker?'':'Docker is not answering: container counts are unknown.';
+  if(!d.projects.length){$('dkSaved').replaceChildren(mk('p','muted','No saved projects. Projects you install appear here, with the drive they are kept on.'));return;}
+  const t=mk('table'),hr=mk('tr');for(const h of ['Project','Drive','Folder','Containers','After a reboot',''])hr.append(mk('th',null,h));
+  const head=mk('thead');head.append(hr);const tb=mk('tbody');
+  for(const p of d.projects){
+    const tr=mk('tr'),state=p.containers?(p.running===p.containers?'on':p.running?'part':''):'';
+    const st=mk('span','st '+state,!d.docker?'—':!p.containers?'Not started':p.running+' of '+p.containers+' running');
+    const rc=mk('td'),lab=mk('label','check'),cb=document.createElement('input');cb.type='checkbox';cb.checked=p.restore;cb.disabled=p.storage==='ram';
+    lab.append(cb,p.storage==='ram'?'RAM: never':'Start again');rc.append(lab);
+    cb.onchange=async()=>{try{await call('compose/projects/action',{project:p.name,storage:p.storage,action:cb.checked?'restore-on':'restore-off'});}catch(e){cb.checked=!cb.checked;$('dkSavedNote').textContent=e.message;}};
+    const acts=mk('td','acts'),b=(label,fn,cls)=>{const x=mk('button',cls||null,label);x.type='button';x.onclick=fn;acts.append(x);};
+    b(p.running?'Restart / update':'Start',()=>act(p,'start'));
+    if(p.running)b('Stop',()=>act(p,'stop'));
+    if(p.containers)b('Remove containers',()=>act(p,'down'));
+    b('Delete',()=>act(p,'delete'),'danger');
+    tr.append(mk('td',null,p.name),mk('td',null,p.label||p.storage),mk('td','path',p.path),(()=>{const c=mk('td');c.append(st);return c;})(),rc,acts);tb.append(tr);}
+  t.append(head,tb);$('dkSaved').replaceChildren(t);
+}
+let pending=null;
+const ACT={start:['Start','Runs its saved compose.yaml: pulls missing images and starts the services. Output shows above.'],
+  stop:['Stop','Stops its containers. They stay, and start again with Start.'],
+  down:['Remove containers','Stops and removes its containers and networks. Files, named volumes and images are kept; Start creates them again.'],
+  delete:['Delete','Removes its containers and networks, then deletes the project folder with compose.yaml and everything in it (for example ./data). Named volumes and images are kept. This cannot be undone.']};
+function act(p,action){
+  const [verb,text]=ACT[action],needPw=action!=='stop';pending={p,action,needPw};
+  $('dkActTitle').textContent=verb+' '+p.name+'?';
+  const body=[action==='delete'?mk('div','warnbox',text+' Folder: '+p.path):mk('p',null,text)];
+  if(needPw){const l=mk('label',null,'Server password'),i=document.createElement('input');i.type='password';i.id='dkActPw';i.autocomplete='current-password';l.append(i);body.push(l);}
+  $('dkActBody').replaceChildren(...body);$('dkActErr').textContent='';$('dkActGo').textContent=verb;$('dkActGo').disabled=false;
+  $('dkActGo').className='save'+(action==='delete'?' danger':'');$('dkActDlg').showModal();($('dkActPw')||$('dkActGo')).focus();
+}
+$('dkActCancel').onclick=()=>$('dkActDlg').close();
+$('dkActForm').onsubmit=async e=>{e.preventDefault();if(!pending)return;
+  const {p,action,needPw}=pending,body={project:p.name,storage:p.storage,action};
+  if(needPw){const i=$('dkActPw');if(!i.value){$('dkActErr').textContent='Enter your server password.';return;}body.password=i.value;i.value='';}
+  $('dkActGo').disabled=true;$('dkActErr').textContent='Working…';
+  try{await call('compose/projects/action',body);$('dkActDlg').close();poll();loadSaved();}
+  catch(err){$('dkActErr').textContent=err.message;$('dkActGo').disabled=false;}};
+$('dkSavedRefresh').onclick=loadSaved;
+window.dockerView={open(){loadStorage();poll();loadSaved();}};
 })();
 </script>
 </section>

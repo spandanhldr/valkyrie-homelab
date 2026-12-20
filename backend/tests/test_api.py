@@ -84,6 +84,25 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
 
+    def test_compose_projects(self):
+        sent = []
+        def record(body, raw):
+            sent.append(body)
+            return 200, {'ok': True}
+        routes = {('GET', '/v1/compose/projects'): (200, {'projects': [{'name': 'airflow', 'storage': 'disk:disk-nvme0n1p1', 'restore': False}], 'docker': True}),
+                  ('POST', '/v1/compose/projects/action'): record}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/compose/projects').json()['projects'][0]['name'], 'airflow')
+            target = {'project': 'airflow', 'storage': 'disk:disk-nvme0n1p1'}
+            self.assertEqual(c.post('/v1/compose/projects/action', json={**target, 'action': 'restore-on'}).status_code, 200)
+            self.assertEqual(sent[-1], {**target, 'action': 'restore-on'})
+            self.assertEqual(c.post('/v1/compose/projects/action', json={**target, 'action': 'start', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(sent[-1], {**target, 'action': 'start', 'password': 'pw'})
+            for bad in ({**target, 'action': 'start'}, {**target, 'action': 'exec'}, {'project': 1, 'storage': 'usb', 'action': 'stop'}):
+                self.assertEqual(c.post('/v1/compose/projects/action', json=bad).status_code, 400, bad)
+            self.assertEqual(len(sent), 2)
+
     def test_shares(self):
         sent = []
         def record(status, reply):

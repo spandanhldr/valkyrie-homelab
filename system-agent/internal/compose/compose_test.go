@@ -20,6 +20,7 @@ func manager(t *testing.T) (*Manager, string, *[][]string) {
 	mounts := filepath.Join(d, "mounts")
 	os.WriteFile(mounts, []byte("/dev/sdb1 "+usb+" vfat rw,relatime 0 0\n"), 0o600)
 	m := New("odin")
+	m.RetryDelay = time.Millisecond
 	m.Owner = uint32(os.Getuid())
 	m.Mounts = mounts
 	m.Storages["ram"] = Storage{Kind: "ram", Base: filepath.Join(d, "ram")}
@@ -101,7 +102,7 @@ func TestDeployAndRestore(t *testing.T) {
 	}
 	*calls = nil
 	m.RestoreAll()
-	if len(*calls) != 2 || m.Status().Phase != "Installed" { // config + up; pull skipped
+	if len(*calls) != 3 || (*calls)[0][0] != "info" || m.Status().Phase != "Installed" { // docker info, then config + up; pull skipped
 		t.Fatalf("restore calls %v status %+v", *calls, m.Status())
 	}
 	m.Blocked = func() string { return "shutting down" }
@@ -194,5 +195,124 @@ func TestDataDisks(t *testing.T) {
 	}
 	if !strings.Contains(joined, "-p media") || strings.Contains(joined, "-p old") {
 		t.Fatalf("restore calls:\n%s", joined)
+	}
+}
+
+// The restore flag follows the upload even when the first start fails, and a failed boot
+// restore is retried.
+func TestRestoreFlagAndRetries(t *testing.T) {
+	m, d, calls := manager(t)
+	ups := 0
+	m.Command = func(ctx context.Context, dir string, args ...string) *exec.Cmd {
+		*calls = append(*calls, args)
+		script := "echo ok"
+		if args[len(args)-1] == "120" { // up -d --wait --wait-timeout 120
+			ups++
+			if ups <= 2 {
+				script = "echo airflow-init exited 1; exit 1"
+			}
+		}
+		return exec.CommandContext(ctx, "/bin/sh", "-c", script)
+	}
+	if err := m.Start(Request{Project: "airflow", Storage: "usb", Restore: true, YAML: []byte("services: {}")}); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(m); s.Phase != "Start services failed" {
+		t.Fatalf("%+v", s)
+	}
+	folder := filepath.Join(d, "usb", "valkyrie-stacks", "airflow")
+	if _, err := os.Stat(filepath.Join(folder, ".restore")); err != nil {
+		t.Fatal("restore flag missing after a failed first start")
+	}
+	m.RestoreAll() // fails once more, then starts
+	if ups != 3 || m.Status().Phase != "Installed" {
+		t.Fatalf("ups %d status %+v", ups, m.Status())
+	}
+	// Uploading again without the tick removes the flag.
+	if err := m.Start(Request{Project: "airflow", Storage: "usb", YAML: []byte("services: {}")}); err != nil {
+		t.Fatal(err)
+	}
+	wait(m)
+	if _, err := os.Stat(filepath.Join(folder, ".restore")); err == nil {
+		t.Fatal("restore flag kept without the tick")
+	}
+}
+
+func TestRestoreGivesUpWithoutDocker(t *testing.T) {
+	m, d, _ := manager(t)
+	folder := filepath.Join(d, "usb", "valkyrie-stacks", "web")
+	os.MkdirAll(folder, 0o700)
+	os.Chmod(filepath.Join(d, "usb", "valkyrie-stacks"), 0o700)
+	os.WriteFile(filepath.Join(folder, "compose.yaml"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(folder, ".restore"), nil, 0o600)
+	m.DockerWait = 0
+	ups := 0
+	m.Command = func(ctx context.Context, dir string, args ...string) *exec.Cmd {
+		if args[0] != "info" {
+			ups++
+		}
+		return exec.CommandContext(ctx, "/bin/sh", "-c", "exit 1")
+	}
+	m.RestoreAll()
+	if ups != 0 || m.Status().Phase != "Restore failed" {
+		t.Fatalf("ups %d %+v", ups, m.Status())
+	}
+}
+
+func TestProjects(t *testing.T) {
+	m, d, calls := manager(t)
+	if err := m.Start(Request{Project: "web", Storage: "usb", YAML: []byte("services: {}")}); err != nil {
+		t.Fatal(err)
+	}
+	wait(m)
+	m.Command = func(ctx context.Context, dir string, args ...string) *exec.Cmd {
+		*calls = append(*calls, args)
+		script := "echo ok"
+		if args[0] == "ps" {
+			script = `printf 'web\trunning\nweb\texited\n\trunning\nother\trunning\n'`
+		}
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
+		cmd.Dir = dir
+		return cmd
+	}
+	os.MkdirAll(filepath.Join(d, "ram", "tmpapp"), 0o700)
+	os.Chmod(filepath.Join(d, "ram"), 0o700)
+	os.WriteFile(filepath.Join(d, "ram", "tmpapp", "compose.yaml"), []byte("x"), 0o600)
+	list, ok := m.Projects()
+	if !ok || len(list) != 2 || list[0].Name != "tmpapp" || list[0].Storage != "ram" {
+		t.Fatalf("%v %+v", ok, list)
+	}
+	list = list[1:]
+	if !ok || len(list) != 1 || list[0].Name != "web" || list[0].Storage != "usb" || list[0].Containers != 2 || list[0].Running != 1 || list[0].Restore {
+		t.Fatalf("%v %+v", ok, list)
+	}
+	if err := m.Act("web", "usb", "restore-on"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := m.Projects(); list[1].Name != "web" || !list[1].Restore {
+		t.Fatal("restore-on")
+	}
+	for _, bad := range [][3]string{{"../x", "usb", "stop"}, {"web", "ram", "stop"}, {"web", "usb", "rm -rf"}, {"web", "nfs", "stop"}, {"nope", "usb", "start"}} {
+		if m.Act(bad[0], bad[1], bad[2]) == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	*calls = nil
+	if err := m.Act("web", "usb", "stop"); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(m); s.Phase != "Stopped" || strings.Join((*calls)[0], " ") != "compose --ansi never --progress plain -p web -f compose.yaml stop" {
+		t.Fatalf("%+v %v", s, *calls)
+	}
+	folder := filepath.Join(d, "usb", "valkyrie-stacks", "web")
+	os.MkdirAll(filepath.Join(folder, "data"), 0o700)
+	if err := m.Act("web", "usb", "delete"); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(m); s.Phase != "Deleted" {
+		t.Fatalf("%+v", s)
+	}
+	if _, err := os.Stat(folder); err == nil {
+		t.Fatal("folder kept")
 	}
 }

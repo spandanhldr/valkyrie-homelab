@@ -49,6 +49,11 @@ type Manager struct {
 	status Status
 	// Blocked reports a reason deployments must wait (a pending power action).
 	Blocked func() string
+	// Boot restore: how long to wait for Docker to answer, and between retries of a
+	// project that failed (images are pulled again after every reboot: the network may lag).
+	DockerWait time.Duration
+	RetryDelay time.Duration
+	Retries    int
 }
 
 type Status struct {
@@ -76,7 +81,10 @@ func New(hostname string) *Manager {
 			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 			return cmd
 		},
-		status: Status{Phase: "Ready"},
+		status:     Status{Phase: "Ready"},
+		DockerWait: 3 * time.Minute,
+		RetryDelay: 30 * time.Second,
+		Retries:    3,
 	}
 }
 
@@ -324,15 +332,15 @@ var steps = []struct {
 }
 
 // deploy writes the YAML (when given) and runs the three fixed compose steps.
-func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) {
-	fail := func(err error) {
+func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) bool {
+	fail := func(err error) bool {
 		m.log("\nInstaller error: " + err.Error() + "\n")
 		m.set(func(s *Status) { s.Phase = "Failed" })
+		return false
 	}
 	base, err := m.Base(kind)
 	if err != nil {
-		fail(err)
-		return
+		return fail(err)
 	}
 	folder := filepath.Join(base, project)
 	saved := filepath.Join(folder, "compose.yaml")
@@ -341,25 +349,21 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) {
 	if yaml != nil {
 		for _, dir := range []string{base, folder} {
 			if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
-				fail(err)
-				return
+				return fail(err)
 			}
 			if err := m.trusted(dir); err != nil {
-				fail(err)
-				return
+				return fail(err)
 			}
 		}
 		if _, err := os.Lstat(saved); err == nil {
 			if err := m.trusted(saved); err != nil {
-				fail(err)
-				return
+				return fail(err)
 			}
 		}
 		os.Remove(tmp)
 		f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
-			fail(err)
-			return
+			return fail(err)
 		}
 		_, err = f.Write(yaml)
 		if err == nil {
@@ -368,14 +372,12 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) {
 		f.Close()
 		defer os.Remove(tmp)
 		if err != nil {
-			fail(err)
-			return
+			return fail(err)
 		}
 	} else {
 		for _, p := range []string{folder, saved, marker} {
 			if err := m.trusted(p); err != nil {
-				fail(err)
-				return
+				return fail(err)
 			}
 		}
 	}
@@ -392,28 +394,30 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) {
 				m.log("Using local images when available. Missing images will be pulled at startup.\n")
 				continue
 			}
-			// The YAML passed validation: it replaces the saved file (and any old restore flag).
+			// The YAML passed validation: it replaces the saved file. The restore flag follows
+			// this upload's choice now, so a project whose first start fails (for example a
+			// one-off init container) is still tried again after a reboot.
 			os.Remove(marker)
 			if err := os.Rename(tmp, saved); err != nil {
-				fail(err)
-				return
+				return fail(err)
 			}
 			file = "compose.yaml"
+			if restore && kind != "ram" {
+				if f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600); err == nil {
+					f.Close()
+					m.log("Restore at boot enabled.\n")
+				}
+			}
 		}
 		if code := m.run(folder, append([]string{"compose", "--ansi", "never", "--progress", "plain", "-p", project, "-f", file}, step.args...)); code != 0 {
 			m.log(fmt.Sprintf("\n%s exited with code %d.\n", step.phase, code))
 			m.set(func(s *Status) { s.Phase = step.phase + " failed" })
-			return
-		}
-	}
-	if yaml != nil && restore && kind != "ram" {
-		if f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600); err == nil {
-			f.Close()
-			m.log("Restore at boot enabled.\n")
+			return false
 		}
 	}
 	m.log("\nServices are running.\n")
 	m.set(func(s *Status) { s.Phase, s.Done = "Installed", 3 })
+	return true
 }
 
 func (m *Manager) run(dir string, args []string) int {
@@ -451,7 +455,28 @@ func (m *Manager) run(dir string, args []string) int {
 	return 0
 }
 
-// RestoreAll starts every project marked "start after reboot" (USB and SSD), one by one.
+// dockerReady waits until the Docker daemon answers. OpenRC reports docker as started
+// before its socket accepts requests, and the agent starts right after it at boot.
+func (m *Manager) dockerReady() bool {
+	deadline := time.Now().Add(m.DockerWait)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cmd := m.Command(ctx, "/", "info", "--format", "{{.ServerVersion}}")
+		cmd.Stdout, cmd.Stderr = nil, nil
+		err := cmd.Run()
+		cancel()
+		if err == nil {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(3 * time.Second)
+	}
+}
+
+// RestoreAll starts every project marked "start after reboot" (USB and data disks), one by
+// one, after Docker answers. A project that fails is tried again a few times.
 func (m *Manager) RestoreAll() {
 	m.mu.Lock()
 	if m.status.Running {
@@ -466,6 +491,8 @@ func (m *Manager) RestoreAll() {
 			s.Phase = "Ready"
 		}
 	})
+	type item struct{ name, kind string }
+	todo := []item{}
 	for _, kind := range m.kinds() {
 		base, err := m.Base(kind)
 		if err != nil {
@@ -482,9 +509,38 @@ func (m *Manager) RestoreAll() {
 			if st, err := os.Lstat(filepath.Join(base, e.Name(), ".restore")); err != nil || !st.Mode().IsRegular() {
 				continue
 			}
-			log.Printf("Restoring Compose project %s from %s", e.Name(), kind)
-			m.set(func(s *Status) { s.Project, s.Done = e.Name(), 0 })
-			m.deploy(e.Name(), kind, nil, false)
+			todo = append(todo, item{e.Name(), kind})
 		}
+	}
+	if len(todo) == 0 {
+		return
+	}
+	if !m.dockerReady() {
+		log.Printf("Compose restore: Docker did not answer within %s; no project was started", m.DockerWait)
+		m.set(func(s *Status) {
+			s.Phase = "Restore failed"
+			s.Output = "Docker did not start. Start the projects from the Docker install page.\n"
+		})
+		return
+	}
+	failed := []string{}
+	for _, it := range todo {
+		ok := false
+		for try := 1; try <= m.Retries && !ok; try++ {
+			if try > 1 {
+				log.Printf("Compose restore: retrying %s in %s (attempt %d of %d)", it.name, m.RetryDelay, try, m.Retries)
+				time.Sleep(m.RetryDelay)
+			}
+			log.Printf("Restoring Compose project %s from %s", it.name, it.kind)
+			m.set(func(s *Status) { s.Project, s.Done, s.Output = it.name, 0, "" })
+			ok = m.deploy(it.name, it.kind, nil, false)
+		}
+		if !ok {
+			log.Printf("Compose restore: %s failed; see the Docker install page", it.name)
+			failed = append(failed, it.name)
+		}
+	}
+	if len(failed) > 0 {
+		m.set(func(s *Status) { s.Phase = "Restore failed: " + strings.Join(failed, ", ") })
 	}
 }

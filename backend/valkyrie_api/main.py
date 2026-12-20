@@ -381,6 +381,33 @@ async def compose_deploy(request: Request):
     return {"ok": True}
 
 
+@app.get("/v1/compose/projects")
+def compose_projects():
+    return agent.require("GET", "/v1/compose/projects", timeout=20)
+
+
+COMPOSE_ACTIONS = ("start", "stop", "down", "restore-on", "restore-off", "delete")
+
+
+@app.post("/v1/compose/projects/action")
+async def compose_project_action(request: Request):
+    """start, down and delete need the password (checked by the agent)."""
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    body = {"project": data.get("project"), "storage": data.get("storage"), "action": data.get("action")}
+    if not all(isinstance(v, str) for v in body.values()) or body["action"] not in COMPOSE_ACTIONS:
+        return fail(400, "Invalid request.")
+    if body["action"] in ("start", "down", "delete"):
+        if not isinstance(data.get("password"), str) or not data["password"]:
+            return fail(400, "Enter your password.")
+        body["password"] = data["password"]
+    result = await asyncio.to_thread(agent.require, "POST", "/v1/compose/projects/action", body, timeout=30)
+    INVENTORY['docker'] = await asyncio.to_thread(docker)
+    return result
+
+
 # ----------------------------------------------------------------- files ---
 FILE_OPS = {"list", "mkdir", "rename", "delete", "move", "copy", "exists", "preview"}
 TICKETS = {}  # one-time download links: ticket -> (path, kind, name, inline, expiry)

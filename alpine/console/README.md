@@ -293,7 +293,7 @@ doas cat /media/usb/valkyrie-stacks/demo-persistent/site/index.html
 doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml ps
 ```
 
-Expect to see compose.yaml, a hidden .restore marker and the site/ directory. The marker is created only on a successful persistent install when Start after reboot is selected.
+Expect to see compose.yaml, a hidden .restore marker and the site/ directory. **Start this project again after a reboot** is ticked by default for USB and data disks. The marker is written as soon as the uploaded file passes validation, so a project whose first start fails (for example an `airflow-init` container that exits with an error) is still tried again at boot. Untick it to keep only the files.
 
 ### 7.3 Reboot and verify recovery
 
@@ -315,9 +315,31 @@ doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persis
 
 Allow time for images to download if Docker lost its in-RAM images. Open port 8089 again, and confirm the custom heading remains. The **Docker install** page shows the latest output, including the restore output.
 
-The system agent recreates marked projects when it starts. A project on a missing drive is skipped. It does not silently write to an unmounted SSD directory. Data in a plain Docker named volume is still not recovered by this mechanism.
+Docker runs from RAM, so after every reboot its images and containers are gone; only the project folder on USB or the disk remains. The system agent first mounts the disks kept at boot, waits until Docker answers (up to 3 minutes), then pulls and starts each marked project in turn. A project that fails is tried twice more, 30 seconds apart, in case the network was still coming up. The agent log shows each step:
+
+```sh
+doas grep -i 'restor' /var/log/valkyrie-agent.log
+```
+
+Expected: `Restoring Compose project <name> from disk:<folder>` per project; `Compose restore: <name> failed` if it still failed after the retries (its output is on the **Docker install** page). A project on a missing drive is skipped. It does not silently write to an unmounted SSD directory. Data in a plain Docker named volume is still not recovered by this mechanism.
 
 ## 8. Update, stop or restore projects
+
+### 8.0 Saved projects on the Docker install page
+
+Below the install form, **Saved projects** lists every project folder Valkyrie finds on RAM, the boot USB and every mounted data disk, even when Docker has no containers for it (for example after a reboot without the restore tick):
+
+| Column / button | Does | Password |
+| --- | --- | --- |
+| Containers | `2 of 3 running`, or *Not started* when Docker has no containers for it | – |
+| After a reboot → *Start again* | Adds or removes the `.restore` marker (not available for RAM) | No |
+| Start / Restart / update | Runs the saved `compose.yaml`: validate, pull missing images, `up -d` | Yes |
+| Stop | `docker compose stop` (containers stay) | No |
+| Remove containers | `docker compose down`: containers and networks go; files, named volumes and images stay | Yes |
+| Delete | `docker compose down`, then deletes the whole project folder (compose.yaml and bind-mounted data such as `./data`). Named volumes and images stay. Cannot be undone | Yes |
+
+The output of Start, Stop, Remove containers and Delete shows in the output panel above.
+
 
 ### 8.1 Update an existing app using the browser
 
@@ -345,7 +367,7 @@ To start the demo manually without enabling future automatic restore:
 doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml up -d
 ```
 
-Enable restore again by uploading the same project with Start after reboot checked. To stop, start, edit or remove the containers of a project, use the [Containers page](#9-manage-containers); to change the project itself, upload its edited Compose file again. Never remove volumes or bind-mounted directories unless you intend to delete that application data.
+Enable restore again with the *Start again* box in **Saved projects** (or by uploading the same project with Start after reboot checked). To stop, start, edit or remove the containers of a project, use the [Containers page](#9-manage-containers); to change the project itself, upload its edited Compose file again. Never remove volumes or bind-mounted directories unless you intend to delete that application data.
 
 ## 9. Manage containers
 

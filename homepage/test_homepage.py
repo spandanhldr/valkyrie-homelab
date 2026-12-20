@@ -86,6 +86,13 @@ class HomepageTests(unittest.TestCase):
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
 
+    def test_saved_projects(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        view=page.split(b'<section id="dockerView"',1)[1].split(b'</script>',1)[0]
+        for item in (b"call('compose/projects')", b"call('compose/projects/action'", b'id="dkRestore" checked', b"$('dkRestore').checked=v!=='ram'",
+                     b"action:cb.checked?'restore-on':'restore-off'", b'id="dkActPw"'.replace(b'id="dkActPw"',b"i.id='dkActPw'")):
+            self.assertIn(item,view,item)
+
     def test_shares_view(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="shView"',1)[1].split(b'</script>',1)[0]
