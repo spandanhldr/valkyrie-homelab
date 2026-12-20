@@ -236,3 +236,37 @@ func TestRecreateRollsBack(t *testing.T) {
 		t.Errorf("old container not restarted:\n%s", got)
 	}
 }
+
+func TestBulk(t *testing.T) {
+	f := &fakeEngine{failOn: "POST /containers/db/stop"}
+	m := testManager(t, f)
+	if err := m.Bulk(context.Background(), []string{"web", "db", "cache"}, "stop", false); err != nil {
+		t.Fatal(err)
+	}
+	j := wait(t, m)
+	got := strings.Join(f.calls, "\n")
+	for _, want := range []string{"POST /containers/web/stop", "POST /containers/db/stop", "POST /containers/cache/stop"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if j.Done || !strings.Contains(j.Error, "1 of 3 failed") || !strings.Contains(j.Error, "db: port is already allocated") {
+		t.Fatalf("%+v", j)
+	}
+	f.failOn = ""
+	f.calls = nil
+	if err := m.Bulk(context.Background(), []string{"web", "db"}, "remove", true); err != nil {
+		t.Fatal(err)
+	}
+	if j := wait(t, m); !j.Done || !strings.Contains(strings.Join(f.calls, " "), "DELETE /containers/db") {
+		t.Fatalf("%+v %v", j, f.calls)
+	}
+	for _, bad := range [][]string{{}, {"../x"}, {"a", "a"}} {
+		if m.Bulk(context.Background(), bad, "stop", false) == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	if m.Bulk(context.Background(), []string{"web"}, "exec", false) == nil {
+		t.Error("unknown action accepted")
+	}
+}

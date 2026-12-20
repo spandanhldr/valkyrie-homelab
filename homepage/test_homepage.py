@@ -86,7 +86,8 @@ class HomepageTests(unittest.TestCase):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="ctView"',1)[1].split(b'</section>\n<section',1)[0]
         for item in (b"'docker/containers/'+enc(name)+'/logs?tail='", b"'docker/containers/'+enc(dlg.target)+'/'+dlg.kind", b"api('docker/job')",
-                     b"api('docker/networks')", b'id="ctDlgPassword"', b'Pull the latest version of the image first', b'Also delete its anonymous volumes'):
+                     b"api('docker/networks')", b'id="ctDlgPassword"', b'Pull the latest version of the image first', b'Also delete its anonymous volumes',
+                     b"api('docker/bulk'", b'id="ctAll"', b'id="ctBulk"', b"dlg.action==='remove'?{password}:{}"):
             self.assertIn(item,view)
         # Values from Docker are written with textContent, never as HTML.
         self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))

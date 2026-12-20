@@ -243,6 +243,28 @@ async def container_change(name: str, action: str, request: Request):
     return result
 
 
+@app.post("/v1/docker/bulk")
+async def container_bulk(request: Request):
+    """One action on several containers; removal carries the password (checked once)."""
+    try:
+        data = await read_json(request, 16 * 1024)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    names, action = data.get("names"), data.get("action")
+    if (not isinstance(names, list) or not 1 <= len(names) <= 100
+            or not all(isinstance(n, str) and CONTAINER_NAME.fullmatch(n) for n in names)
+            or action not in CONTAINER_ACTIONS | {"remove"}):
+        return fail(400, "Choose containers and an action.")
+    body = {"names": names, "action": action, "volumes": bool(data.get("volumes"))}
+    if action == "remove":
+        if not isinstance(data.get("password"), str):
+            return fail(400, "Enter your password.")
+        body["password"] = data["password"]
+    result = await asyncio.to_thread(agent.require, "POST", "/v1/docker/bulk", body, timeout=30)
+    INVENTORY['docker'] = await asyncio.to_thread(docker)
+    return result
+
+
 @app.get("/v1/docker/job")
 def container_job():
     job = agent.require("GET", "/v1/docker/job")

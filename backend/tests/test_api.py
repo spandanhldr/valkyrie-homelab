@@ -95,6 +95,7 @@ class ApiTests(unittest.TestCase):
                   ('POST', '/v1/docker/containers/web/update'): update,
                   ('POST', '/v1/docker/containers/web/remove'): record(202, {'ok': True}),
                   ('GET', '/v1/docker/job'): (200, {'running': False, 'phase': 'Done'}),
+                  ('POST', '/v1/docker/bulk'): record(202, {'ok': True}),
                   ('GET', '/v1/docker/containers'): (200, {'available': True, 'containers': []})}
         a, b = self.client(routes)
         with a, b, TestClient(main.app) as c:
@@ -114,6 +115,13 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.post('/v1/docker/containers/..%2Fx/start', json={}).status_code, 404)
             self.assertEqual(c.get('/v1/docker/containers/bad%20name').status_code, 400)
             self.assertEqual(c.get('/v1/docker/job').json()['phase'], 'Done')
+            self.assertEqual(c.post('/v1/docker/bulk', json={'names': ['web', 'db'], 'action': 'stop', 'password': 'ignored'}).status_code, 200)
+            self.assertEqual(sent[-1], {'names': ['web', 'db'], 'action': 'stop', 'volumes': False})
+            self.assertEqual(c.post('/v1/docker/bulk', json={'names': ['web'], 'action': 'remove', 'password': 'right', 'volumes': 1}).status_code, 200)
+            self.assertEqual(sent[-1], {'names': ['web'], 'action': 'remove', 'volumes': True, 'password': 'right'})
+            for bad in ({'names': [], 'action': 'stop'}, {'names': ['../x'], 'action': 'stop'}, {'names': ['web'], 'action': 'exec'},
+                        {'names': 'web', 'action': 'stop'}, {'names': ['web'], 'action': 'remove'}):
+                self.assertEqual(c.post('/v1/docker/bulk', json=bad).status_code, 400, bad)
 
     def test_disks(self):
         sent = []

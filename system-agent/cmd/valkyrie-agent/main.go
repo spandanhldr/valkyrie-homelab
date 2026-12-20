@@ -225,6 +225,31 @@ func (a *Agent) ContainerRoutes(s *rpc.Server) {
 		}
 		rpc.JSON(w, 202, map[string]bool{"ok": true})
 	})
+	// Several containers at once; removal needs the password (checked once for all).
+	s.Handle("POST /v1/docker/bulk", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Names    []string `json:"names"`
+			Action   string   `json:"action"`
+			Volumes  bool     `json:"volumes"`
+			Password string   `json:"password"`
+		}
+		if err := rpc.ReadJSON(w, r, 16<<10, &body); err != nil {
+			rpc.JSON(w, 400, rpc.Error("Invalid request."))
+			return
+		}
+		pw := []byte(body.Password)
+		defer clear(pw)
+		body.Password = ""
+		if body.Action == "remove" && !a.Auth.Verify(r.Context(), pw) {
+			rpc.JSON(w, 403, rpc.Error("Incorrect password, or too many attempts. Wait a minute and try again."))
+			return
+		}
+		if err := a.Boxes.Bulk(r.Context(), body.Names, body.Action, body.Volumes); err != nil {
+			dockerFail(w, err)
+			return
+		}
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
 	s.Handle("GET /v1/docker/job", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		rpc.JSON(w, 200, a.Boxes.Status())
 	})

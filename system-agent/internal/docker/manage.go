@@ -1013,3 +1013,50 @@ func (m *Manager) Delete(ctx context.Context, name string, volumes bool) error {
 	}()
 	return nil
 }
+
+// Bulk runs one action on several containers in a row as a background job. Each
+// container is tried even if an earlier one failed; the job lists what failed.
+func (m *Manager) Bulk(ctx context.Context, names []string, action string, volumes bool) error {
+	if len(names) == 0 || len(names) > 100 {
+		return &DockerError{Status: 400, Message: "Choose 1 to 100 containers."}
+	}
+	seen := map[string]bool{}
+	for _, n := range names {
+		if !ValidName(n) || seen[n] {
+			return &DockerError{Status: 400, Message: "Invalid container name."}
+		}
+		seen[n] = true
+	}
+	if !Actions[action] && action != "remove" {
+		return &DockerError{Status: 400, Message: "Unknown action."}
+	}
+	if err := m.begin(strings.Join(names, ", "), action); err != nil {
+		return err
+	}
+	verb := map[string]string{"start": "Starting", "stop": "Stopping", "restart": "Restarting", "kill": "Killing",
+		"pause": "Pausing", "unpause": "Resuming", "remove": "Removing"}[action]
+	go func() {
+		var failed []string
+		for _, n := range names {
+			m.step("%s %s", verb, n)
+			c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			var err error
+			if action == "remove" {
+				err = m.C.Remove(c, n, volumes)
+			} else {
+				err = m.C.Action(c, n, action)
+			}
+			cancel()
+			if err != nil {
+				failed = append(failed, n+": "+err.Error())
+				m.step("%s failed: %v", n, err)
+			}
+		}
+		var err error
+		if len(failed) > 0 {
+			err = fmt.Errorf("%d of %d failed. %s", len(failed), len(names), strings.Join(failed, "; "))
+		}
+		m.finish("", err)
+	}()
+	return nil
+}
