@@ -16,7 +16,7 @@ With the files already on the server (Step 1), the same installer starts with:
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
-The installer opens full-screen menus (a text user interface in the SSH window), asks for this server's hostname, admin user and IP, checks the machine, lets you tick the components you want (**nothing is ticked by default**: Docker, the core services, the dashboard, the HTTPS console, virtual machines, file sharing…), shows a plan, and then sets up only what you chose. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer opens full-screen menus (a text user interface in the SSH window), asks for this server's hostname, admin user and IP, checks the machine, shows the components (Docker, the core services, the dashboard, the HTTPS console, virtual machines, file sharing), shows a plan, and then sets up the ones you keep ticked. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
 
 Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the browser calls the **Backend API** (FastAPI, unprivileged user `valapi`); the API asks the **system agent** (Go, root) over a private Unix socket to do the few explicitly permitted host operations; the agent works on **Alpine Linux** (Docker, hardware, OS). The only LAN ports are SSH (22), HTTPS (443, with 80 redirecting) and, with the `shares` component and at least one share, SMB (445).
 
@@ -101,7 +101,7 @@ What happens:
 1. **Main menu**: *Install or update components*, *Show what is installed and running* (components and services), or *Show the last installation log*.
 2. **This server**: hostname, admin user and LAN IP in one form, with the current values filled in.
 3. **Pre-flight checks** (shown on the plan screen): Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP. A failed check opens a window that explains the fix, then the installer stops.
-4. **Components**: a checklist where **nothing is ticked**. Tick what you want with Space. A typical full server is `base`, `docker`, `core`, `homepage` and `console` (plus `vm` and `shares` if you want them). Installed `core`, `homepage`, `console`, `vm` and `shares` appear as *update* lines; `base` and `docker` are listed as already installed and kept. If a ticked component needs another one, it says which. With nothing ticked, the installer offers to quit without changes.
+4. **Components**: a checklist. New components are ticked; untick any you do not want. Installed `core`, `homepage`, `console`, `vm` and `shares` appear as *update* lines (unticked); `base` and `docker` are listed as already installed and kept. If a ticked component needs another one, it says which.
 5. **Two questions only when they apply**: replacing the old services (servers from before the system agent), and whether to turn on IOMMU for VM passthrough (default: leave off).
 6. **Ready to install**: the plan and the check results. Choose **Install**.
 7. **Components** are installed in order: `base` → `docker` → `core` → `homepage` → `console` → `vm` → `shares` (only the ticked ones), each in a window that scrolls its output (“Installing core (3 of 5)”). Everything is also written to `/var/log/valkyrie-install.log`. The core step builds and tests the system agent (a few minutes). If a step fails, the window shows the last lines of the log; the installer then stops and prints the error. Fix it and run the installer again: finished parts are skipped.
@@ -112,8 +112,6 @@ Prefer questions line by line (or a terminal where the menus look wrong)? Add `-
 ```sh
 doas sh /tmp/valkyrie-source/alpine/install.sh --plain
 ```
-
-In plain mode every *Install …?* question defaults to **no**: answer `y` for what you want.
 
 Plain questions are also used automatically with `--check`, with `--config`, without a terminal, or when `dialog` cannot be installed (no network).
 
@@ -148,12 +146,12 @@ For a second server or a rebuild, put the answers in a file instead of typing th
 
 ```sh
 cp /tmp/valkyrie-source/alpine/valkyrie.conf.example /tmp/my.conf
-vi /tmp/my.conf     # set VALKYRIE_COMPONENTS: it is empty, nothing is installed by default
+vi /tmp/my.conf
 doas sh /tmp/valkyrie-source/alpine/install.sh --config /tmp/my.conf --check
 doas sh /tmp/valkyrie-source/alpine/install.sh --config /tmp/my.conf --yes
 ```
 
-See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file is read as plain `KEY=value` text and never executed. With `--yes` the installer never waits for input. If `VALKYRIE_COMPONENTS` is empty it stops with a message instead of installing anything.
+See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file is read as plain `KEY=value` text and never executed. With `--yes` the installer never waits for input.
 
 ## Running it again, adding components, updating
 

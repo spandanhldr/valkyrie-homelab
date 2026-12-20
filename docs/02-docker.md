@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Previous: Alpine](01-alpine-install.md) · [Next: Homepage](03-homepage.md)
 
-> **Using the installer?** Its `docker` component does everything in this guide (tick it in the component list: nothing is ticked by default); see [alpine/README.md](../alpine/README.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `admin`); substitute your own.
+> **Using the installer?** Its `docker` component does everything in this guide; see [alpine/README.md](../alpine/README.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `admin`); substitute your own.
 
 ## 1. Install Docker
 

@@ -306,10 +306,10 @@ tui_components() {
                     *) set -- "$@" "$c" "update: $(short "$c")" off ;;
                 esac
             else
-                set -- "$@" "$c" "$(short "$c")" off
+                set -- "$@" "$c" "$(short "$c")" on
             fi
         done
-        intro="Nothing is ticked: tick what you want with Space. Enter continues."
+        intro="Space ticks or unticks. Enter continues."
         [ -n "$done_list" ] && intro="$intro
 Already installed (kept as they are):$done_list"
         intro="$intro
@@ -439,10 +439,7 @@ Reserve the address for this server in your router (DHCP reservation), reboot, a
 ok "LAN address $V_IP"
 
 # ------------------------------------------------------------------- plan ---
-# Nothing is installed unless chosen: unattended runs must list the components.
-if [ -z "$V_COMPONENTS" ] && [ "$INTERACTIVE" = 0 ] && [ "$CHECK_ONLY" = 0 ]; then
-    die "No components chosen. Set VALKYRIE_COMPONENTS in $src_conf to the ones you want, from: $ALL_COMPONENTS"
-fi
+if [ -z "$V_COMPONENTS" ] && [ "$INTERACTIVE" = 0 ]; then V_COMPONENTS=$ALL_COMPONENTS; fi
 if [ "$UI" = tui ]; then
     tui_components
 elif [ "$INTERACTIVE" = 1 ]; then
@@ -455,7 +452,7 @@ elif [ "$INTERACTIVE" = 1 ]; then
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
-        confirm "  Install ${B}$c${N} — $(describe "$c")?" n && picked="$picked $c"
+        confirm "  Install ${B}$c${N} — $(describe "$c")?" y && picked="$picked $c"
     done
     V_COMPONENTS=$(echo $picked)
 fi

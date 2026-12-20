@@ -18,7 +18,7 @@ New server? Two steps:
    wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
    ```
 
-   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, then lets you tick the components you want. Nothing is ticked by default; the choices are Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing. It shows a plan, then installs what you chose in the right order. Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
+   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, shows a plan, then installs Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order (untick any you do not want). Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
 
 The guides below explain each part in depth, and how to do it by hand.
 
