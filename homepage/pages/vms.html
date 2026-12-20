@@ -65,13 +65,55 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 #console .bar2 strong{margin-right:auto}#screen{flex:1;min-height:0}
 #toast{position:fixed;right:16px;bottom:16px;background:#1b2a3b;border:1px solid #334256;border-radius:10px;padding:10px 14px;max-width:420px;z-index:120}
 @media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}dialog{width:calc(100vw - 16px);max-width:none;margin:8px auto}dialog form{padding:14px;gap:10px}.seg{grid-template-columns:1fr}.fwd{grid-template-columns:78px minmax(0,1fr) minmax(0,1fr) 32px}.row{grid-template-columns:repeat(2,minmax(0,1fr))}.row:has(#f_cpus){grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* ---- VM detail: tabs and the hardware, firewall, snapshot and XML editors ---- */
+.back{background:transparent;border-color:transparent;padding:5px 8px}.back:hover{background:#182536}
+.dhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.dhead h2{font-size:20px;letter-spacing:-.02em}
+.dhead .actions{margin-left:auto}.pill{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:#1a2636;color:#8c9aab}
+.pill.on{background:#14302a;color:var(--ok)}.pill.warn{background:#2a2414;color:var(--warn)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 14px;flex-wrap:wrap}
+.tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--muted);min-height:0}
+.tabs button[aria-selected=true]{color:#e7edf7;border-bottom-color:var(--accent)}.tabs button:hover{color:#e7edf7}
+.note{font-size:12px;color:var(--muted);line-height:1.5}.note.warn{color:var(--warn)}.note b{color:#d6e2f0}
+.banner{border:1px solid #5a4a28;background:#221d12;color:#f4dca0;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:12px}
+.hw{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;align-content:start;min-width:0}
+.sec.wide{grid-column:1/-1}.sec h3{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;display:flex;align-items:center;gap:8px}
+.sec h3 .grow{flex:1}.sec h3 button{text-transform:none;letter-spacing:0;font-size:12px;min-height:28px;padding:3px 9px}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 10px}
+.f label{display:grid;gap:4px;font-size:11.5px;color:var(--muted)}.f label input,.f label select{width:100%;min-width:0}
+.f label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea;align-self:end;min-height:32px;grid-template-columns:none}
+.f label.chk input[type=checkbox]{width:16px;min-width:16px;flex:0 0 16px}
+.sec>label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea}
+.hw{align-items:start}
+textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e7edf7;background:#0b121c;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;resize:vertical}
+.item{border:1px solid #223146;border-radius:10px;padding:10px;display:grid;gap:8px;background:#0f1824}
+.item .ihead{display:flex;align-items:center;gap:8px;font-size:12.5px}.item .ihead b{font-weight:650}.item .ihead .x{margin-left:auto}
+.item .ihead code,.mono{font:11.5px ui-monospace,monospace;color:#b8c7d8}
+.sub{display:grid;gap:6px;padding-left:2px}.fwrow{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}.kv div{background:#0f1824;border:1px solid #1f2c3c;border-radius:9px;padding:8px 10px}
+.kv span{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.kv b{font-weight:600;overflow-wrap:anywhere}
+.tbl{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:12.5px}
+.tbl th,.tbl td{padding:6px 8px;border-bottom:1px solid #1d2a3a;text-align:left;vertical-align:middle}.tbl th{background:#182435;color:#acbfd6;font-size:11.5px}
+.tbl td input,.tbl td select{min-height:28px;padding:3px 6px;width:100%;min-width:0}.tbl td input[type=checkbox]{width:16px}
+.tbl tr:last-child td{border-bottom:0}.tbl td.act{white-space:nowrap;text-align:right}.tbl td.act button{min-height:26px;padding:2px 7px}
+.savebar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 0;background:linear-gradient(transparent,#0b111b 35%);margin-top:8px}
+.savebar .err{margin-right:auto}
+.snap{display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px}
+.snap .tree{color:#5d6b7d;font-family:ui-monospace,monospace}.snap .meta{flex:1;min-width:0}.snap .meta small{display:block}
+.snap.cur{border-color:#2f6a9b}.snaps{display:grid;gap:6px}
+.jobbar{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid #2f6a9b;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12.5px}
+.jobbar .uptrack{flex:1;margin:0;max-width:340px}.jobbar.fail{border-color:#5a3328}
+.warnline{color:var(--warn);font-size:11.5px}.okline{color:var(--ok);font-size:11.5px}
+dialog.wide{width:min(640px,96vw)}
+@media(max-width:600px){.hw{grid-template-columns:1fr}.fwrow{grid-template-columns:70px 1fr 1fr 32px}}
 </style></head><body><main>
-<header><div><small style="letter-spacing:.17em;font-weight:750;color:var(--vm)">QEMU · KVM</small><h1>Virtual machines</h1></div>
+<header><div><small style="letter-spacing:.17em;font-weight:750;color:var(--vm)">LIBVIRT · QEMU · KVM</small><h1>Virtual machines</h1></div>
 <div class="actions" id="topActions">
 <button id="newVm" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New VM</button>
 </div></header>
 
-
+<div class="jobbar" id="jobBar" hidden role="status"><b id="jobText"></b><div class="uptrack"><i id="jobBarFill"></i></div><span id="jobPct" class="muted"></span><button id="jobClose" hidden>Close</button></div>
 
 <div id="app">
 <div class="caps" id="caps"></div>
@@ -88,8 +130,15 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 </section>
 </div>
 
+<div id="detail" hidden>
+<div class="dhead"><button class="back" id="back"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>All VMs</button>
+<h2 id="dName"></h2><span class="pill" id="dState"></span><div class="actions" id="dActions"></div></div>
+<nav class="tabs" role="tablist" id="tabs"></nav>
+<div id="tabBody"></div>
+</div>
+
 <dialog id="editor"><form id="form" autocomplete="off">
-<h2 id="formTitle">New virtual machine</h2>
+<h2>New virtual machine</h2>
 <div role="radiogroup" aria-labelledby="osTitle"><span class="fieldset-title" id="osTitle">Operating system</span><div class="seg" id="osModes">
 <label><input type="radio" name="os" value="linux" checked><b>Linux / other</b><em>Virtio disk and network, fastest</em></label>
 <label><input type="radio" name="os" value="windows"><b>Windows 10 / 11</b><em>UEFI, Secure Boot, TPM 2.0, drivers built in</em></label></div>
@@ -101,19 +150,20 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 <label>Disk (GiB)<input id="f_disk" type="number" min="1" value="20" required></label></div>
 <div class="row"><label>Boot ISO<select id="f_iso"></select></label>
 <label>Firmware<select id="f_firmware"><option value="bios">BIOS (SeaBIOS)</option><option value="uefi">UEFI (OVMF)</option></select></label></div>
-<div role="radiogroup" aria-labelledby="netTitle"><span class="fieldset-title" id="netTitle">Network</span><div class="seg" id="netModes">
-<label><input type="radio" name="net" value="nat" checked><b>NAT</b><em>Private address, reach it through forwarded ports</em></label>
-<label><input type="radio" name="net" value="bridge"><b>Bridge</b><em>Own address from your router · Ethernet</em></label>
-<label><input type="radio" name="net" value="routed"><b>Routed LAN IP</b><em>Own address you choose · works on Wi-Fi</em></label>
-<label><input type="radio" name="net" value="none"><b>No network</b><em>Isolated, no connection</em></label></div></div>
-<div id="natBox"><div class="hint" style="margin-bottom:2px">Reach services in the VM through the server's address. Example: host 2222 → guest 22 for SSH.</div>
-<div id="fwds" style="display:grid;gap:6px;margin-top:6px"></div><button type="button" id="addFwd" style="margin-top:6px">Add port forward</button></div>
-<div id="bridgeBox" class="hint" hidden></div>
-<div id="routedBox" hidden><label>LAN IP for this VM<input id="f_ip" placeholder="192.168.1.150"></label>
-<div class="hint" id="routedHint"></div></div>
-<label class="check"><input type="checkbox" id="f_autostart">Start automatically when the server boots</label>
+<div class="row"><label>Network<select id="f_net"><option value="nat">NAT (private address, port forwards)</option><option value="bridge">Bridge br0 (address from your router)</option>
+<option value="routed">Routed LAN IP (works on Wi-Fi)</option><option value="internal">Internal (VMs only)</option><option value="none">No network</option></select></label>
+<label id="ipRow" hidden>LAN IP for this VM<input id="f_ip" placeholder="192.168.1.150"></label></div>
+<p class="hint">Everything else (more disks and network cards, CPU type, passthrough, firewall, snapshots, XML) is in the VM's <b>Manage</b> page.</p>
 <div class="err" id="formErr" role="alert"></div>
 <div class="foot"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Create</button></div>
+</form></dialog>
+
+<dialog id="cloneDlg"><form id="cloneForm" autocomplete="off">
+<h2 id="cloneTitle">Clone</h2>
+<p class="hint">The copy gets new MAC addresses. Disks are copied in their current state (snapshots are not copied). Routed cards become NAT and port forwards are dropped, so they do not clash with the original.</p>
+<div class="row"><label>New name<input id="c_name" required pattern="[a-z0-9][a-z0-9\-]{0,30}"></label><label>Storage<select id="c_storage"></select></label></div>
+<div class="err" id="cloneErr" role="alert"></div>
+<div class="foot"><button type="button" id="cloneCancel">Cancel</button><button class="primary" id="cloneGo">Clone</button></div>
 </form></dialog>
 
 <div id="console" hidden><div class="bar2"><strong id="consoleTitle">Console</strong>
@@ -123,37 +173,32 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 <div id="toast" hidden role="status"></div>
 </main>
 <script>
-/* Where VMs and ISOs can be kept: RAM and every disk mounted under /mnt (older agents only report "ssd"). */
+/* Where VMs and ISOs can be kept: RAM and every disk mounted under /mnt. */
 let lastStores=[];
-function storeList(c){
-  if(Array.isArray(c.store_list)){lastStores=c.store_list;return c.store_list;}
-  lastStores=Object.keys(c.stores||{}).map(k=>({id:k,label:k==='ram'?'RAM (temporary: gone after a reboot)':'/mnt/'+k,available:!!c.stores[k],reason:'not mounted',free:0}));return lastStores;}
+function storeList(c){lastStores=Array.isArray(c.store_list)?c.store_list:[];return lastStores;}
 function storeLabel(id,short){
-  if(id==='ram')return 'RAM';if(id==='ssd')return '/mnt/ssd';
-  const x=lastStores.find(s=>s.id===id);if(x&&!short)return x.label;
+  if(id==='ram')return 'RAM';const x=lastStores.find(s=>s.id===id);if(x&&!short)return x.label;
   return id&&id.startsWith('disk:')?'/mnt/'+id.slice(5):String(id||'').toUpperCase();}
 
 const $=id=>document.getElementById(id);
 // Runs inside the signed-in dashboard (same origin): every action goes to the Backend API,
 // which asks the system agent. No separate password or port.
 const host=window.parent;
-let caps=null,data={vms:[],isos:[]},editing=null,timer=0,rfb=null;
+let caps=null,data={vms:[],isos:[]},timer=0,rfb=null,current=null,tab='summary';
 const icon={play:'<path d="M7 5l12 7-12 7z"/>',power:'<path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
  screen:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
- trash:'<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>',reset:'<path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/>'};
+ trash:'<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>',reset:'<path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/>',pause:'<path d="M8 5v14M16 5v14"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',up:'<path d="m6 15 6-6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>'};
 const svg=n=>`<svg viewBox="0 0 24 24">${icon[n]}</svg>`;
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function bytes(n){if(n==null)return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return (n>=100||!i?Math.round(n):n.toFixed(1))+' '+u[i];}
-function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000);}
+function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,6000);}
 function proof(){try{return localStorage.getItem('valkyrie.dashboard.proof.v2')||'';}catch(e){return '';}}
-const ROUTES=[[/^\/api\/list$/,()=>['GET','api/v1/vms']],[/^\/api\/create$/,()=>['POST','api/v1/vms']],
- [/^\/api\/iso\/(check|delete)$/,m=>['POST','api/v1/isos/'+m[1]]],[/^\/api\/vm\/([a-z0-9-]+)\/([a-z]+)$/,m=>['POST',`api/v1/vms/${m[1]}/${m[2]}`]]];
-async function api(path,body={}){
- let method='POST',target='';
- for(const [re,fn] of ROUTES){const m=path.match(re);if(m){[method,target]=fn(m);break;}}
- if(!target)throw Error('Unknown action');
- let r;
- try{r=await host.authFetch(target,method==='GET'?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
+// api('GET','vms') or api('POST','vms/web/start',{…}) → /__valkyrie/api/v1/…
+async function api(method,path,body){
+ const target='api/v1/'+path;let r;
+ try{r=await host.authFetch(target,method==='GET'?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});}
  catch(e){throw Error('Connection to the server failed.');}
  let d={};try{d=await r.json();}catch(e){}
  if(r.status===401){host.location.replace('/');throw Error('Signed out.');}
@@ -161,133 +206,388 @@ async function api(path,body={}){
  return d;
 }
 function open_(){refresh();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},3000);}
-
 async function refresh(){
- try{data=await api('/api/list');caps=data.caps;render();}catch(e){toast(e.message);}
+ try{data=await api('GET','vms');caps=data.caps;showJob(data.job);render();if(current)renderHead();}catch(e){toast(e.message);}
 }
 function cap(text,state){const c=el('span','cap '+(state||''));c.append(el('i'),text);return c;}
 function render(){
- const c=caps;$('caps').replaceChildren(
+ const c=caps;
+ $('caps').replaceChildren(
+  c.libvirt?cap('libvirt'):cap(c.libvirt_error||'libvirt is not available','warn'),
   c.kvm?cap('KVM hardware acceleration'):cap(c.cpu_virt?'KVM unavailable: load kvm module (re-run installer)':'No VT-x/AMD-V: enable it in the BIOS · VMs run slowly','warn'),
-  cap('IOMMU '+(c.iommu?'on':'off'),c.iommu?'':'off'),
+  cap('IOMMU '+(c.iommu?'on · PCI passthrough possible':'off'),c.iommu?'':'off'),
   cap(c.cpus+' CPUs · '+bytes(c.mem_available)+' RAM free'),
   (()=>{const n=storeList(c).filter(x=>x.id!=='ram'&&x.available).length;return cap(n?n+' disk'+(n>1?'s':'')+' for VMs':'No disk for VMs',n?'':'off');})(),
   cap(c.bridge?'Bridge br0 ready':'No bridge (Ethernet only)',c.bridge?'':'off'),
   ...(c.net.uplink?[cap('Network '+c.net.uplink+(c.net.wireless?' · Wi-Fi':' · wired'))]:[]));
  const grid=$('vms');grid.replaceChildren();
- const running=data.vms.filter(v=>v.state!=='stopped').length;
+ const running=data.vms.filter(v=>v.state!=='stopped'&&v.state!=='error').length;
  $('summary').textContent=data.vms.length?`${running} running · ${data.vms.length} total`:'';
  if(!data.vms.length){const e=el('div','empty');e.append(el('p',null,'No virtual machines yet.'),el('p','muted','Upload an installer ISO below, then choose New VM.'));grid.append(e);}
  for(const v of data.vms)grid.append(card(v));
  const iso=$('isos');iso.replaceChildren();
  for(const i of data.isos){const tr=el('tr');const b=el('button','danger');b.innerHTML=svg('trash')+'Delete';
-  b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('/api/iso/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
+  b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('POST','isos/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
   const td=el('td');td.append(b);tr.append(el('td',null,i.name),el('td',null,storeLabel(i.store,true)),el('td',null,bytes(i.size)),td);iso.append(tr);}
  if(!data.isos.length){const tr=el('tr'),td=el('td','muted','No ISO files yet.');td.colSpan=4;tr.append(td);iso.append(tr);}
  const st=$('isoStore');const prev=st.value;st.replaceChildren(...storeList(c).filter(x=>x.available).map(x=>{const o=el('option',null,x.label);o.value=x.id;return o;}));if(prev&&[...st.options].some(o=>o.value===prev))st.value=prev;
 }
+const vmOf=name=>data.vms.find(v=>v.name===name);
+const isOn=v=>v&&v.state!=='stopped'&&v.state!=='error';
+// Power buttons for a VM (card and detail header).
+function powerButtons(v,box,withManage){
+ const on=isOn(v);
+ const btn=(label,ic,fn,cls)=>{const b=el('button',cls||'');b.innerHTML=svg(ic)+label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){toast(e.message)}finally{b.disabled=false;refresh();}};box.append(b);};
+ if(v.busy){box.append(el('span','muted',v.busy+'…'));return;}
+ if(!on){btn('Start','play',async()=>{await api('POST',`vms/${v.name}/start`);
+   if(v.iso&&caps.console){if(v.os==='windows')toast('Windows setup: press any key in the console when it says "Press any key to boot from CD or DVD".');
+    setTimeout(()=>openConsole(v.name).catch(e=>toast(e.message)),700);}},'primary');}
+ else{btn('Console','screen',()=>openConsole(v.name),'primary');
+  if(v.state==='paused')btn('Resume','play',()=>api('POST',`vms/${v.name}/resume`));
+  else btn('Pause','pause',()=>api('POST',`vms/${v.name}/pause`));
+  btn('Shut down','power',()=>api('POST',`vms/${v.name}/shutdown`));
+  btn('Reboot','reset',()=>api('POST',`vms/${v.name}/reboot`));
+  btn('Force off','stop',async()=>{if(confirm('Force '+v.name+' off like pulling the plug?'))await api('POST',`vms/${v.name}/stop`);},'danger');}
+ if(withManage){const b=el('button');b.innerHTML=svg('gear')+'Manage';b.onclick=()=>openDetail(v.name,'summary');box.append(b);}
+}
 function card(v){
- const on=v.state!=='stopped',c=el('article','vm '+(on?'running':''));
+ const on=isOn(v),c=el('article','vm '+(on?'running':''));
  const top=el('div','vm-top'),ic=el('div','vm-icon');ic.innerHTML=svg('screen');
  const t=el('div');t.append(el('div','vm-name',v.name),el('div','vm-sub',`${v.cpus} vCPU · ${bytes(v.memory*1048576)} memory · ${v.disk_gb} GiB disk on ${storeLabel(v.storage,true)}`));
  const s=el('span','state');s.append(el('i'),v.state);top.append(ic,t,s);c.append(top);
+ if(v.description)c.append(el('div','vm-sub',v.description));
  if(on){const m=el('div','meters');
   for(const [label,val,pct] of [['CPU',v.cpu==null?'—':v.cpu+'%',v.cpu||0],['Memory',bytes(v.rss),v.rss?Math.min(100,v.rss/(v.memory*1048576)*100):0]]){
    const d=el('div','meter'),h=el('span');h.append(label,el('b',null,val));const b=el('div','bar'),i=el('i');i.style.width=pct+'%';b.append(i);d.append(h,b);m.append(d);}
   c.append(m);}
  const tags=el('div','tags');
  if(on)tags.append(el('span','tag '+v.accel,v.accel==='kvm'?'KVM':'Emulated (slow)'));
- const n=v.network||{};
- if(n.mode==='nat'){tags.append(el('span','tag','NAT'));for(const f of n.forwards||[]){const g=el('span','tag');const a=el('a',null,`${f.host} → ${f.guest}/${f.proto}`);a.href=`http://${location.hostname}:${f.host}/`;a.target='_blank';a.rel='noopener';g.append(a);tags.append(g);}}
- else if(n.mode==='routed')tags.append(el('span','tag','LAN '+n.ip+' (routed)'));
- else if(n.mode==='bridge')tags.append(el('span','tag','Bridged · DHCP from router'));
- else tags.append(el('span','tag','No network'));
- if(v.iso)tags.append(el('span','tag','ISO '+v.iso.split(':')[1]));
+ for(const n of v.nics||[]){
+  if(n.mode==='nat'){tags.append(el('span','tag','NAT '+(n.ip||'')));for(const f of n.forwards||[]){const g=el('span','tag');const a=el('a',null,`${f.host} → ${f.guest}/${f.proto}`);a.href=`http://${host.location.hostname}:${f.host}/`;a.target='_blank';a.rel='noopener';g.append(a);tags.append(g);}}
+  else if(n.mode==='routed')tags.append(el('span','tag','LAN '+n.ip+' (routed)'));
+  else if(n.mode==='bridge')tags.append(el('span','tag','Bridged'));
+  else tags.append(el('span','tag','Internal'));}
+ if(!(v.nics||[]).length)tags.append(el('span','tag','No network'));
+ for(const ip of v.ips||[])if(!(v.nics||[]).some(n=>n.ip===ip))tags.append(el('span','tag',ip));
+ if(v.iso)tags.append(el('span','tag','ISO '+v.iso.split(':').pop()));
  if(v.os==='windows')tags.append(el('span','tag win','Windows'));
  if(v.firmware==='uefi')tags.append(el('span','tag',v.secure_boot?'UEFI · Secure Boot':'UEFI'));
  if(v.tpm)tags.append(el('span','tag','TPM 2.0'));
+ if(v.hostdevs)tags.append(el('span','tag',v.hostdevs+' passed-through device'+(v.hostdevs>1?'s':'')));
+ if(v.firewall)tags.append(el('span','tag','Firewall'));
+ if(v.snapshots)tags.append(el('span','tag',v.snapshots+' snapshot'+(v.snapshots>1?'s':'')));
  if(v.autostart)tags.append(el('span','tag','Autostart'));
+ if(v.pending)tags.append(el('span','tag tcg','Changes apply after a restart'));
  c.append(tags);
  if(v.error)c.append(el('div','err',v.error));
- const a=el('div','actions');
- const btn=(label,ic,fn,cls)=>{const b=el('button',cls||'');b.innerHTML=svg(ic)+label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){toast(e.message)}finally{b.disabled=false;refresh();}};a.append(b);};
- if(!on){btn('Start','play',async()=>{await api(`/api/vm/${v.name}/start`);
-   if(v.iso&&caps.console){if(v.os==='windows')toast('Windows setup: press any key in the console when it says "Press any key to boot from CD or DVD".');
-    setTimeout(()=>openConsole(v.name).catch(e=>toast(e.message)),700);}},'primary');btn('Edit','edit',()=>openEditor(v));
-  btn('Delete','trash',async()=>{const n=prompt(`Delete ${v.name} and its disk permanently? Type the name to confirm.`);if(n)await api(`/api/vm/${v.name}/delete`,{confirm:n});},'danger');}
- else{btn('Console','screen',()=>openConsole(v.name),'primary');btn('Shut down','power',()=>api(`/api/vm/${v.name}/shutdown`));
-  btn('Reset','reset',async()=>{if(confirm('Hard-reset '+v.name+'? Unsaved work in the VM is lost.'))await api(`/api/vm/${v.name}/reset`);});
-  btn('Force off','stop',async()=>{if(confirm('Force '+v.name+' off like pulling the plug?'))await api(`/api/vm/${v.name}/stop`);},'danger');}
- c.append(a);return c;
+ const a=el('div','actions');powerButtons(v,a,true);c.append(a);return c;
 }
 
-/* ---- editor ---- */
-function fwdRow(f={proto:'tcp',host:'',guest:''}){
- const r=el('div','fwd');const p=el('select');for(const x of ['tcp','udp']){const o=el('option',null,x.toUpperCase());o.value=x;p.append(o);}p.value=f.proto;
- const h=el('input');h.type='number';h.min=1024;h.max=65535;h.placeholder='Host port';h.value=f.host;
- const g=el('input');g.type='number';g.min=1;g.max=65535;g.placeholder='Guest port';g.value=f.guest;
- const x=el('button');x.type='button';x.innerHTML='<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';x.onclick=()=>r.remove();
- r.append(p,h,g,x);$('fwds').append(r);
+/* ---- long jobs (snapshot, revert, clone) ---- */
+let jobTimer=0,lastJobKey='';
+function showJob(j){
+ if(!j||!j.kind){$('jobBar').hidden=true;return;}
+ const key=j.kind+j.vm+j.started;
+ if(!j.running&&lastJobKey!==key&&!j.error){$('jobBar').hidden=true;return;}
+ $('jobBar').hidden=false;$('jobBar').classList.toggle('fail',!!j.error);
+ $('jobText').textContent=(j.error?'Failed: ':'')+j.vm+' · '+(j.error||j.phase);
+ $('jobBarFill').style.width=(j.progress>=0?j.progress:(j.running?50:100))+'%';
+ $('jobPct').textContent=j.progress>=0&&j.running?Math.round(j.progress)+'%':'';
+ $('jobClose').hidden=j.running;
+ if(j.running){lastJobKey=key;clearTimeout(jobTimer);jobTimer=setTimeout(async()=>{try{const nj=await api('GET','vms/job');showJob(nj);
+   if(!nj.running){refresh();if(current&&(tab==='snapshots'||tab==='summary'))showTab(tab);if(!nj.error)toast(nj.kind+' of '+nj.vm+' finished.');}}catch(e){}},1200);}
 }
-$('addFwd').onclick=()=>fwdRow();
-function netMode(){return document.querySelector('input[name=net]:checked').value;}
+$('jobClose').onclick=()=>{$('jobBar').hidden=true;lastJobKey='';};
+
+/* ---- detail view ---- */
+const TABS=[['summary','Summary'],['hardware','Hardware'],['firewall','Firewall'],['snapshots','Snapshots'],['xml','XML']];
+function openDetail(name,t){current=name;$('app').hidden=true;$('detail').hidden=false;$('newVm').hidden=true;renderHead();showTab(t||'summary');scrollTo(0,0);}
+$('back').onclick=()=>{current=null;$('detail').hidden=true;$('app').hidden=false;$('newVm').hidden=false;refresh();};
+function renderHead(){
+ const v=vmOf(current);if(!v){$('dName').textContent=current;return;}
+ $('dName').textContent=v.name;$('dState').textContent=v.state+(v.pending?' · changes pending':'');
+ $('dState').className='pill '+(isOn(v)?'on':'')+(v.pending?' warn':'');
+ const a=$('dActions');a.replaceChildren();powerButtons(v,a,false);
+ $('tabs').replaceChildren(...TABS.map(([k,l])=>{const b=el('button',null,l);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(k===tab));b.onclick=()=>showTab(k);return b;}));
+}
+async function showTab(t){
+ tab=t;renderHead();const body=$('tabBody');body.replaceChildren(el('p','muted','Loading…'));
+ try{if(t==='summary')await summaryTab(body);else if(t==='hardware')await hardwareTab(body);else if(t==='firewall')await firewallTab(body);
+  else if(t==='snapshots')await snapshotsTab(body);else await xmlTab(body);}
+ catch(e){body.replaceChildren(el('p','err',e.message));}
+}
+// Small form helpers that write straight into a model object.
+function inp(obj,key,attrs={},cast){const i=el('input');Object.assign(i,attrs);i.value=obj[key]??'';i.oninput=()=>{obj[key]=cast?cast(i.value):i.value;};return i;}
+function numIn(obj,key,attrs={}){return inp(obj,key,Object.assign({type:'number'},attrs),v=>v===''?0:+v);}
+function selIn(obj,key,options,onchange){const s=el('select');for(const o of options){const [v,l]=Array.isArray(o)?o:[o,o];const op=el('option',null,l);op.value=v;s.append(op);}
+ s.value=obj[key]??'';s.onchange=()=>{obj[key]=s.value;if(onchange)onchange();};return s;}
+function chkIn(obj,key,label,onchange){const l=el('label','chk'),c=el('input');c.type='checkbox';c.checked=!!obj[key];c.onchange=()=>{obj[key]=c.checked;if(onchange)onchange();};l.append(c,label);return l;}
+function fld(label,control,hint){const l=el('label');l.append(label,control);if(hint)l.append(el('span','hint',hint));return l;}
+function sec(title,...children){const s=el('section','sec');const h=el('h3');h.append(el('span','grow',title));s.append(h,...children);return s;}
+function smallBtn(label,ic,fn,cls){const b=el('button',cls||'');b.type='button';b.innerHTML=(ic?svg(ic):'')+label;b.onclick=fn;return b;}
+
+async function summaryTab(body){
+ const v=vmOf(current);if(!v){body.replaceChildren(el('p','err','This VM no longer exists.'));return;}
+ const kv=el('div','kv');const add=(k,val)=>{const d=el('div');d.append(el('span',null,k),el('b',null,val));kv.append(d);};
+ add('State',v.state+(v.accel?' · '+(v.accel==='kvm'?'KVM':'emulated'):''));add('Storage',storeLabel(v.storage));
+ add('Processor',v.cpus+' vCPU');add('Memory',bytes(v.memory*1048576)+(v.rss?' · '+bytes(v.rss)+' used':''));
+ add('Disks',v.disk_gb+' GiB · '+bytes(v.disk_used)+' on disk');add('Firmware',v.firmware==='uefi'?'UEFI'+(v.secure_boot?' · Secure Boot':''):'BIOS');
+ add('TPM',v.tpm?'2.0 (state kept with the VM)':'none');add('Addresses',(v.ips||[]).join(', ')||'—');
+ add('Network',(v.nics||[]).map(n=>n.mode+(n.ip?' '+n.ip:'')).join(' · ')||'none');add('Firewall',v.firewall?'on':'off');
+ add('Snapshots',String(v.snapshots));add('Autostart',v.autostart?'yes':'no');
+ body.replaceChildren();
+ if(v.pending)body.append(el('div','banner','The saved configuration differs from the running VM. It applies after the VM is shut down and started again (a reboot from inside the guest is not enough).'));
+ if(v.error)body.append(el('div','banner',v.error));
+ if(v.description)body.append(el('p','note',v.description));
+ body.append(kv);
+ const acts=el('div','actions');acts.style.marginTop='14px';
+ acts.append(smallBtn('Clone…','copy',()=>openClone(v)),smallBtn('Delete…','trash',async()=>{
+  if(isOn(v)){toast('Shut the VM down before deleting it.');return;}
+  const n=prompt(`Delete ${v.name}, its disks, snapshots and TPM state permanently? Type the name to confirm.`);if(!n)return;
+  try{await api('POST',`vms/${v.name}/delete`,{confirm:n});toast('Deleted '+v.name);$('back').onclick();}catch(e){toast(e.message);}},'danger'));
+ body.append(acts);
+}
+
+/* ---- hardware ---- */
+const BUSES=[['virtio','VirtIO (fastest, needs drivers on Windows)'],['sata','SATA'],['scsi','SCSI (virtio-scsi)'],['ide','IDE (i440fx only)'],['usb','USB']];
+const CACHES=[['writeback','Write back (default)'],['none','None (direct I/O)'],['writethrough','Write through'],['directsync','Direct sync'],['unsafe','Unsafe (fast, loses data on host crash)']];
+async function hardwareTab(body){
+ const d=await api('GET',`vms/${current}/hardware`);const hw=d.hardware,running=d.running;hw.delete_files=[];
+ const draw=()=>{
+  body.replaceChildren();
+  if(running)body.append(el('div','banner','The VM is running: saved changes apply after it is shut down and started again. A bigger disk grows at once; CD/DVD media can be changed at once with Eject/Insert.'));
+  const g=el('div','hw');body.append(g);
+  // General
+  const os=selIn(hw,'os',[['linux','Linux / other'],['windows','Windows']]);
+  const desc=el('textarea');desc.rows=2;desc.value=hw.description||'';desc.oninput=()=>hw.description=desc.value;
+  g.append(sec('General',el('div','f').appendChild(fld('Guest type',os,'Used for hints and defaults')).parentNode,fld('Description',desc),
+   el('div','f').appendChild(chkIn(hw,'autostart','Start when the server boots')).parentNode));
+  // CPU and memory
+  const total=el('span','hint');const upd=()=>{total.textContent=`${hw.cpu.sockets*hw.cpu.cores*hw.cpu.threads} vCPUs (server has ${d.caps.cpus} threads)`;};upd();
+  const f1=el('div','f');
+  for(const [k,l] of [['sockets','Sockets'],['cores','Cores'],['threads','Threads per core']]){const i=numIn(hw.cpu,k,{min:1,max:64});i.addEventListener('input',upd);f1.append(fld(l,i));}
+  const modeOpts=[['host-passthrough','Host (passthrough, fastest)'],['host-model','Host model (migratable)'],['maximum','Maximum (emulation)'],['custom','Named model…']];
+  const model=selIn(hw.cpu,'model',[['','—'],...d.cpu_models]);model.disabled=hw.cpu.mode!=='custom';
+  const mode=selIn(hw.cpu,'mode',modeOpts,()=>{model.disabled=hw.cpu.mode!=='custom';});
+  if(!d.caps.kvm)for(const o of mode.options)o.disabled=o.value.startsWith('host');
+  const f2=el('div','f');f2.append(fld('CPU type',mode),fld('Model',model),fld('Memory (MiB)',numIn(hw,'memory',{min:128,step:128})));
+  g.append(sec('Processor and memory',f1,total,f2));
+  // Firmware
+  const f3=el('div','f');
+  f3.append(fld('Machine',selIn(hw,'machine',[['q35','q35 (PCIe, modern)'],['pc','i440fx (legacy)']])),
+   fld('Firmware',selIn(hw,'firmware',[['bios','BIOS (SeaBIOS)'],['uefi','UEFI (OVMF)']],draw)),
+   chkIn(hw,'secure_boot','Secure Boot'),chkIn(hw,'tpm','TPM 2.0'),chkIn(hw,'boot_menu','Boot menu'));
+  const f4=el('div','f');f4.append(fld('Clock',selIn(hw,'clock',[['utc','UTC (Linux)'],['localtime','Local time (Windows)']])),chkIn(hw,'hyperv','Hyper-V enlightenments (Windows)'));
+  g.append(sec('Firmware and machine',f3,f4,el('p','note','Changing Secure Boot resets the UEFI variables (boot entries). Changing the machine type re-numbers devices; the guest may need to find its disk again.')));
+  // Drives
+  const drives=sec('Drives');const dh=drives.querySelector('h3');
+  dh.append(smallBtn('Add disk','plus',()=>{hw.disks.push({id:'',device:'disk',bus:hw.os==='windows'?'sata':'virtio',size_gb:20,cache:'writeback',io:'',discard:true,readonly:false,boot:0,serial:'',target:'',file:'',iso:'',used:0,format:''});draw();}),
+   smallBtn('Add CD/DVD','plus',()=>{hw.disks.push({id:'',device:'cdrom',bus:'sata',size_gb:0,cache:'writeback',io:'',discard:false,readonly:true,boot:0,serial:'',target:'',file:'',iso:'',used:0,format:''});draw();}));
+  hw.disks.forEach((dk,i)=>{
+   const it=el('div','item'),h=el('div','ihead');
+   h.append(el('b',null,(dk.device==='cdrom'?'CD/DVD ':'Disk ')+(dk.id||'(new)')),el('code',null,dk.file?dk.file:(dk.device==='disk'&&!dk.id?'new image in the VM folder':'')));
+   h.append(smallBtn('','up',()=>{if(i>0){[hw.disks[i-1],hw.disks[i]]=[hw.disks[i],hw.disks[i-1]];draw();}}),smallBtn('','down',()=>{if(i<hw.disks.length-1){[hw.disks[i+1],hw.disks[i]]=[hw.disks[i],hw.disks[i+1]];draw();}}));
+   const rm=smallBtn('Remove','x',()=>{
+    if(dk.device==='disk'&&dk.id){const del=confirm(`Remove disk ${dk.id}.\n\nOK: also DELETE its image file (${dk.file}) when you save.\nCancel: keep the file, only detach it.`);if(del)hw.delete_files.push(dk.id);}
+    hw.disks.splice(i,1);draw();},'danger x');h.append(rm);it.append(h);
+   const f=el('div','f');
+   f.append(fld('Bus',selIn(dk,'bus',dk.device==='cdrom'?BUSES.filter(b=>b[0]!=='virtio'):BUSES)));
+   if(dk.device==='disk'){
+    const sz=numIn(dk,'size_gb',{min:dk.id?Math.ceil(dk.size_gb):1,step:1});if(dk.id)sz.value=Math.round(dk.size_gb*100)/100;
+    f.append(fld(dk.id?'Size (GiB, grow only)':'Size (GiB)',sz,dk.id&&dk.used?bytes(dk.used)+' used on disk':''),fld('Cache',selIn(dk,'cache',CACHES)),
+     fld('I/O',selIn(dk,'io',[['','Default'],['threads','Threads'],['native','Native (cache none)'],['io_uring','io_uring']])),
+     chkIn(dk,'discard','Discard (TRIM)'),chkIn(dk,'readonly','Read-only'),fld('Serial',inp(dk,'serial',{maxLength:20})));
+   }else{
+    const isos=[['','Empty (no disc)'],...d.isos.map(x=>[x.id,x.name+' · '+storeLabel(x.store,true)])];
+    if(dk.iso&&!d.isos.some(x=>x.id===dk.iso))isos.push([dk.iso,dk.iso.replace(/^file:/,'')]);
+    const s=selIn(dk,'iso',isos);f.append(fld('Disc',s));
+    if(running&&dk.id)f.append(smallBtn('Apply disc now','play',async()=>{try{await api('POST',`vms/${current}/media`,{target:dk.id,iso:dk.iso});toast(dk.iso?'Disc inserted.':'Disc ejected.');}catch(e){toast(e.message);}}));
+   }
+   f.append(fld('Boot order',numIn(dk,'boot',{min:0,max:64}),'0 = not bootable'));
+   it.append(f);drives.append(it);});
+  if(!hw.disks.length)drives.append(el('p','note','No drives.'));
+  drives.classList.add('wide');g.append(drives);
+  // Network cards
+  const nets=sec('Network cards');
+  nets.querySelector('h3').append(smallBtn('Add card','plus',()=>{hw.nics.push({mac:'',model:hw.os==='windows'?'e1000e':'virtio',mode:'nat',ip:'',forwards:[],firewall:false,link_up:true,boot:0});draw();}));
+  hw.nics.forEach((n,i)=>{
+   const it=el('div','item'),h=el('div','ihead');h.append(el('b',null,'Card '+(i+1)),el('code',null,n.mac||'new: MAC chosen when saved'));
+   h.append(smallBtn('Remove','x',()=>{hw.nics.splice(i,1);draw();},'danger x'));it.append(h);
+   const f=el('div','f');
+   f.append(fld('Connection',selIn(n,'mode',[['nat','NAT (private, port forwards)'],['bridge','Bridge br0 (LAN, Ethernet)'],['routed','Routed LAN IP (Wi-Fi too)'],['internal','Internal (VMs only)']],draw)),
+    fld('Model',selIn(n,'model',[['virtio','VirtIO (fastest)'],['e1000e','Intel e1000e (Windows inbox)'],['e1000','Intel e1000'],['rtl8139','Realtek 8139'],['vmxnet3','VMware vmxnet3']])));
+   if(n.mode==='routed')f.append(fld('LAN IP',inp(n,'ip',{placeholder:'192.168.1.150'}),'A free address in '+(d.caps.net.subnet||'your LAN')+', outside your router\'s DHCP pool'));
+   if(n.mode==='nat')f.append(fld('Address',Object.assign(el('input'),{value:n.ip||'assigned when saved',disabled:true})));
+   f.append(chkIn(n,'firewall','Firewall'),chkIn(n,'link_up','Cable connected'),fld('Boot order',numIn(n,'boot',{min:0,max:64}),'PXE boot'));
+   it.append(f);
+   if(n.mode==='bridge'&&!d.caps.bridge)it.append(el('p','warnline','br0 does not exist: create it with vm/bridge.sh (Ethernet only).'));
+   if(n.mode==='nat'){
+    const sub=el('div','sub');sub.append(el('span','hint','Port forwards: '+host.location.hostname+':host port → this VM'));
+    n.forwards=n.forwards||[];
+    n.forwards.forEach((fw,j)=>{const r=el('div','fwrow');r.append(selIn(fw,'proto',[['tcp','TCP'],['udp','UDP']]),numIn(fw,'host',{min:1024,max:65535,placeholder:'Host port'}),numIn(fw,'guest',{min:1,max:65535,placeholder:'Guest port'}),
+      smallBtn('','x',()=>{n.forwards.splice(j,1);draw();}));sub.append(r);});
+    sub.append(smallBtn('Add port forward','plus',()=>{n.forwards.push({proto:'tcp',host:0,guest:0});draw();}));it.append(sub);}
+   nets.append(it);});
+  if(!hw.nics.length)nets.append(el('p','note','No network cards: the VM is offline.'));
+  g.append(nets);
+  // Host devices
+  const hd=sec('Host devices (passthrough)');
+  const pciSel=el('select'),usbSel=el('select');
+  pciSel.append(Object.assign(el('option',null,'Add PCI device…'),{value:''}));
+  for(const p of d.pci){const o=el('option',null,`${p.address} · ${p.class} · ${p.name}`+(p.group?` · group ${p.group}`:'')+(p.host?' · used by the server':'')+(p.used_by&&p.used_by!==current?' · in '+p.used_by:''));
+   o.value=p.address;o.disabled=hw.hostdevs.some(h=>h.address===p.address);pciSel.append(o);}
+  pciSel.disabled=!d.caps.iommu;
+  pciSel.onchange=()=>{const p=d.pci.find(x=>x.address===pciSel.value);if(!p)return;
+   if(p.host&&!confirm(`${p.name} is used by the server itself (driver ${p.driver||'?'}). Giving it to a VM takes it away from the host when the VM starts. Continue?`)){pciSel.value='';return;}
+   hw.hostdevs.push({type:'pci',address:p.address,vendor:'',product:'',name:p.name,boot:0,rombar:true});draw();};
+  usbSel.append(Object.assign(el('option',null,'Add USB device…'),{value:''}));
+  for(const u of d.usb){const o=el('option',null,`${u.name} (${u.vendor}:${u.product})`+(u.used_by&&u.used_by!==current?' · in '+u.used_by:''));o.value=u.vendor+':'+u.product;
+   o.disabled=hw.hostdevs.some(h=>h.vendor===u.vendor&&h.product===u.product);usbSel.append(o);}
+  usbSel.onchange=()=>{const [vv,pp]=usbSel.value.split(':0x');if(!vv)return;const u=d.usb.find(x=>x.vendor===vv&&x.product==='0x'+pp);
+   hw.hostdevs.push({type:'usb',address:'',vendor:vv,product:'0x'+pp,name:u?u.name:'',boot:0,rombar:true});draw();};
+  const adders=el('div','f');adders.append(fld('PCI (GPU, NIC, controller)',pciSel,d.caps.iommu?'':'IOMMU is off: enable VT-d/AMD-Vi in the BIOS and IOMMU via the installer (vm component).'),fld('USB',usbSel,d.usb.length?'':'No USB devices found.'));
+  hd.append(adders);
+  hw.hostdevs.forEach((h,i)=>{
+   const it=el('div','item'),hh=el('div','ihead');const info=d.pci.find(p=>p.address===h.address);
+   hh.append(el('b',null,h.type.toUpperCase()+' '+(h.type==='pci'?h.address:h.vendor+':'+h.product)),el('span','muted',h.name||(info?info.name:'')),smallBtn('Remove','x',()=>{hw.hostdevs.splice(i,1);draw();},'danger x'));
+   it.append(hh);const f=el('div','f');f.append(fld('Boot order',numIn(h,'boot',{min:0,max:64})));if(h.type==='pci')f.append(chkIn(h,'rombar','ROM BAR'));it.append(f);
+   if(info&&info.siblings.length)it.append(el('p','warnline',`IOMMU group ${info.group} also contains ${info.siblings.join(', ')}: pass those through too, or the VM will not start.`));
+   if(info&&info.host)it.append(el('p','warnline','The server uses this device now (driver '+info.driver+').'));
+   hd.append(it);});
+  hd.classList.add('wide');g.append(hd);
+  // Display and devices
+  const f5=el('div','f');
+  f5.append(fld('Video',selIn(hw,'video',[['virtio','VirtIO GPU (Linux)'],['qxl','QXL'],['vga','Standard VGA (Windows)'],['bochs','Bochs'],['ramfb','ramfb'],['none','None']])),
+   chkIn(hw,'display','Console (VNC)'),fld('Sound',selIn(hw,'sound',[['none','None'],['ich9','Intel HDA (ich9)'],['ich6','Intel HDA (ich6)'],['ac97','AC97'],['usb','USB audio']])),
+   fld('USB controller',selIn(hw,'usb',[['qemu-xhci','USB 3 (qemu-xhci)'],['nec-xhci','USB 3 (NEC)'],['ich9-ehci1','USB 2 (EHCI)'],['none','None']])),
+   chkIn(hw,'tablet','USB tablet (accurate mouse)'),chkIn(hw,'guest_agent','QEMU guest agent channel'));
+  g.append(sec('Display and devices',f5,el('p','note','The guest agent channel lets Valkyrie show the VM\'s addresses and shut it down cleanly; install qemu-guest-agent inside the guest.')));
+  // Save
+  const bar=el('div','savebar'),err=el('span','err');const save=el('button','primary','Save hardware');
+  save.onclick=async()=>{save.disabled=true;err.textContent='Saving…';
+   for(const n of hw.nics)n.forwards=(n.forwards||[]).filter(f=>f.host&&f.guest);
+   try{await api('POST',`vms/${current}/hardware`,hw);err.textContent='';toast(running?'Saved. Applies after the VM is shut down and started again.':'Saved.');await refresh();showTab('hardware');}
+   catch(e){err.textContent=e.message;}finally{save.disabled=false;}};
+  bar.append(err,smallBtn('Discard changes',null,()=>showTab('hardware')),save);body.append(bar);
+ };
+ draw();
+}
+
+/* ---- firewall ---- */
+async function firewallTab(body){
+ const d=await api('GET',`vms/${current}/firewall`);const fw=d.firewall;fw.rules=fw.rules||[];
+ const cards={};for(const n of d.nics)cards[n.mac]=n.firewall;
+ const draw=()=>{
+  body.replaceChildren();
+  body.append(el('p','note','Rules apply at once, also to a running VM. "In" is traffic to the VM, "out" traffic from it. Accepted connections are stateful: their replies always pass. DHCP always passes.'));
+  const g=el('div','hw');body.append(g);
+  const f=el('div','f');
+  f.append(chkIn(fw,'enabled','Firewall on',draw),fld('Inbound default',selIn(fw,'policy_in',[['accept','Accept'],['drop','Drop']])),
+   fld('Outbound default',selIn(fw,'policy_out',[['accept','Accept'],['drop','Drop']])),chkIn(fw,'antispoof','Block address spoofing (clean-traffic)'));
+  const cs=el('div','f');
+  for(const n of d.nics){const o={v:cards[n.mac]};cs.append(chkIn(o,'v',`Card ${n.mac} (${n.mode})`,()=>cards[n.mac]=o.v));}
+  if(!d.nics.length)cs.append(el('p','note','This VM has no network card.'));
+  g.append(sec('Settings',f),sec('Filtered network cards',cs,el('p','note','Turning a card\'s filter on or off applies at once when possible, otherwise after a restart.')));
+  const rules=sec('Rules (first match wins)');rules.classList.add('wide');
+  rules.querySelector('h3').append(smallBtn('Add rule','plus',()=>{fw.rules.push({enabled:true,dir:'in',action:'accept',proto:'tcp',port:'',addr:'',comment:''});draw();}));
+  const t=el('table','tbl'),hr=el('tr');for(const x of ['On','Direction','Action','Protocol','Port(s)','Address','Comment',''])hr.append(el('th',null,x));
+  const th=el('thead');th.append(hr);const tb=el('tbody');
+  fw.rules.forEach((r,i)=>{const tr=el('tr');const td=c=>{const x=el('td');x.append(c);return x;};
+   const on=el('input');on.type='checkbox';on.checked=r.enabled;on.onchange=()=>r.enabled=on.checked;
+   const act=el('td','act');act.append(smallBtn('','up',()=>{if(i>0){[fw.rules[i-1],fw.rules[i]]=[fw.rules[i],fw.rules[i-1]];draw();}}),smallBtn('','down',()=>{if(i<fw.rules.length-1){[fw.rules[i+1],fw.rules[i]]=[fw.rules[i],fw.rules[i+1]];draw();}}),smallBtn('','x',()=>{fw.rules.splice(i,1);draw();},'danger'));
+   tr.append(td(on),td(selIn(r,'dir',[['in','In (to VM)'],['out','Out (from VM)']])),td(selIn(r,'action',[['accept','Accept'],['drop','Drop'],['reject','Reject']])),
+    td(selIn(r,'proto',[['tcp','TCP'],['udp','UDP'],['icmp','ICMP'],['all','All']])),td(inp(r,'port',{placeholder:'22 or 8000-8100'})),td(inp(r,'addr',{placeholder:'any (or 192.168.1.0/24)'})),td(inp(r,'comment',{maxLength:100})),act);tb.append(tr);});
+  t.append(th,tb);rules.append(fw.rules.length?t:el('p','note','No rules: only the default policies apply.'));g.append(rules);
+  const bar=el('div','savebar'),err=el('span','err'),save=el('button','primary','Save firewall');
+  save.onclick=async()=>{save.disabled=true;err.textContent='Saving…';try{await api('POST',`vms/${current}/firewall`,{firewall:fw,cards});err.textContent='';toast('Firewall saved.');showTab('firewall');}
+   catch(e){err.textContent=e.message;}finally{save.disabled=false;}};
+  bar.append(err,save);body.append(bar);
+ };
+ draw();
+}
+
+/* ---- snapshots ---- */
+async function snapshotsTab(body){
+ const d=await api('GET',`vms/${current}/snapshots`);
+ body.replaceChildren();
+ body.append(el('p','note',d.running?'The VM is running: a snapshot saves its disks and memory, and reverting resumes it exactly where it was.':'The VM is off: a snapshot saves its disks. Reverting needs the VM off.'));
+ const form=el('div','sec'),f=el('div','f'),s={name:'snap-'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,''),description:''};
+ const take=el('button','primary','Take snapshot');
+ take.onclick=async()=>{take.disabled=true;try{await api('POST',`vms/${current}/snapshots`,{action:'create',name:s.name,description:s.description,memory:d.running});toast('Taking snapshot…');refresh();}catch(e){toast(e.message);}finally{take.disabled=false;}};
+ f.append(fld('Name',inp(s,'name',{maxLength:40})),fld('Description',inp(s,'description',{maxLength:500})));
+ form.append(el('h3',null,'New snapshot'),f,el('div','actions').appendChild(take).parentNode);body.append(form);
+ const list=el('div','snaps');list.style.marginTop='12px';
+ const depth={};for(const x of d.snapshots)depth[x.name]=x.parent&&depth[x.parent]!=null?depth[x.parent]+1:0;
+ for(const x of d.snapshots){
+  const r=el('div','snap'+(x.current?' cur':''));r.append(el('span','tree','  '.repeat(depth[x.name])+'└'));
+  const m=el('div','meta');m.append(el('b',null,x.name+(x.current?' · current':'')),el('small',null,new Date(x.created*1000).toLocaleString()+' · '+(x.memory?'disks + memory':'disks only')+(x.description?' · '+x.description:'')));
+  r.append(m,smallBtn('Revert','reset',async()=>{if(!confirm(`Revert ${current} to "${x.name}"? Changes since then are lost (unless you take a snapshot first).`))return;
+   try{await api('POST',`vms/${current}/snapshots`,{action:'revert',name:x.name});refresh();}catch(e){toast(e.message);}}),
+   smallBtn('Delete','trash',async()=>{if(!confirm(`Delete snapshot "${x.name}"? Its changes are merged, the VM stays as it is now.`))return;
+   try{await api('POST',`vms/${current}/snapshots`,{action:'delete',name:x.name});refresh();}catch(e){toast(e.message);}},'danger'));
+  list.append(r);}
+ if(!d.snapshots.length)list.append(el('p','note','No snapshots yet.'));
+ body.append(list);
+ body.append(el('p','note','Snapshots are external: each one adds an overlay file next to the disk. Disks cannot be added, removed or resized while snapshots exist.'));
+}
+
+/* ---- XML ---- */
+async function xmlTab(body){
+ const d=await api('GET',`vms/${current}/xml`);
+ const ta=el('textarea');ta.rows=30;ta.spellcheck=false;ta.value=d.xml;
+ const pw=Object.assign(el('input'),{type:'password',placeholder:'Your password',autocomplete:'current-password'});
+ const err=el('span','err'),save=el('button','primary','Save XML');
+ save.onclick=async()=>{if(!pw.value){err.textContent='Enter your password.';return;}save.disabled=true;err.textContent='Checking…';
+  try{await api('POST',`vms/${current}/xml`,{xml:ta.value,password:pw.value});pw.value='';err.textContent='';toast('XML saved and validated by libvirt.');refresh();showTab('xml');}
+  catch(e){err.textContent=e.message;}finally{save.disabled=false;}};
+ body.replaceChildren(el('p','note','The full libvirt domain XML, like virt-manager\'s XML editor. libvirt checks it against its schema before saving. The name and UUID cannot change here; Valkyrie\'s own settings are under <metadata><valkyrie:vm>. Saving needs your password because XML can give the VM any host file or device.'),
+  ta,(()=>{const b=el('div','savebar');b.append(err,smallBtn('Reload',null,()=>showTab('xml')),pw,save);return b;})());
+}
+
+/* ---- clone ---- */
+let cloneSrc=null;
+function openClone(v){cloneSrc=v;$('cloneTitle').textContent='Clone '+v.name;$('c_name').value=v.name+'-copy';$('cloneErr').textContent='';
+ $('c_storage').replaceChildren(...storeList(caps).filter(x=>x.available).map(x=>{const o=el('option',null,x.label+(x.id==='ram'?'':' · '+bytes(x.free)+' free'));o.value=x.id;return o;}));
+ $('c_storage').value=v.storage;$('cloneDlg').showModal();}
+$('cloneCancel').onclick=()=>$('cloneDlg').close();
+$('cloneForm').onsubmit=async e=>{e.preventDefault();$('cloneGo').disabled=true;
+ try{await api('POST',`vms/${cloneSrc.name}/clone`,{name:$('c_name').value,storage:$('c_storage').value});$('cloneDlg').close();toast('Cloning '+cloneSrc.name+'…');refresh();}
+ catch(err){$('cloneErr').textContent=err.message;}finally{$('cloneGo').disabled=false;}};
+
+/* ---- new VM ---- */
 function osMode(){return document.querySelector('input[name=os]:checked').value;}
 const touched=new Set();for(const id of ['f_cpus','f_memory','f_disk'])$(id).addEventListener('input',()=>touched.add(id));
 function showOs(){
  const win=osMode()==='windows',c=caps;
- if(!editing)$('f_firmware').value=win?'uefi':($('f_firmware').dataset.user||'bios');
- $('f_firmware').disabled=win||!!editing;
- $('winHint').hidden=!win;
- if(win){
-  const yes=(ok,t)=>(ok?'✓ ':'✗ ')+t;
+ $('f_firmware').value=win?'uefi':($('f_firmware').dataset.user||'bios');$('f_firmware').disabled=win;$('winHint').hidden=!win;
+ if(win){const yes=(ok,t)=>(ok?'✓ ':'✗ ')+t;
   $('winHint').textContent=[yes(c.uefi,'UEFI'),yes(c.secure_boot,'Secure Boot'),yes(c.tpm,'TPM 2.0'),'✓ SATA disk + Intel network (no driver disk needed)'].join(' · ')
-   +((!c.secure_boot||!c.tpm)?' — Windows 11 setup checks for Secure Boot and TPM; see the guide for the workaround, or re-run the installer.':'');
-  if(!editing){
-   if(!touched.has('f_cpus'))$('f_cpus').value=Math.min(4,c.cpus);
-   if(!touched.has('f_memory'))$('f_memory').value=4096;
-   if(!touched.has('f_disk'))$('f_disk').value=64;
-   if(!$('f_name').value)$('f_name').placeholder='windows-11';
-  }
- }else if(!editing){
-  if(!touched.has('f_memory')&&$('f_memory').value==='4096')$('f_memory').value=2048;
-  if(!touched.has('f_disk')&&$('f_disk').value==='64')$('f_disk').value=20;
-  $('f_name').placeholder='ubuntu-server';
- }
+   +((!c.secure_boot||!c.tpm)?' — Windows 11 setup checks for Secure Boot and TPM; see the guide, or re-run the installer.':'');
+  if(!touched.has('f_cpus'))$('f_cpus').value=Math.min(4,c.cpus);if(!touched.has('f_memory'))$('f_memory').value=4096;if(!touched.has('f_disk'))$('f_disk').value=64;
+  if(!$('f_name').value)$('f_name').placeholder='windows-11';
+ }else{if(!touched.has('f_memory')&&$('f_memory').value==='4096')$('f_memory').value=2048;if(!touched.has('f_disk')&&$('f_disk').value==='64')$('f_disk').value=20;$('f_name').placeholder='ubuntu-server';}
 }
 for(const r of document.querySelectorAll('input[name=os]'))r.onchange=showOs;
 $('f_firmware').addEventListener('change',()=>{$('f_firmware').dataset.user=$('f_firmware').value;});
-function showNet(){const m=netMode();$('natBox').hidden=m!=='nat';$('bridgeBox').hidden=m!=='bridge';$('routedBox').hidden=m!=='routed';}
-for(const r of document.querySelectorAll('input[name=net]'))r.onchange=showNet;
-function openEditor(v){
- editing=v||null;const c=caps;$('formErr').textContent='';
- $('formTitle').textContent=v?'Edit '+v.name:'New virtual machine';$('save').textContent=v?'Save':'Create';
- for(const id of ['f_name','f_storage','f_disk','f_firmware'])$(id).disabled=!!v;
+$('f_net').onchange=()=>{$('ipRow').hidden=$('f_net').value!=='routed';};
+function openEditor(){
+ const c=caps;$('formErr').textContent='';
  const list=storeList(c);
  $('f_storage').replaceChildren(...list.map(x=>{const o=el('option',null,x.label+(x.available?(x.id==='ram'?'':' · '+bytes(x.free)+' free'):' · not usable: '+x.reason));o.value=x.id;o.disabled=!x.available;return o;}));
  const firstDisk=list.find(x=>x.id!=='ram'&&x.available);$('f_storage').value=firstDisk?firstDisk.id:'ram';
- $('f_iso').replaceChildren(el('option',null,'None (boot from disk)'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+storeLabel(i.store,true));o.value=i.id;return o;}));$('f_iso').options[0].value='';
+ $('f_iso').replaceChildren(el('option',null,'None'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+storeLabel(i.store,true));o.value=i.id;return o;}));$('f_iso').options[0].value='';
  $('f_cpus').max=c.cpus;$('f_firmware').querySelector('[value=uefi]').disabled=!c.uefi;
- $('f_name').value=v?v.name:'';$('f_cpus').value=v?v.cpus:Math.min(2,c.cpus);$('f_memory').value=v?v.memory:2048;$('f_disk').value=v?v.disk_gb:20;
- $('f_iso').value=v?v.iso:(data.isos[0]?.id||'');$('f_firmware').value=v?v.firmware:'bios';$('f_autostart').checked=v?v.autostart:false;
- const n=v?.network||{mode:'nat',forwards:[]};
- document.querySelector(`input[name=net][value=${n.mode}]`).checked=true;
- document.querySelector('input[name=net][value=bridge]').disabled=!c.bridge;
- $('bridgeBox').textContent=c.bridge?'The VM joins your LAN through br0 and gets an address from your router, like any other device.':'Bridge needs wired Ethernet and br0. Create it once with: doas sh /tmp/valkyrie-setup/vm/bridge.sh <interface>';
- $('routedHint').textContent=`Choose a free address in ${c.net.subnet||'your LAN'} outside your router's DHCP pool. The server answers for it on ${c.net.uplink||'the uplink'}${c.net.wireless?' (Wi-Fi)':''} and hands it to the VM by DHCP. LAN discovery/broadcasts (e.g. mDNS) do not reach the VM.`;
- $('f_ip').value=n.ip||'';$('fwds').replaceChildren();(n.forwards||[]).forEach(fwdRow);showNet();
- touched.clear();delete $('f_firmware').dataset.user;
- document.querySelector(`input[name=os][value=${v?.os==='windows'?'windows':'linux'}]`).checked=true;
- for(const r of document.querySelectorAll('input[name=os]'))r.disabled=!!v;
- showOs();
- $('editor').showModal();(v?$('f_cpus'):$('f_name')).focus();
+ $('f_name').value='';$('f_cpus').value=Math.min(2,c.cpus);$('f_memory').value=2048;$('f_disk').value=20;$('f_iso').value=data.isos[0]?.id||'';
+ $('f_net').value='nat';$('f_net').querySelector('[value=bridge]').disabled=!c.bridge;$('ipRow').hidden=true;$('f_ip').value='';
+ touched.clear();delete $('f_firmware').dataset.user;document.querySelector('input[name=os][value=linux]').checked=true;showOs();
+ $('editor').showModal();$('f_name').focus();
 }
-$('newVm').onclick=()=>openEditor(null);$('cancel').onclick=()=>$('editor').close();
+$('newVm').onclick=()=>openEditor();$('cancel').onclick=()=>$('editor').close();
 $('form').onsubmit=async e=>{
  e.preventDefault();$('formErr').textContent='';$('save').disabled=true;
  const body={name:$('f_name').value,storage:$('f_storage').value,cpus:+$('f_cpus').value,memory:+$('f_memory').value,disk_gb:+$('f_disk').value,
-  iso:$('f_iso').value,firmware:$('f_firmware').value,autostart:$('f_autostart').checked,os:osMode(),
-  network:{mode:netMode(),ip:$('f_ip').value.trim(),forwards:[...$('fwds').children].map(r=>({proto:r.children[0].value,host:+r.children[1].value,guest:+r.children[2].value})).filter(f=>f.host&&f.guest)}};
- try{await api(editing?`/api/vm/${editing.name}/edit`:'/api/create',body);$('editor').close();toast(editing?'Saved.':'Created '+body.name+'. Press Start, then Console to install the OS.');refresh();}
+  iso:$('f_iso').value,firmware:$('f_firmware').value,os:osMode(),network:$('f_net').value,ip:$('f_ip').value.trim()};
+ try{await api('POST','vms',body);$('editor').close();toast('Created '+body.name+'. Press Start, then use the console to install the OS.');await refresh();}
  catch(err){$('formErr').textContent=err.message;}finally{$('save').disabled=false;}
 };
 
@@ -296,7 +596,7 @@ $('isoFile').onchange=async()=>{
  const f=$('isoFile').files[0];if(!f)return;
  const name=f.name.replace(/[^A-Za-z0-9._-]/g,'-').replace(/^[^A-Za-z0-9]+/,'').replace(/\.ISO$/,'.iso');
  if(!/\.iso$/.test(name)){toast('Choose an .iso file.');$('isoFile').value='';return;}
- try{await api('/api/iso/check',{store:$('isoStore').value,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';return;}
+ try{await api('POST','isos/check',{store:$('isoStore').value,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';return;}
  const x=new XMLHttpRequest();x.open('PUT','/__valkyrie/api/v1/isos/upload?'+new URLSearchParams({store:$('isoStore').value,name}));
  x.setRequestHeader('X-Valkyrie-Proof',proof());x.setRequestHeader('Content-Type','application/octet-stream');
  $('isoName').textContent=name+' → '+storeLabel($('isoStore').value,true);$('isoPct').textContent='0%';$('isoBar').style.width='0';

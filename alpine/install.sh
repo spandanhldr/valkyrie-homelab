@@ -73,7 +73,7 @@ Components (installed in this order):
              files, terminal, VMs, power. Private Unix sockets only. Replaces the old 9444-9447 services.
   homepage   Django dashboard pages, from this source folder (re-run to update)
   console    HTTPS sign-in on port 443 (port 80 redirects); the only way into the dashboard
-  vm         Host packages for virtual machines (QEMU/KVM, UEFI, TPM, noVNC); checks VT-x, offers IOMMU
+  vm         Virtual machines with libvirt (QEMU/KVM, UEFI, TPM, noVNC, firewall); checks VT-x, offers IOMMU
   shares     File sharing (Samba/SMB, port 445, LAN only); shares and users are made on the dashboard
 EOF
 }
@@ -167,7 +167,8 @@ is_installed() {
         homepage)  is_installed core && [ -s /media/usb/valkyrie-home/current.zip ] && python3 -IB -c 'import django' 2>/dev/null ;;
         console)   [ -e /etc/runlevels/default/valkyrie-portal ] && [ -e /etc/runlevels/default/valkyrie-https ] \
                        && [ -f /etc/valkyrie-https/nginx.conf ] && ! grep -q ':9445' /etc/valkyrie-https/nginx.conf ;;
-        vm)        id valvm >/dev/null 2>&1 && command -v qemu-system-x86_64 >/dev/null 2>&1 && [ ! -e /etc/init.d/valkyrie-vm ] ;;
+        vm)        command -v virsh >/dev/null 2>&1 && [ -e /etc/runlevels/default/libvirtd ] && grep -q '^# valkyrie: begin' /etc/libvirt/qemu.conf 2>/dev/null \
+                       && [ ! -e /etc/init.d/valkyrie-vm ] ;;
         shares)    command -v smbd >/dev/null 2>&1 && [ -s /etc/conf.d/samba ] && grep -q '^valshare:' /etc/group ;;
     esac
 }
@@ -178,7 +179,7 @@ describe() {
         core)      echo 'System agent + Backend API: Docker, Compose installs, files, terminal, VMs, power (no LAN ports)' ;;
         homepage)  echo 'Dashboard pages (Django) from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443 (port 80 redirects to it)' ;;
-        vm)        echo 'Virtual machine host packages: QEMU/KVM, UEFI, TPM, browser console; VT-x and IOMMU checks' ;;
+        vm)        echo 'Virtual machines with libvirt: QEMU/KVM, UEFI, TPM, browser console, firewall; VT-x and IOMMU checks' ;;
         shares)    echo 'File sharing over the LAN (Samba/SMB on port 445); shares and users made on the dashboard' ;;
     esac
 }
@@ -189,7 +190,7 @@ short() { # one line for the 78-column checklist
         core)      echo 'System agent + Backend API (no LAN ports)' ;;
         homepage)  echo 'Dashboard pages from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443' ;;
-        vm)        echo 'Virtual machines: QEMU/KVM, UEFI, TPM, console' ;;
+        vm)        echo 'Virtual machines: libvirt, QEMU/KVM, UEFI, TPM' ;;
         shares)    echo 'File sharing (SMB) for the LAN' ;;
     esac
 }

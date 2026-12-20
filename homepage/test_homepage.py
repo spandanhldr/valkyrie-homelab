@@ -93,6 +93,17 @@ class HomepageTests(unittest.TestCase):
                      b"action:'start',password", b"projects.filter(p=>!list.some(c=>c.project===p.name))"):
             self.assertIn(item,view,item)
 
+    def test_vm_manage_page(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_bytes()
+        for item in (b"api('GET',`vms/${current}/hardware`)", b"api('POST',`vms/${current}/hardware`,hw)", b"api('POST',`vms/${current}/xml`,{xml:ta.value,password:pw.value})",
+                     b"api('POST',`vms/${current}/firewall`,{firewall:fw,cards})", b"action:'revert'", b"api('POST',`vms/${cloneSrc.name}/clone`",
+                     b"api('GET','vms/job')", b'IOMMU group', b'Add PCI device'):
+            self.assertIn(item,page,item)
+        # Values from the server are written with textContent (svg icons are fixed strings).
+        script=page.split(b'<script>',1)[1]
+        self.assertNotIn(b'innerHTML=v.',script)
+        self.assertEqual(script.count(b'.innerHTML='),script.count(b'.innerHTML=svg(')+script.count(b".innerHTML=(ic?svg(ic):'')+label"))
+
     def test_saved_projects(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="dockerView"',1)[1].split(b'</script>',1)[0]

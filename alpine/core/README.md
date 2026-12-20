@@ -8,7 +8,7 @@ The **core** component installs the two services that do the work behind the das
 | --- | --- | --- | --- |
 | Django frontend ([homepage/](../../homepage/)) | `valhome` | `127.0.0.1:80` | Dashboard pages and static files only |
 | Backend API ([backend/valkyrie_api/](../../backend/valkyrie_api/)) | `valapi` | `/run/valkyrie-api/api.sock` (0600) | Resource metrics, app discovery and cards, and every API request from the browser |
-| System agent ([system-agent/](../../system-agent/)) | root | `/run/valkyrie-agent/agent.sock` (0660 root:valapi) | Only explicitly permitted operations: PAM password check, Docker inventory and container management, disk management, Compose installs, files (as admin), terminal (as admin), VMs (QEMU as `valvm`), reboot/power-off, the homepage launcher |
+| System agent ([system-agent/](../../system-agent/)) | root | `/run/valkyrie-agent/agent.sock` (0660 root:valapi) | Only explicitly permitted operations: PAM password check, Docker inventory and container management, disk management, Compose installs, files (as admin), terminal (as admin), VMs through libvirt (QEMU as `qemu`), reboot/power-off, the homepage launcher |
 | Alpine Linux | | | Docker, hardware, OS |
 
 The browser reaches the API only through the [console](../console/README.md) gateway. The agent accepts a request only from the API's user (checked with `SO_PEERCRED`) and only on its fixed routes; anything else is refused. Reboot, power-off and Docker installs carry the password, which the agent checks itself.

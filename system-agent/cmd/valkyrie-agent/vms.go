@@ -13,60 +13,209 @@ func vmError(w http.ResponseWriter, err error) {
 	rpc.JSON(w, 400, rpc.Error(err.Error()))
 }
 
-// VMRoutes exposes the VM manager. The backend never supplies paths or QEMU arguments.
+// VMRoutes exposes the VM manager. The backend never supplies paths or QEMU arguments;
+// only the XML editor (password-checked) passes libvirt XML, which libvirt validates.
 func (a *Agent) VMRoutes(s *rpc.Server) {
-	s.Handle("GET /v1/vms", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
-		rpc.JSON(w, 200, map[string]any{"vms": a.VMs.List(), "isos": a.VMs.ISOs(), "caps": a.VMs.Capabilities(), "updated": time.Now().Unix()})
-	})
-	s.Handle("POST /v1/vms", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
-		var in vm.Input
-		if err := rpc.ReadJSON(w, r, 65536, &in); err != nil {
-			vmError(w, err)
-			return
-		}
-		if err := a.VMs.Create(in); err != nil {
-			vmError(w, err)
-			return
-		}
-		rpc.JSON(w, 200, map[string]bool{"ok": true})
-	})
-	s.Handle("POST /v1/vms/{name}/{action}", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
-		name, action := r.PathValue("name"), r.PathValue("action")
-		if !vm.NameRE.MatchString(name) {
-			rpc.JSON(w, 404, rpc.Error("No such VM"))
-			return
-		}
-		var err error
-		switch action {
-		case "start":
-			err = a.VMs.Start(name)
-		case "shutdown":
-			err = a.VMs.Shutdown(name, false)
-		case "stop":
-			err = a.VMs.Shutdown(name, true)
-		case "reset":
-			err = a.VMs.Reset(name)
-		case "edit":
-			var in vm.Input
-			if err = rpc.ReadJSON(w, r, 65536, &in); err == nil {
-				err = a.VMs.Edit(name, in)
-			}
-		case "delete":
-			var body struct {
-				Confirm string `json:"confirm"`
-			}
-			if err = rpc.ReadJSON(w, r, 1024, &body); err == nil {
-				err = a.VMs.Delete(name, body.Confirm)
-			}
-		default:
-			rpc.JSON(w, 404, rpc.Error("Unknown action"))
-			return
-		}
+	ok := func(w http.ResponseWriter, err error) {
 		if err != nil {
 			vmError(w, err)
 			return
 		}
 		rpc.JSON(w, 200, map[string]bool{"ok": true})
+	}
+	name := func(w http.ResponseWriter, r *http.Request) (string, bool) {
+		n := r.PathValue("name")
+		if !vm.NameRE.MatchString(n) {
+			rpc.JSON(w, 404, rpc.Error("No such VM"))
+			return "", false
+		}
+		return n, true
+	}
+	s.Handle("GET /v1/vms", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, map[string]any{"vms": a.VMs.List(), "isos": a.VMs.ISOs(), "caps": a.VMs.Capabilities(), "job": a.VMs.JobStatus(),
+			"updated": time.Now().Unix()})
+	})
+	s.Handle("GET /v1/vms/job", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.VMs.JobStatus())
+	})
+	s.Handle("POST /v1/vms", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var in vm.CreateInput
+		if err := rpc.ReadJSON(w, r, 65536, &in); err != nil {
+			vmError(w, err)
+			return
+		}
+		ok(w, a.VMs.Create(in))
+	})
+	s.Handle("POST /v1/vms/{name}/{action}", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		switch action := r.PathValue("action"); action {
+		case "start":
+			ok(w, a.VMs.Start(n))
+		case "shutdown", "reboot", "stop", "reset", "pause", "resume":
+			ok(w, a.VMs.Power(n, action))
+		case "delete":
+			var body struct {
+				Confirm string `json:"confirm"`
+			}
+			if err := rpc.ReadJSON(w, r, 1024, &body); err != nil {
+				vmError(w, err)
+				return
+			}
+			ok(w, a.VMs.Delete(n, body.Confirm))
+		default:
+			rpc.JSON(w, 404, rpc.Error("Unknown action"))
+		}
+	})
+	s.Handle("GET /v1/vms/{name}/hardware", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		hw, err := a.VMs.Hardware(n)
+		if err != nil {
+			vmError(w, err)
+			return
+		}
+		pci, usb := a.VMs.HostDevices()
+		rpc.JSON(w, 200, map[string]any{"hardware": hw, "running": a.VMs.Running(n), "cpu_models": a.VMs.CPUModels(), "pci": pci, "usb": usb,
+			"isos": a.VMs.ISOs(), "caps": a.VMs.Capabilities()})
+	})
+	s.Handle("POST /v1/vms/{name}/hardware", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		var hw vm.Hardware
+		if err := rpc.ReadJSON(w, r, 256*1024, &hw); err != nil {
+			vmError(w, err)
+			return
+		}
+		ok(w, a.VMs.SetHardware(n, &hw))
+	})
+	s.Handle("GET /v1/vms/{name}/xml", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		x, err := a.VMs.XML(n)
+		if err != nil {
+			vmError(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]string{"xml": x})
+	})
+	// Raw XML can point a VM at any host file or device, so it needs the password.
+	s.Handle("POST /v1/vms/{name}/xml", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			XML      string `json:"xml"`
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, 1<<20+4096, &body, &body.Password) {
+			return
+		}
+		ok(w, a.VMs.SetXML(n, body.XML))
+	})
+	s.Handle("GET /v1/vms/{name}/firewall", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		fw, nics, err := a.VMs.Firewall(n)
+		if err != nil {
+			vmError(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"firewall": fw, "nics": nics})
+	})
+	s.Handle("POST /v1/vms/{name}/firewall", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			Firewall vm.Firewall     `json:"firewall"`
+			Cards    map[string]bool `json:"cards"`
+		}
+		if err := rpc.ReadJSON(w, r, 128*1024, &body); err != nil {
+			vmError(w, err)
+			return
+		}
+		ok(w, a.VMs.SetFirewall(n, body.Firewall, body.Cards))
+	})
+	s.Handle("GET /v1/vms/{name}/snapshots", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		list, err := a.VMs.Snapshots(n)
+		if err != nil {
+			vmError(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"snapshots": list, "running": a.VMs.Running(n)})
+	})
+	s.Handle("POST /v1/vms/{name}/snapshots", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			Action      string `json:"action"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Memory      bool   `json:"memory"`
+		}
+		if err := rpc.ReadJSON(w, r, 4096, &body); err != nil {
+			vmError(w, err)
+			return
+		}
+		switch body.Action {
+		case "create":
+			ok(w, a.VMs.CreateSnapshot(n, body.Name, body.Description, body.Memory))
+		case "revert":
+			ok(w, a.VMs.RevertSnapshot(n, body.Name))
+		case "delete":
+			ok(w, a.VMs.DeleteSnapshot(n, body.Name))
+		default:
+			rpc.JSON(w, 400, rpc.Error("Unknown action"))
+		}
+	})
+	s.Handle("POST /v1/vms/{name}/media", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			Target string `json:"target"`
+			ISO    string `json:"iso"`
+		}
+		if err := rpc.ReadJSON(w, r, 1024, &body); err != nil {
+			vmError(w, err)
+			return
+		}
+		ok(w, a.VMs.ChangeMedia(n, body.Target, body.ISO))
+	})
+	s.Handle("POST /v1/vms/{name}/clone", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, good := name(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			Name    string `json:"name"`
+			Storage string `json:"storage"`
+		}
+		if err := rpc.ReadJSON(w, r, 1024, &body); err != nil {
+			vmError(w, err)
+			return
+		}
+		ok(w, a.VMs.Clone(n, body.Name, body.Storage))
 	})
 	s.Handle("POST /v1/isos/check", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

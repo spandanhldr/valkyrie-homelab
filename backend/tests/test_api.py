@@ -84,6 +84,33 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
 
+    def test_vm_routes(self):
+        sent = []
+        def record(body, raw):
+            sent.append(body)
+            return 200, {'ok': True}
+        hw = {'name': 'deb', 'cpu': {'sockets': 1, 'cores': 2, 'threads': 1, 'mode': 'maximum', 'model': ''}}
+        routes = {('GET', '/v1/vms/deb/hardware'): (200, {'hardware': hw, 'pci': [], 'usb': []}),
+                  ('GET', '/v1/vms/deb/snapshots'): (200, {'snapshots': []}),
+                  ('GET', '/v1/vms/job'): (200, {'kind': 'clone', 'running': True}),
+                  ('GET', '/v1/vms'): (200, {'vms': []}),
+                  ('POST', '/v1/vms/deb/hardware'): record, ('POST', '/v1/vms/deb/xml'): record,
+                  ('POST', '/v1/vms/deb/pause'): record, ('POST', '/v1/vms/deb/snapshots'): record}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/vms/deb/hardware').json()['hardware']['name'], 'deb')
+            self.assertEqual(c.get('/v1/vms/job').json()['kind'], 'clone')
+            self.assertEqual(c.post('/v1/vms/deb/hardware', json=hw).status_code, 200)
+            self.assertEqual(sent[-1], hw)
+            self.assertEqual(c.post('/v1/vms/deb/pause').status_code, 200)
+            self.assertEqual(c.post('/v1/vms/deb/xml', json={'xml': '<domain/>', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(c.post('/v1/vms/deb/snapshots', json={'action': 'create', 'name': 's1'}).status_code, 200)
+            self.assertEqual(c.post('/v1/vms/deb/xml', json={'xml': 'x' * (2 << 20)}).status_code, 400)  # too large
+            for bad in ('/v1/vms/deb/exec', '/v1/vms/../etc/start', '/v1/vms/Deb/start'):
+                self.assertIn(c.post(bad, json={}).status_code, (404, 405), bad)
+            self.assertEqual(c.get('/v1/vms/deb/secrets').status_code, 404)
+            self.assertEqual(len(sent), 4)
+
     def test_compose_projects(self):
         sent = []
         def record(body, raw):

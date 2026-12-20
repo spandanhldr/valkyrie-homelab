@@ -1,15 +1,13 @@
-// Package vm manages QEMU/KVM virtual machines. QEMU itself drops to the unprivileged
-// valvm account inside a seccomp sandbox; its control (QMP) and console (VNC) sockets
-// live in root-only folders. The caller only ever supplies validated settings.
+// Package vm manages QEMU/KVM virtual machines through libvirt. libvirt runs QEMU as the
+// unprivileged qemu user with its seccomp sandbox; the agent builds and checks the domain
+// XML, keeps a copy with each VM's disks, and adds Valkyrie's networking and firewall.
 package vm
 
 import (
 	"bufio"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +27,6 @@ var (
 )
 
 const (
-	VMUser         = "valvm"
 	Bridge         = "br0"
 	ramShare       = 0.5
 	gib            = 1 << 30
@@ -37,37 +34,7 @@ const (
 	maxISO   int64 = 64 * gib
 )
 
-var reservedPorts = map[int]bool{22: true, 80: true, 443: true, 5353: true, 9443: true, 9444: true, 9445: true, 9446: true, 9447: true}
-
-type Forward struct {
-	Proto string `json:"proto"`
-	Host  int    `json:"host"`
-	Guest int    `json:"guest"`
-}
-
-type Network struct {
-	Mode     string    `json:"mode"`
-	Forwards []Forward `json:"forwards"`
-	IP       string    `json:"ip"`
-}
-
-// Config is stored as vm.json in the VM's folder (same format as the earlier manager).
-type Config struct {
-	Name       string  `json:"name"`
-	Created    int64   `json:"created"`
-	MAC        string  `json:"mac"`
-	DiskGB     int     `json:"disk_gb"`
-	OS         string  `json:"os"`
-	Firmware   string  `json:"firmware"`
-	SecureBoot bool    `json:"secure_boot,omitempty"`
-	TPM        bool    `json:"tpm,omitempty"`
-	CPUs       int     `json:"cpus"`
-	Memory     int     `json:"memory"`
-	Autostart  bool    `json:"autostart"`
-	ISO        string  `json:"iso"`
-	Network    Network `json:"network"`
-	Storage    string  `json:"-"`
-}
+var reservedPorts = map[int]bool{22: true, 80: true, 443: true, 445: true, 5353: true, 9443: true, 9444: true, 9445: true, 9446: true, 9447: true}
 
 // Paths groups every host location the manager touches (overridable in tests).
 type Paths struct {
@@ -76,12 +43,13 @@ type Paths struct {
 	NoVNC     string
 	Mounts    string
 	LANIPFile string
+	SWTPM     string // libvirt's TPM state folder (per-VM links into the VM folders)
 	Owner     uint32
 }
 
 func DefaultPaths() Paths {
 	return Paths{Run: "/run/valkyrie-vms", Disks: storage.Default(), NoVNC: "/usr/share/novnc", Mounts: "/proc/mounts",
-		LANIPFile: "/etc/valkyrie-install/ip"}
+		LANIPFile: "/etc/valkyrie-install/ip", SWTPM: "/var/lib/libvirt/swtpm"}
 }
 
 func (p Paths) Sockets() string  { return filepath.Join(p.Run, "sock") }
@@ -267,12 +235,12 @@ func (m *Manager) MountRAMStore() error {
 		return err
 	}
 	if !m.mounted(target) {
-		if _, err := run("mount", "-t", "tmpfs", "-o", fmt.Sprintf("size=%dm,mode=0700,nosuid,nodev,noexec", m.RAMStoreSize()/mib),
+		if _, err := run("mount", "-t", "tmpfs", "-o", fmt.Sprintf("size=%dm,mode=0711,nosuid,nodev,noexec", m.RAMStoreSize()/mib),
 			"valkyrie-vm-ram", target); err != nil {
 			return err
 		}
 	}
-	return os.Chmod(target, 0o700)
+	return os.Chmod(target, 0o711) // QEMU (the qemu user) passes through to its VM folder
 }
 
 // StoreRoot returns the validated folder for VMs on the chosen storage.
@@ -378,6 +346,8 @@ func storeName(kind string) string {
 	return strings.ToUpper(kind)
 }
 
+func storageID(kind string) (string, bool) { return storage.IDFor(kind) }
+
 func validStore(kind string) bool {
 	_, ok := storage.IDFor(kind)
 	return kind == "ram" || ok
@@ -398,6 +368,8 @@ type Caps struct {
 	SecureBoot   bool            `json:"secure_boot"`
 	TPM          bool            `json:"tpm"`
 	QEMU         bool            `json:"qemu"`
+	Libvirt      bool            `json:"libvirt"`
+	LibvirtError string          `json:"libvirt_error,omitempty"`
 	Net          NetInfo         `json:"net"`
 }
 
@@ -439,6 +411,11 @@ func (m *Manager) Capabilities() Caps {
 	c.UEFI, c.SecureBoot = code != "", sb != ""
 	c.Console = isFile(filepath.Join(m.Paths.NoVNC, "core", "rfb.js"))
 	c.TPM, c.QEMU = isFile(SWTPM), isFile(QEMU)
+	if err := m.libvirtUp(); err != nil {
+		c.LibvirtError = err.Error()
+	} else {
+		c.Libvirt = true
+	}
 	if up, err := uplink(); err == nil {
 		dev, subnet, host := up.Dev, up.Net.String(), up.IP.String()
 		c.Net = NetInfo{Uplink: &dev, Subnet: &subnet, HostIP: &host}
@@ -452,9 +429,10 @@ func (m *Manager) Capabilities() Caps {
 	return c
 }
 
+// folder is one VM's directory on a store.
 type folder struct{ kind, path string }
 
-// dirs lists saved VMs on every available storage.
+// dirs lists VM folders (with a domain.xml) on every available store.
 func (m *Manager) dirs() []folder {
 	var out []folder
 	for _, k := range m.storeKinds() {
@@ -467,65 +445,12 @@ func (m *Manager) dirs() []folder {
 			continue
 		}
 		for _, e := range entries {
-			if NameRE.MatchString(e.Name()) && e.Name() != "iso" && isFile(filepath.Join(base, e.Name(), "vm.json")) {
+			if NameRE.MatchString(e.Name()) && e.Name() != "iso" && isFile(filepath.Join(base, e.Name(), "domain.xml")) {
 				out = append(out, folder{k, filepath.Join(base, e.Name())})
 			}
 		}
 	}
 	return out
-}
-
-func readConfig(dir string) (*Config, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "vm.json"))
-	if err != nil {
-		return nil, err
-	}
-	var c Config
-	if err := json.Unmarshal(data, &c); err != nil {
-		return nil, err
-	}
-	if c.Network.Mode == "" {
-		c.Network.Mode = "nat"
-	}
-	if c.Firmware == "" {
-		c.Firmware = "bios"
-	}
-	if c.OS == "" {
-		c.OS = "linux"
-	}
-	if c.Network.Forwards == nil {
-		c.Network.Forwards = []Forward{}
-	}
-	return &c, nil
-}
-
-func (m *Manager) Load(name string) (*Config, string, error) {
-	for _, f := range m.dirs() {
-		if filepath.Base(f.path) == name {
-			if err := m.trusted(f.path); err != nil {
-				return nil, "", err
-			}
-			c, err := readConfig(f.path)
-			if err != nil {
-				return nil, "", err
-			}
-			c.Name, c.Storage = name, f.kind
-			return c, f.path, nil
-		}
-	}
-	return nil, "", errors.New("No such VM")
-}
-
-func save(c *Config, dir string) error {
-	data, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := filepath.Join(dir, "vm.json.tmp")
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, "vm.json"))
 }
 
 // ---------------------------------------------------------------- ISOs ---
@@ -634,175 +559,15 @@ func randomMAC() string {
 	return fmt.Sprintf("52:54:00:%02x:%02x:%02x", b[0], b[1], b[2])
 }
 
-// Input is what the dashboard sends for create and edit.
-type Input struct {
-	Name      string   `json:"name"`
-	Storage   string   `json:"storage"`
-	DiskGB    *int     `json:"disk_gb"`
-	OS        string   `json:"os"`
-	Firmware  string   `json:"firmware"`
-	CPUs      *int     `json:"cpus"`
-	Memory    *int     `json:"memory"`
-	Autostart *bool    `json:"autostart"`
-	ISO       *string  `json:"iso"`
-	Network   *Network `json:"network"`
-}
-
-// Validate returns a clean config from user input (existing is nil when creating).
-func (m *Manager) Validate(in Input, existing *Config) (*Config, error) {
-	caps := m.Capabilities()
-	var c Config
-	if existing != nil {
-		c = *existing
-	} else {
-		if !NameRE.MatchString(in.Name) || in.Name == "iso" {
-			return nil, errors.New(`Name: lowercase letters, digits and hyphens, up to 31 characters (not "iso").`)
-		}
-		if id, ok := storage.IDFor(in.Storage); ok {
-			in.Storage = id
-		}
-		if !validStore(in.Storage) || !caps.Stores[in.Storage] {
-			return nil, errors.New("Choose available storage: RAM, or a disk with a Linux filesystem mounted under /mnt (Disks → Mount).")
-		}
-		c = Config{Name: in.Name, Storage: in.Storage, Created: time.Now().Unix(), MAC: randomMAC()}
-		disk := 0
-		if in.DiskGB != nil {
-			disk = *in.DiskGB
-		}
-		root, _ := m.StoreRoot(in.Storage)
-		limit := freeBytes(root) / gib
-		if in.Storage == "ram" {
-			limit = min(limit, caps.MemAvailable/2/gib)
-		}
-		limit = max(1, limit)
-		if disk < 1 || int64(disk) > limit || disk > 16384 {
-			return nil, fmt.Errorf("Disk size: 1 to %d GiB on %s.", limit, storeName(in.Storage))
-		}
-		c.DiskGB = disk
-		c.OS = "linux"
-		if in.OS == "windows" {
-			c.OS = "windows"
-		}
-		c.Firmware = "bios"
-		if in.Firmware == "uefi" || c.OS == "windows" {
-			c.Firmware = "uefi"
-		}
-		if c.Firmware == "uefi" && !caps.UEFI {
-			if c.OS == "windows" {
-				return nil, errors.New("UEFI firmware (ovmf) is not installed. Re-run the installer with the vm component.")
-			}
-			return nil, errors.New("UEFI firmware (ovmf) is not installed. Re-run the installer or choose BIOS.")
-		}
-		if c.OS == "windows" {
-			if disk < 32 {
-				return nil, errors.New("Windows needs a disk of at least 32 GiB (Windows 11: 64 GiB).")
-			}
-			c.SecureBoot, c.TPM = caps.SecureBoot, caps.TPM
-		}
-		c.CPUs, c.Memory = 1, 1024
-		c.Network = Network{Mode: "nat", Forwards: []Forward{}}
+// isoRef turns a host path back into "store:name" for the page ("" if it is not a known ISO).
+func (m *Manager) isoRef(path string) string {
+	if path == "" {
+		return ""
 	}
-	if in.CPUs != nil {
-		c.CPUs = *in.CPUs
-	}
-	if in.Memory != nil {
-		c.Memory = *in.Memory
-	}
-	if c.CPUs < 1 || c.CPUs > caps.CPUs {
-		return nil, fmt.Errorf("CPUs: 1 to %d.", caps.CPUs)
-	}
-	maxMem := max(256, int(caps.Memory/mib)-1024)
-	if c.Memory < 128 || c.Memory > maxMem {
-		return nil, fmt.Errorf("Memory: 128 to %d MiB (1 GiB stays reserved for the host, which runs in RAM).", maxMem)
-	}
-	if c.OS == "windows" && c.Memory < 2048 {
-		return nil, errors.New("Windows needs at least 2048 MiB of memory (Windows 11: 4096 MiB).")
-	}
-	if in.Autostart != nil {
-		c.Autostart = *in.Autostart
-	}
-	if c.Autostart && c.Storage == "ram" {
-		return nil, errors.New("VMs in RAM are lost at reboot and cannot start automatically.")
-	}
-	if in.ISO != nil {
-		if *in.ISO != "" && *in.ISO != c.ISO { // a missing, already-attached ISO must not block other edits
-			if _, err := m.ISOPath(*in.ISO); err != nil {
-				return nil, err
-			}
-		}
-		c.ISO = *in.ISO
-	}
-	netIn := c.Network
-	if in.Network != nil {
-		netIn = *in.Network
-	}
-	clean := Network{Mode: netIn.Mode, Forwards: []Forward{}}
-	if clean.Mode == "" {
-		clean.Mode = "nat"
-	}
-	others := map[string]*Config{}
-	for _, f := range m.dirs() {
-		if n := filepath.Base(f.path); n != c.Name {
-			if oc, err := readConfig(f.path); err == nil {
-				others[n] = oc
-			}
+	for _, k := range m.storeKinds() {
+		if dir, err := m.isoDir(k); err == nil && filepath.Dir(path) == dir && ISORE.MatchString(filepath.Base(path)) {
+			return k + ":" + filepath.Base(path)
 		}
 	}
-	switch clean.Mode {
-	case "nat":
-		seen := map[string]bool{}
-		if len(netIn.Forwards) > 16 {
-			netIn.Forwards = netIn.Forwards[:16]
-		}
-		for _, f := range netIn.Forwards {
-			key := f.Proto + ":" + strconv.Itoa(f.Host)
-			if (f.Proto != "tcp" && f.Proto != "udp") || f.Host < 1024 || f.Host > 65535 || f.Guest < 1 || f.Guest > 65535 || reservedPorts[f.Host] || seen[key] {
-				return nil, fmt.Errorf("Port forward %d: use a free host port from 1024 to 65535 (not 9443, 9444, 9445, 9446 or 9447).", f.Host)
-			}
-			seen[key] = true
-			clean.Forwards = append(clean.Forwards, f)
-		}
-		for n, oc := range others {
-			for _, f := range oc.Network.Forwards {
-				if seen[f.Proto+":"+strconv.Itoa(f.Host)] {
-					return nil, fmt.Errorf("A port forward is already used by VM %s.", n)
-				}
-			}
-		}
-	case "bridge":
-		if !caps.Bridge {
-			return nil, errors.New("Bridge br0 does not exist. Create it with: doas sh vm/bridge.sh <ethernet-interface>")
-		}
-	case "routed":
-		if caps.Net.Subnet == nil {
-			return nil, errors.New("No network uplink found.")
-		}
-		_, subnet, _ := net.ParseCIDR(*caps.Net.Subnet)
-		ip := net.ParseIP(netIn.IP).To4()
-		if ip == nil {
-			return nil, errors.New("LAN IP: enter a free address in " + *caps.Net.Subnet)
-		}
-		bcast := make(net.IP, 4)
-		for i := range bcast {
-			bcast[i] = subnet.IP.To4()[i] | ^subnet.Mask[i]
-		}
-		gw := ""
-		if caps.Net.Gateway != nil {
-			gw = *caps.Net.Gateway
-		}
-		if !subnet.Contains(ip) || ip.Equal(subnet.IP) || ip.Equal(bcast) || ip.String() == *caps.Net.HostIP || ip.String() == gw {
-			return nil, fmt.Errorf("LAN IP must be a free address in %s, not the server or router.", subnet)
-		}
-		for n, oc := range others {
-			if oc.Network.IP == ip.String() {
-				return nil, fmt.Errorf("%s is already assigned to VM %s.", ip, n)
-			}
-		}
-		clean.IP = ip.String()
-	case "none":
-	default:
-		return nil, errors.New("Unknown network mode.")
-	}
-	c.Network = clean
-	return &c, nil
+	return "file:" + path
 }

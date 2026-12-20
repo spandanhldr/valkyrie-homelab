@@ -558,7 +558,11 @@ async def file_upload(request: Request, dir: str = "", name: str = "", replace: 
 
 # ------------------------------------------------------------------- VMs ---
 VM_NAME = __import__("re").compile(r"[a-z0-9][a-z0-9-]{0,30}")
-VM_ACTIONS = {"start", "shutdown", "stop", "reset", "edit", "delete"}
+VM_POWER = {"start", "shutdown", "reboot", "stop", "reset", "pause", "resume"}
+# Actions with a JSON body, and their size limits. The agent validates every field.
+VM_BODY = {"delete": 1024, "hardware": 256 * 1024, "xml": (1 << 20) + 8192, "firewall": 128 * 1024,
+           "snapshots": 4096, "media": 1024, "clone": 1024}
+VM_SECTIONS = {"hardware", "xml", "firewall", "snapshots"}
 
 
 @app.get("/v1/vms")
@@ -576,17 +580,30 @@ async def vm_create(request: Request):
     return {"ok": True}
 
 
+@app.get("/v1/vms/job")
+def vm_job():
+    return agent.require("GET", "/v1/vms/job", timeout=10)
+
+
+@app.get("/v1/vms/{name}/{section}")
+def vm_section(name: str, section: str):
+    if not VM_NAME.fullmatch(name) or section not in VM_SECTIONS:
+        return fail(404, "Unknown section.")
+    return agent.require("GET", f"/v1/vms/{name}/{section}", timeout=30)
+
+
 @app.post("/v1/vms/{name}/{action}")
 async def vm_action(name: str, action: str, request: Request):
-    if not VM_NAME.fullmatch(name) or action not in VM_ACTIONS:
+    if not VM_NAME.fullmatch(name) or (action not in VM_POWER and action not in VM_BODY):
         return fail(404, "Unknown action.")
     try:
-        data = await read_json(request, 65536) if action in ("edit", "delete") else None
+        data = await read_json(request, VM_BODY[action]) if action in VM_BODY else {}
     except ValueError as exc:
         return fail(400, str(exc))
-    await asyncio.to_thread(agent.require, "POST", f"/v1/vms/{name}/{action}", data if data is not None else {}, timeout=60)
+    timeout = 150 if action in ("start", "hardware", "xml") else 60
+    result = await asyncio.to_thread(agent.require, "POST", f"/v1/vms/{name}/{action}", data, timeout=timeout)
     INVENTORY['vms'] = await asyncio.to_thread(vm_status)
-    return {"ok": True}
+    return result
 
 
 @app.post("/v1/isos/{action}")

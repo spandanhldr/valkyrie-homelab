@@ -13,170 +13,247 @@ func testManager(t *testing.T) *Manager {
 	os.Chmod(d, 0o755)
 	m := New()
 	m.Paths = Paths{Run: filepath.Join(d, "run"), Disks: storage.Finder{Root: filepath.Join(d, "mnt")}, Mounts: filepath.Join(d, "mounts"),
-		LANIPFile: filepath.Join(d, "ip"), Owner: uint32(os.Getuid())}
-	os.MkdirAll(m.Paths.RAMStore(), 0o700)
+		LANIPFile: filepath.Join(d, "ip"), SWTPM: filepath.Join(d, "swtpm"), Owner: uint32(os.Getuid())}
+	os.MkdirAll(m.Paths.RAMStore(), 0o711)
 	os.WriteFile(m.Paths.Mounts, []byte("valkyrie-vm-ram "+m.Paths.RAMStore()+" tmpfs rw 0 0\n"), 0o600)
 	os.WriteFile(m.Paths.LANIPFile, []byte("192.168.1.100\n"), 0o600)
-	m.drop = []string{"-run-with", "user=valvm"}
 	return m
 }
 
-func ptr[T any](v T) *T { return &v }
-
-func TestValidate(t *testing.T) {
-	m := testManager(t)
-	good := Input{Name: "web", Storage: "ram", DiskGB: ptr(1), CPUs: ptr(1), Memory: ptr(512)}
-	c, err := m.Validate(good, nil)
+func TestXMLRoundTrip(t *testing.T) {
+	src := `<domain type='kvm' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
+  <name>web</name>
+  <metadata><valkyrie:vm xmlns:valkyrie="https://valkyrie.local/xmlns/vm/1"><valkyrie:storage>ram</valkyrie:storage></valkyrie:vm>
+    <other:keep xmlns:other="urn:x"><other:a b="1 &amp; 2"/></other:keep></metadata>
+  <devices><disk type='file' device='disk'><source file='/a b/c&lt;d.qcow2'/><target dev='vda' bus='virtio'/><custom-thing x='y'/></disk></devices>
+  <qemu:commandline><qemu:arg value='-foo'/></qemu:commandline>
+</domain>`
+	n, err := ParseXML([]byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Firmware != "bios" || c.Network.Mode != "nat" || !strings.HasPrefix(c.MAC, "52:54:00:") {
-		t.Fatalf("%+v", c)
-	}
-	bad := []Input{
-		{Name: "../x", Storage: "ram", DiskGB: ptr(1)},
-		{Name: "iso", Storage: "ram", DiskGB: ptr(1)},
-		{Name: "x", Storage: "ssd", DiskGB: ptr(1)}, // SSD not mounted
-		{Name: "x", Storage: "ram", DiskGB: ptr(0)},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), CPUs: ptr(9999)},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), Memory: ptr(64)},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), Autostart: ptr(true)},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), ISO: ptr("ram:../../etc/shadow.iso")},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), ISO: ptr("ram:missing.iso")},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), Network: &Network{Mode: "nat", Forwards: []Forward{{"tcp", 9446, 80}}}},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), Network: &Network{Mode: "nat", Forwards: []Forward{{"tcp", 80, 80}}}},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), Network: &Network{Mode: "nat", Forwards: []Forward{{"sctp", 8080, 80}}}},
-		{Name: "x", Storage: "ram", DiskGB: ptr(1), Network: &Network{Mode: "macvtap"}},
-	}
-	for _, in := range bad {
-		if _, err := m.Validate(in, nil); err == nil {
-			t.Errorf("accepted %+v", in)
+	out := n.String()
+	for _, want := range []string{`xmlns:qemu="http://libvirt.org/schemas/domain/qemu/1.0"`, `<qemu:arg value="-foo"/>`, `<other:a b="1 &amp; 2"/>`,
+		`file="/a b/c&lt;d.qcow2"`, `<custom-thing x="y"/>`, `<valkyrie:storage>ram</valkyrie:storage>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in\n%s", want, out)
 		}
 	}
-	// A forward already used by another VM is refused.
-	base := m.Paths.RAMStore()
-	os.Mkdir(filepath.Join(base, "other"), 0o700)
-	save(&Config{Name: "other", CPUs: 1, Memory: 512, Network: Network{Mode: "nat", Forwards: []Forward{{"tcp", 8080, 80}}}}, filepath.Join(base, "other"))
-	in := good
-	in.Network = &Network{Mode: "nat", Forwards: []Forward{{"tcp", 8080, 80}}}
-	if _, err := m.Validate(in, nil); err == nil || !strings.Contains(err.Error(), "other") {
-		t.Fatalf("duplicate forward: %v", err)
+	again, err := ParseXML([]byte(out))
+	if err != nil || again.String() != out {
+		t.Fatalf("not stable: %v", err)
+	}
+	if readMeta(n).Storage != "ram" {
+		t.Fatal("metadata")
+	}
+	for _, bad := range []string{`<!DOCTYPE x [<!ENTITY a "b">]><domain/>`, `<a><b></a>`, `<a/><b/>`, ``} {
+		if _, err := ParseXML([]byte(bad)); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
 	}
 }
 
-func TestLoadKeepsOldFormat(t *testing.T) {
-	m := testManager(t)
-	dir := filepath.Join(m.Paths.RAMStore(), "test")
-	os.Mkdir(dir, 0o700)
-	// vm.json as written by the earlier Python manager.
-	os.WriteFile(filepath.Join(dir, "vm.json"), []byte(`{"name":"test","created":1,"mac":"52:54:00:aa:bb:cc","disk_gb":20,"os":"windows","firmware":"uefi","secure_boot":true,"tpm":true,"cpus":2,"memory":4096,"autostart":false,"iso":"ssd:win11.iso","network":{"mode":"nat","forwards":[{"proto":"tcp","host":3389,"guest":3389}],"ip":""}}`), 0o600)
-	c, d, err := m.Load("test")
-	if err != nil || d != dir || c.OS != "windows" || !c.TPM || c.Storage != "ram" || c.Network.Forwards[0].Host != 3389 {
-		t.Fatalf("%v %+v", err, c)
-	}
-	list := m.List()
-	if len(list) != 1 || list[0].State != "stopped" || list[0].ISO != "ssd:win11.iso" {
-		t.Fatalf("%+v", list)
+func TestLetters(t *testing.T) {
+	for i, want := range map[int]string{0: "a", 25: "z", 26: "aa", 27: "ab"} {
+		if got := letters(i); got != want {
+			t.Errorf("%d: %s", i, got)
+		}
 	}
 }
 
-func TestCommand(t *testing.T) {
+var testCaps = Caps{KVM: true, CPUs: 8, Memory: 16 << 30, UEFI: true, SecureBoot: true, TPM: true, IOMMU: true, Bridge: true, Stores: map[string]bool{"ram": true}}
+
+func TestApplyAndRead(t *testing.T) {
 	m := testManager(t)
-	isoDir := filepath.Join(m.Paths.RAMStore(), "iso")
-	os.Mkdir(isoDir, 0o700)
-	os.WriteFile(filepath.Join(isoDir, "alpine.iso"), []byte("x"), 0o600)
-	c := &Config{Name: "web", CPUs: 2, Memory: 1024, Firmware: "bios", OS: "linux", ISO: "ram:alpine.iso", MAC: "52:54:00:01:02:03"}
-	args, _, err := m.Command(c, "/vms/web", "/run/s/web", []string{"-netdev", "user,id=n0"})
+	dir := t.TempDir()
+	hw := preset(CreateInput{Name: "win", OS: "windows", CPUs: 4, Memory: 8192, DiskGB: 64, Storage: "ram"}, testCaps)
+	if err := m.checkHardware(hw, testCaps, false); err != nil {
+		t.Fatal(err)
+	}
+	dom := skeleton("win", true)
+	meta := &Meta{Storage: "ram", NICs: map[string]*NICMeta{}, Firewall: Firewall{PolicyIn: "accept", PolicyOut: "accept"}}
+	p, err := m.apply(dom, hw, dir, meta, testCaps, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	joined := strings.Join(args, " ")
-	for _, want := range []string{"-run-with user=valvm", "-sandbox on,obsolete=deny,spawn=deny,resourcecontrol=deny",
-		"file=/vms/web/disk.qcow2,format=qcow2", "-vnc unix:/run/s/web/vnc.sock", "file=" + filepath.Join(isoDir, "alpine.iso") + ",media=cdrom",
-		"-smp 2,sockets=1,cores=2,threads=1", "-m 1024", "-nodefaults"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("missing %q in %s", want, joined)
+	if len(p.create) != 1 || p.create[0].path != filepath.Join(dir, "disk.qcow2") || p.create[0].gb != 64 {
+		t.Fatalf("create %+v", p.create)
+	}
+	x := dom.String()
+	for _, want := range []string{`<loader readonly="yes" type="pflash" secure="yes">`, `<nvram template=`, `<smm state="on"/>`,
+		`<target dev="sda" bus="sata"/>`, `<target dev="sdb" bus="sata"/>`, `<model type="e1000e"/>`, `<tpm model="tpm-crb">`,
+		`<hyperv mode="custom">`, `<clock offset="localtime">`, `<boot order="1"/>`, `<input type="tablet" bus="usb"/>`,
+		`<source network="valkyrie"/>`, `<topology sockets="1" dies="1" cores="4" threads="1"/>`, `<memory unit="MiB">8192</memory>`} {
+		if !strings.Contains(x, want) {
+			t.Errorf("missing %s", want)
 		}
 	}
-	c.ISO = "ram:gone.iso"
-	if _, _, err := m.Command(c, "/vms/web", "/run/s/web", nil); err == nil {
-		t.Error("missing ISO accepted")
+	// Reading it back gives the same model; a user's own element survives later edits.
+	dom.Find("devices").Add(El("watchdog", "model", "itco", "action", "reset"))
+	got := m.hardware(dom)
+	if got.OS != "windows" || got.Firmware != "uefi" || !got.SecureBoot || !got.TPM || got.CPU.Cores != 4 || got.Memory != 8192 ||
+		len(got.Disks) != 2 || got.Disks[0].Bus != "sata" || got.Disks[1].Device != "cdrom" || len(got.NICs) != 1 || got.NICs[0].Mode != "nat" {
+		t.Fatalf("%+v", got)
 	}
-	c.ISO, c.OS = "", "windows"
-	args, _, _ = m.Command(c, "/vms/web", "/run/s/web", nil)
-	if j := strings.Join(args, " "); !strings.Contains(j, "ide-hd,drive=disk0") || !strings.Contains(j, "-rtc base=localtime") {
-		t.Errorf("windows profile: %s", j)
+	mac := got.NICs[0].MAC
+	// Edit: virtio disk, second NIC on the internal network, CPU topology, no TPM.
+	got.Disks[0].ID, got.Disks[0].Bus, got.Disks[0].SizeGB = "sda", "virtio", 0
+	got.Disks = append(got.Disks, Disk{Device: "disk", Bus: "scsi", SizeGB: 10, Cache: "none", IO: "native"})
+	got.NICs = append(got.NICs, NIC{Model: "virtio", Mode: "internal", LinkUp: true})
+	got.CPU = CPU{Sockets: 2, Cores: 2, Threads: 2, Mode: "host-model"}
+	got.TPM, got.SecureBoot = false, false
+	if err := m.checkHardware(got, testCaps, false); err != nil {
+		t.Fatal(err)
+	}
+	p, err = m.apply(dom, got, dir, readMeta(dom), testCaps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x = dom.String()
+	for _, want := range []string{`<target dev="vda" bus="virtio"/>`, `<target dev="sdb" bus="scsi"/>`, `<controller type="scsi" model="virtio-scsi"/>`,
+		`<source network="valkyrie-internal"/>`, `<watchdog model="itco" action="reset"/>`, `<vcpu placement="static">8</vcpu>`, `address="` + mac + `"`} {
+		if !strings.Contains(x, want) {
+			t.Errorf("after edit, missing %s", want)
+		}
+	}
+	if strings.Contains(x, "<tpm") || strings.Contains(x, "secure=") || strings.Contains(x, "<smm") {
+		t.Error("TPM or Secure Boot left over")
+	}
+	if len(p.create) != 1 || p.create[0].path != filepath.Join(dir, "disk-2.qcow2") || len(p.deletes) != 1 {
+		t.Fatalf("pending %+v (Secure Boot change recreates nvram)", p)
+	}
+	// Removing a disk can delete its file only inside the VM folder.
+	got = m.hardware(dom)
+	got.Disks = got.Disks[1:]
+	got.DeleteFiles = []string{"vda"}
+	p, err = m.apply(dom, got, dir, readMeta(dom), testCaps, false)
+	if err != nil || len(p.deletes) != 1 || p.deletes[0] != filepath.Join(dir, "disk.qcow2") {
+		t.Fatalf("%v %+v", err, p)
+	}
+	if _, err := m.apply(dom.Clone(), got, dir, readMeta(dom), testCaps, true); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestISOPrecheck(t *testing.T) {
+func TestCheckHardware(t *testing.T) {
 	m := testManager(t)
-	for _, c := range []struct {
-		kind, name string
-		size       int64
-	}{{"ram", "../x.iso", 10}, {"ram", "x.img", 10}, {"nfs", "x.iso", 10}, {"ram", "x.iso", 0}, {"ram", "x.iso", 65 << 30}, {"ssd", "x.iso", 10}} {
-		if _, err := m.ISOPrecheck(c.kind, c.name, c.size); err == nil {
-			t.Errorf("accepted %+v", c)
+	good := func() *Hardware {
+		return preset(CreateInput{Name: "x", CPUs: 2, Memory: 1024, DiskGB: 10, Storage: "ram"}, testCaps)
+	}
+	noKVM := testCaps
+	noKVM.KVM = false
+	cases := map[string]func(h *Hardware){
+		"cpu topology":       func(h *Hardware) { h.CPU.Sockets = 0 },
+		"too many cpus":      func(h *Hardware) { h.CPU.Cores = 999 },
+		"cpu model":          func(h *Hardware) { h.CPU.Mode, h.CPU.Model = "custom", "a b; rm" },
+		"memory":             func(h *Hardware) { h.Memory = 64 },
+		"bus":                func(h *Hardware) { h.Disks[0].Bus = "nvme0" },
+		"cdrom virtio":       func(h *Hardware) { h.Disks[1].Bus = "virtio" },
+		"cache":              func(h *Hardware) { h.Disks[0].Cache = "fast" },
+		"native io":          func(h *Hardware) { h.Disks[0].IO = "native" },
+		"serial":             func(h *Hardware) { h.Disks[0].Serial = "a b" },
+		"duplicate boot":     func(h *Hardware) { h.Disks[1].Boot = 1 },
+		"iso path":           func(h *Hardware) { h.Disks[1].ISO = "ram:../../etc/shadow.iso" },
+		"mac":                func(h *Hardware) { h.NICs[0].MAC = "zz" },
+		"nic mode":           func(h *Hardware) { h.NICs[0].Mode = "macvtap" },
+		"pci address":        func(h *Hardware) { h.HostDevs = []HostDev{{Type: "pci", Address: "../../x"}} },
+		"usb id":             func(h *Hardware) { h.HostDevs = []HostDev{{Type: "usb", Vendor: "046d", Product: "x"}} },
+		"video":              func(h *Hardware) { h.Video = "voodoo" },
+		"tablet without usb": func(h *Hardware) { h.USB = "none" },
+		"autostart in ram":   func(h *Hardware) { h.Autostart = true },
+		"secure boot pc":     func(h *Hardware) { h.Firmware, h.SecureBoot, h.Machine = "uefi", true, "pc" },
+	}
+	for name, change := range cases {
+		h := good()
+		change(h)
+		if err := m.checkHardware(h, testCaps, false); err == nil {
+			t.Errorf("%s accepted", name)
 		}
 	}
-	if err := m.UploadISO("ram", "small.iso", 3, strings.NewReader("abc")); err != nil {
-		t.Fatal(err)
+	h := good()
+	if err := m.checkHardware(h, noKVM, false); err == nil {
+		t.Error("host-passthrough without KVM accepted")
 	}
-	if isos := m.ISOs(); len(isos) != 1 || isos[0].ID != "ram:small.iso" || isos[0].Size != 3 {
-		t.Fatalf("%+v", isos)
-	}
-	if err := m.UploadISO("ram", "short.iso", 10, strings.NewReader("abc")); err == nil {
-		t.Fatal("short upload accepted")
-	}
-	if err := m.DeleteISO("ram:small.iso"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestTapName(t *testing.T) {
-	if n := TapName("web"); !tapRE.MatchString(n) || len(n) > 15 {
-		t.Fatalf("bad tap name %q", n)
-	}
-}
-
-func TestDiskStores(t *testing.T) {
-	m := testManager(t)
-	mnt := m.Paths.Disks.Root
-	for _, n := range []string{"ssd", "media", "stick"} {
-		os.MkdirAll(filepath.Join(mnt, n), 0o755)
-	}
-	os.WriteFile(m.Paths.Mounts, []byte("valkyrie-vm-ram "+m.Paths.RAMStore()+" tmpfs rw 0 0\n"+
-		"/dev/sda1 "+mnt+"/ssd ext4 rw 0 0\n/dev/nvme0n1p1 "+mnt+"/media xfs rw 0 0\n/dev/sdb1 "+mnt+"/stick vfat rw 0 0\n"), 0o600)
-	caps := m.Capabilities()
-	if !caps.Stores["ram"] || !caps.Stores["disk:ssd"] || !caps.Stores["disk:media"] || caps.Stores["disk:stick"] || len(caps.StoreList) != 4 {
-		t.Fatalf("%+v", caps.Stores)
-	}
-	// A VM on a named disk; ISOs keep working with the old "ssd:" references.
-	if err := m.Create(Input{Name: "nas", Storage: "disk:media", DiskGB: ptr(1)}); err != nil && !strings.Contains(err.Error(), "qemu-img") {
-		t.Fatal(err)
-	}
-	if err := m.Create(Input{Name: "bad", Storage: "disk:stick", DiskGB: ptr(1)}); err == nil {
-		t.Fatal("VM on a FAT disk accepted")
-	}
-	iso := filepath.Join(mnt, "ssd", "valkyrie-vms", "iso")
-	os.MkdirAll(iso, 0o755)
-	os.WriteFile(filepath.Join(iso, "alpine.iso"), []byte("x"), 0o644)
-	for _, ref := range []string{"ssd:alpine.iso", "disk:ssd:alpine.iso"} {
-		if p, err := m.ISOPath(ref); err != nil || p != filepath.Join(iso, "alpine.iso") {
-			t.Errorf("%s: %q %v", ref, p, err)
-		}
-	}
-	if _, err := m.ISOPath("disk:../x:alpine.iso"); err == nil {
-		t.Error("bad store accepted")
-	}
-	found := false
-	for _, i := range m.ISOs() {
-		found = found || i.ID == "disk:ssd:alpine.iso"
-	}
-	if !found {
-		t.Errorf("%+v", m.ISOs())
-	}
-	if _, err := m.ISOPrecheck("disk:media", "new.iso", 10); err != nil {
+	h.CPU.Mode = "maximum"
+	if err := m.checkHardware(h, noKVM, false); err != nil {
 		t.Error(err)
+	}
+	// IDE on q35 becomes SATA.
+	h = good()
+	h.Disks[1].Bus = "ide"
+	if err := m.checkHardware(h, testCaps, false); err != nil || h.Disks[1].Bus != "sata" {
+		t.Fatal(err, h.Disks[1].Bus)
+	}
+}
+
+func TestFirewall(t *testing.T) {
+	fw := Firewall{Enabled: true, PolicyIn: "drop", PolicyOut: "accept", AntiSpoof: true, Rules: []Rule{
+		{Enabled: true, Dir: "in", Action: "accept", Proto: "tcp", Port: "22", Addr: "192.168.1.0/24", Comment: "ssh from LAN"},
+		{Enabled: true, Dir: "in", Action: "accept", Proto: "tcp", Port: "8000:8100"},
+		{Enabled: false, Dir: "in", Action: "accept", Proto: "udp", Port: "53"},
+		{Enabled: true, Dir: "out", Action: "reject", Proto: "all", Addr: "10.0.0.5"},
+	}}
+	if err := CheckFirewall(&fw); err != nil {
+		t.Fatal(err)
+	}
+	x := filterXML("web", fw)
+	for _, want := range []string{`name="valkyrie-vm-web"`, `<filterref filter="clean-traffic"/>`,
+		`<tcp srcipaddr="192.168.1.0" srcipmask="24" dstportstart="22" comment="ssh from LAN"/>`,
+		`dstportstart="8000" dstportend="8100"`, `<rule action="reject" direction="out" priority="203">`, `<all dstipaddr="10.0.0.5" dstipmask="32"/>`,
+		`<all state="ESTABLISHED,RELATED"/>`, `<rule action="drop" direction="in" priority="1000">`, `<all-ipv6/>`} {
+		if !strings.Contains(x, want) {
+			t.Errorf("missing %s in\n%s", want, x)
+		}
+	}
+	if strings.Contains(x, "53") {
+		t.Error("disabled rule present")
+	}
+	if off := filterXML("web", Firewall{}); strings.Contains(off, "<rule") {
+		t.Error("disabled firewall has rules")
+	}
+	for _, bad := range []Rule{{Dir: "up", Action: "accept", Proto: "tcp"}, {Dir: "in", Action: "allow", Proto: "tcp"},
+		{Dir: "in", Action: "accept", Proto: "icmp", Port: "22"}, {Dir: "in", Action: "accept", Proto: "tcp", Port: "70000"},
+		{Dir: "in", Action: "accept", Proto: "tcp", Addr: "evil"}, {Dir: "in", Action: "accept", Proto: "tcp", Comment: "a\nb"}} {
+		f := Firewall{Rules: []Rule{bad}}
+		if CheckFirewall(&f) == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestMetaRoundTrip(t *testing.T) {
+	dom := skeleton("x", false)
+	m := &Meta{Storage: "disk:data", OS: "windows", Autostart: true, Created: 5,
+		NICs:     map[string]*NICMeta{"52:54:00:aa:bb:cc": {Mode: "nat", IP: "10.73.0.10", Forwards: []Forward{{"tcp", 2222, 22}}, Firewall: true}},
+		Firewall: Firewall{Enabled: true, PolicyIn: "drop", PolicyOut: "accept", Rules: []Rule{{Enabled: true, Dir: "in", Action: "accept", Proto: "tcp", Port: "22", Comment: `a "b" <c>`}}}}
+	writeMeta(dom, m)
+	writeMeta(dom, m) // replaces, never duplicates
+	back, err := ParseXML([]byte(dom.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readMeta(back)
+	nm := got.NICs["52:54:00:aa:bb:cc"]
+	if got.Storage != "disk:data" || got.OS != "windows" || !got.Autostart || nm == nil || nm.IP != "10.73.0.10" || len(nm.Forwards) != 1 ||
+		!got.Firewall.Enabled || got.Firewall.Rules[0].Comment != `a "b" <c>` || strings.Count(dom.String(), "valkyrie:vm ") != 1 {
+		t.Fatalf("%+v %+v", got, nm)
+	}
+}
+
+func TestISOPaths(t *testing.T) {
+	m := testManager(t)
+	dir := filepath.Join(m.Paths.RAMStore(), "iso")
+	os.MkdirAll(dir, 0o711)
+	os.WriteFile(filepath.Join(dir, "x.iso"), []byte("x"), 0o600)
+	if p, err := m.ISOPath("ram:x.iso"); err != nil || p != filepath.Join(dir, "x.iso") || m.isoRef(p) != "ram:x.iso" {
+		t.Fatal(p, err)
+	}
+	for _, bad := range []string{"ram:../x.iso", "ram:x", "nope:x.iso", "ram:missing.iso"} {
+		if _, err := m.ISOPath(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if m.isoRef("/etc/passwd") != "file:/etc/passwd" {
+		t.Error("unknown file")
 	}
 }

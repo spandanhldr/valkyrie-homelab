@@ -30,7 +30,7 @@ The guides below explain each part in depth, and how to do it by hand.
 | [03 · Homepage](docs/03-homepage.md) | Dashboard pages: install and update from your source copy, live resources, navigation, app cards. |
 | [Core services](alpine/core/README.md) | System agent and Backend API: what they do, install, verify, migration from the old services, troubleshooting. |
 | [04 · Console, Docker install, terminal and power](alpine/console/README.md) | HTTPS sign-in, session security, Compose installs on RAM/USB/SSD, reboot restore, terminal, reboot and power-off. |
-| [Virtual machines](alpine/vm/README.md) | QEMU/KVM, Windows, networking modes, browser console. |
+| [Virtual machines](alpine/vm/README.md) | libvirt/QEMU/KVM, Windows, hardware editor, networking, firewall, passthrough, snapshots, clone, XML, browser console. |
 | [06 · Disk management](docs/06-disk-management.md) | The Disks page: safeguards, every operation, preparing an SSD, troubleshooting. |
 | [07 · File manager](docs/07-file-manager.md) | Browsing the whole server, Open as root (password, time limit, safeguards, log), RAM and lbu. |
 | [08 · File sharing](docs/08-file-sharing.md) | SMB shares for Windows, macOS, Linux and phones: share users, per-user read/write, guests, connecting, security. |
@@ -67,7 +67,7 @@ These values only appear in the examples. Your server can use any hostname, admi
 | Files | [#files](https://valkyrie.local/#files) | The whole server as the admin user (opens in the home folder), and **Open as root** with the password: previews, copy/move, drag-and-drop folder uploads, downloads ([guide](docs/07-file-manager.md)) |
 | Shares | [#shares](https://valkyrie.local/#shares) | SMB file sharing (Samba, TCP 445, LAN only): share users with their own passwords, per-user read-only or read & write, optional guest read; *Share on the network…* in Files; live connections, also on the Overview ([guide](docs/08-file-sharing.md)) |
 | Disks | [#disks](https://valkyrie.local/#disks) | GPT/MBR tables, partitions (types, names, flags, primary/extended/logical), format, resize, labels, checks, mount (also at boot), SMART health; boot disk protected ([guide](docs/06-disk-management.md)) |
-| Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
+| Virtual machines | [#vms](https://valkyrie.local/#vms) | libvirt QEMU/KVM: ISO upload, browser console; per VM a hardware editor (CPU type/topology, disks, NICs, PCI/USB passthrough), NAT/internal/bridge/routed networking, firewall rules, snapshots, clone and the XML editor ([guide](alpine/vm/README.md)) |
 | Terminal | Header terminal button | tmux shells as admin in tabs, reconnectable, full-window at `#terminal/<name>` ([details](alpine/console/README.md#4-terminal)) |
 | Reboot / power off | Header buttons | Each asks for the password again |
 
@@ -90,7 +90,7 @@ flowchart TD
 
 - **Django** serves only HTML pages and static files. The browser calls the API directly through the gateway.
 - **Backend API** (unprivileged `valapi`) collects metrics, discovers apps, keeps app card edits and answers every dashboard request. It cannot touch the host itself.
-- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory and container management, disk management, Compose installs, files and terminal as admin, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
+- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory and container management, disk management, Compose installs, files and terminal as admin, VMs through libvirt (QEMU runs as `qemu`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
 - **Homepage releases** are packed by the installer from your source copy and left on the boot USB. The agent health-checks a new release, keeps the last two and keeps the running one if the new one fails. Nothing is downloaded automatically; everything is installed only by you, over SSH ([core](alpine/core/README.md)).
 
 Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Shares, Docker install, Containers, Virtual machines and Disks and can collapse to an icon rail ([navigation](docs/03-homepage.md#collapsible-navigation)).

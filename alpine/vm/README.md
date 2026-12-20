@@ -1,23 +1,32 @@
-# Virtual machines (QEMU/KVM)
+# Virtual machines (libvirt · QEMU/KVM)
 
 [Home](../../README.md) · [Installer](../README.md) · [Operations](../../docs/05-operations.md)
 
-Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM tab or Proxmox. You create a VM from an installer ISO, install the OS through a console in your browser, and the dashboard shows running VMs on its overview page.
+Valkyrie runs full virtual machines next to Docker containers, like Proxmox or virt-manager. You create a VM from an installer ISO, install the OS through a console in your browser, and tune everything afterwards on the VM's **Manage** page.
 
 - **Open:** dashboard sidebar → **Virtual machines** (`https://<hostname>.local/#vms`).
-- **Engine:** QEMU with KVM hardware acceleration, falling back to (slow) software emulation when VT-x/AMD-V is off.
+- **Engine:** libvirt with QEMU and KVM hardware acceleration (software emulation when VT-x/AMD-V is off). Each VM is a real libvirt domain: its full XML can be edited like in virt-manager.
+- **Manage page per VM:** *Summary*, *Hardware* (CPU type and topology, memory, machine, firmware, several disks and CD/DVD drives with bus/cache/I-O/size, several network cards, PCI and USB passthrough, display, sound, USB, guest agent), *Firewall* (rules per VM and card), *Snapshots* (with memory, revert, delete), *XML*, plus **Clone** and **Delete**.
 - **Storage:** VM disks (qcow2, thin-provisioned) and ISOs on any data disk mounted under `/mnt` (persistent) or in RAM (throwaway test VMs).
-- **Networking, chosen per VM:** NAT with port forwards, a bridge on Ethernet, or a routed LAN IP that also works over Wi-Fi.
-- **Windows 10/11 ready:** a Windows profile with UEFI, Secure Boot, TPM 2.0 and devices whose drivers ship with Windows.
+- **Networking per card:** NAT with port forwards, an internal VM-only network, a bridge on Ethernet, or a routed LAN IP that also works over Wi-Fi.
+- **Windows 10/11 ready:** UEFI, Secure Boot, TPM 2.0 (state kept with the VM) and devices whose drivers ship with Windows.
 
 ## Contents
 
 - [Install](#install)
+- [Upgrading from the earlier VM manager](#upgrading-from-the-earlier-vm-manager)
 - [CPU virtualization (VT-x / AMD-V) and IOMMU](#cpu-virtualization-vt-x--amd-v-and-iommu)
 - [Prepare a disk](#prepare-a-disk)
 - [Create your first VM](#create-your-first-vm)
 - [Windows 10 and 11](#windows-10-and-11)
-- [Networking modes](#networking-modes)
+- [The Manage page](#the-manage-page)
+- [Hardware](#hardware)
+- [Networking](#networking)
+- [Firewall](#firewall)
+- [PCI and USB passthrough](#pci-and-usb-passthrough)
+- [Snapshots](#snapshots)
+- [Clone](#clone)
+- [XML editor](#xml-editor)
 - [Everyday use](#everyday-use)
 - [Security model](#security-model)
 - [Files and services](#files-and-services)
@@ -25,30 +34,42 @@ Valkyrie runs full virtual machines next to Docker containers, like Unraid's VM 
 
 ## Install
 
-VMs are run by the system agent (component `core`). The installer component `vm` prepares the host for them: KVM, QEMU, firmware, TPM and the browser console. It needs `core` first.
-
-**On your PC**, copy the current `alpine/` folder to the server, then **on the server over SSH**:
+The installer component `vm` installs libvirt and prepares the host; the system agent (component `core`) manages the VMs. Run it on the server over SSH:
 
 ```sh
-ssh admin@192.168.1.100 "mkdir /tmp/valkyrie-source"
-scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent admin@192.168.1.100:/tmp/valkyrie-source/
-ssh admin@192.168.1.100
-doas sh /tmp/valkyrie-source/alpine/install.sh
+wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
 ```
 
-Tick **vm** in the component checklist (or its *update* line if it is already installed; with `--plain`, answer `y`). The installer:
+Tick **vm** (or its *update* line), and also the *update* lines for **core** and **homepage** if they are installed from an older revision. The installer:
 
 1. checks VT-x/AMD-V and loads KVM (saved for every boot);
 2. offers to enable IOMMU on the boot USB (see below);
-3. installs `qemu-system-x86_64`, `qemu-img`, `ovmf` (UEFI and Secure Boot firmware), `swtpm` (virtual TPM 2.0), `novnc` (browser console), `dnsmasq`, `iproute2` and `iptables`;
-4. creates the unprivileged `valvm` account that QEMU runs as;
-5. saves everything to the boot USB. There is no separate VM service or port: the agent checks KVM, UEFI, TPM and noVNC on every request, so the new capabilities appear without a restart.
+3. installs `libvirt-daemon`, `libvirt-qemu`, `libvirt-common-drivers` (networks and nwfilter firewall), `libvirt-client` (`virsh`), `qemu-system-x86_64`, `qemu-img`, `dnsmasq`, `iptables`, `ip6tables`, `ebtables`, and if available `ovmf` (UEFI/Secure Boot), `swtpm` (TPM 2.0), `novnc` (browser console), `pciutils` and `hwdata-pci` (device names);
+4. makes libvirt run QEMU and the TPM emulator as the unprivileged `qemu` user (`/etc/libvirt/qemu.conf`, between `# valkyrie: begin` and `# valkyrie: end`);
+5. starts `libvirtd` (and `virtlogd`) at boot, loads `vfio-pci` when IOMMU is on, restarts the agent and saves everything to the boot USB.
+
+Check it worked:
+
+```sh
+doas rc-service libvirtd status              # started
+doas virsh -c qemu:///system version         # library and QEMU versions
+doas virsh -c qemu:///system net-list --all  # valkyrie and valkyrie-internal: active
+```
+
+The VM page's top row then shows **libvirt** and what else was found (KVM, IOMMU, disks, bridge).
 
 Unattended: add `vm` to `VALKYRIE_COMPONENTS` in your config file and set `VALKYRIE_IOMMU=yes` or `no`.
 
-Expected result: the sidebar's **Virtual machines** page shows *KVM* (or *Emulated*), UEFI, TPM and Console as available.
+## Upgrading from the earlier VM manager
 
-Servers from before the system agent ran a `valkyrie-vm` service on port 9446. The core component stops it (shutting VMs down cleanly) and the agent uses the same VM folders and `vm.json` files, so existing VMs appear unchanged.
+Before libvirt, Valkyrie started QEMU itself and kept each VM's settings in `vm.json`. Those VMs are **not converted**: they no longer appear on the page, and the installer lists any it finds (`Old VM not used by libvirt: …`). Their disks are untouched. To remove one you no longer need, on the server:
+
+```sh
+ls /mnt/*/valkyrie-vms/                     # find it
+doas rm -r /mnt/<folder>/valkyrie-vms/<old-vm>   # only a folder that has vm.json and no domain.xml
+```
+
+To keep its data, create a new VM and attach the old disk image in the XML editor (`<source file='…/disk.qcow2'/>`), or copy files out of it from a new VM.
 
 ## CPU virtualization (VT-x / AMD-V) and IOMMU
 
@@ -79,19 +100,19 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
 ## Create your first VM
 
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
-2. **Add an installer ISO:** under *Installation media*, pick your disk and choose an `.iso` file (e.g. Ubuntu Server, Debian, Windows). A progress bar shows the upload. For very large files you can instead copy them over SSH:
+2. **Add an installer ISO:** under *Installation media*, pick your disk and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
    ```sh
    scp -O ubuntu-24.04-live-server-amd64.iso admin@192.168.1.100:/tmp/
    ssh admin@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
    ```
-   Note that `/tmp` is RAM on this server, so the file must fit in free memory while it waits there.
-3. **New VM:** name (`ubuntu-server`), storage: your disk, CPUs, memory, disk size (e.g. 2 CPUs, 4096 MiB, 32 GiB), **Boot ISO**, firmware (**BIOS** for most Linux; **UEFI** for Windows 11 and modern installers), network (start with **NAT** and add host `2222` → guest `22` for SSH).
+   `/tmp` is RAM on this server, so the file must fit in free memory while it waits there.
+3. **New VM:** name (`ubuntu-server`), storage (your disk), CPUs, memory, disk size (e.g. 2 CPUs, 4096 MiB, 32 GiB), **Boot ISO**, firmware (**BIOS** for most Linux, **UEFI** for modern installers) and network (**NAT** to start). Everything else is set later on the Manage page.
 4. **Start**, then **Console**: the VM's screen opens full-window in the browser. Install the OS as usual. *Ctrl+Alt+Del* and full-screen buttons are at the top.
-5. After installation: **Shut down**, **Edit** → *Boot ISO: None*, tick *Start automatically when the server boots* if wanted, **Save**, **Start**.
+5. After installation: **Manage** → **Hardware** → CD/DVD *Disc: Empty* (or **Remove** the drive), tick *Start when the server boots* if wanted, **Save hardware**. For SSH, add a port forward under the network card: host `2222` → guest `22`.
 
-From your PC: `ssh -p 2222 user@192.168.1.100` reaches the VM's SSH through the NAT forward.
+From your PC: `ssh -p 2222 user@192.168.1.100` reaches the VM through the NAT forward.
 
-Memory is checked before every start: the host itself runs in RAM, so a VM only starts if its memory plus 256 MiB is free. Memory you give VMs is not available to Docker containers.
+Memory is checked before every start: the host runs in RAM, so a VM only starts if its memory plus 256 MiB is free. Memory you give VMs is not available to Docker containers.
 
 ## Windows 10 and 11
 
@@ -111,26 +132,72 @@ The dialog shows ✓/✗ for UEFI, Secure Boot and TPM 2.0 on your server before
 
 1. Mount a disk ([Prepare a disk](#prepare-a-disk)). A Windows disk does not fit in RAM storage.
 2. Download the Windows ISO from Microsoft and upload it under *Installation media* with your disk selected.
-3. **New VM** → **Windows 10 / 11**, storage: your disk, Boot ISO = the Windows ISO, network **NAT** (add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
+3. **New VM** → **Windows 10 / 11**, storage: your disk, Boot ISO = the Windows ISO, network **NAT** (later add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
 4. **Start.** The console opens by itself. When it shows *Press any key to boot from CD or DVD…*, click into the console and press a key within about 5 seconds. Missed it? Press **Reset** and try again.
-5. Install Windows as usual. Afterwards: **Shut down**, **Edit** → Boot ISO *None*, **Save**, **Start**.
+5. Install Windows as usual. Afterwards: **Shut down**, **Manage → Hardware** → CD/DVD *Disc: Empty*, **Save hardware**, **Start**.
 
 **If Windows 11 setup says "This PC can't run Windows 11"** (shown when TPM or Secure Boot is ✗ on your server): at that screen press <kbd>Shift</kbd>+<kbd>F10</kbd>, type `regedit`, create the key `HKEY_LOCAL_MACHINE\SYSTEM\Setup\LabConfig` and inside it the DWORD values `BypassTPMCheck`, `BypassSecureBootCheck` and `BypassRAMCheck` set to `1`, close regedit and the window, then click back once and continue. Better: re-run the installer's `vm` component so `swtpm` and `ovmf` are installed.
 
 **Optional, later:** for the best disk and network speed you can install the [virtio-win drivers](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) inside Windows. They are not needed to install or run Windows here.
 
-Changing the operating system type after creation is not possible: Windows would no longer find its disk.
+Switching the Windows disk from SATA to VirtIO later needs the virtio-win drivers installed inside Windows first.
 
-## Networking modes
+## The Manage page
 
-| Mode | VM address | Works on | Use when |
+**Manage** on a VM's card opens its page. The power buttons are at the top right: **Start**, **Console**, **Pause**/**Resume**, **Shut down** (ACPI power button), **Reboot**, **Force off** (pull the plug).
+
+| Tab | What it does |
+| --- | --- |
+| **Summary** | State, storage, CPU and memory use, disks, addresses (from DHCP leases and, with the guest agent, from the guest), firewall, snapshots. **Clone…** and **Delete…** |
+| **Hardware** | Everything about the virtual machine; see [Hardware](#hardware) |
+| **Firewall** | Rules per VM, applied at once; see [Firewall](#firewall) |
+| **Snapshots** | Take, revert and delete; see [Snapshots](#snapshots) |
+| **XML** | The libvirt domain XML; see [XML editor](#xml-editor) |
+
+**Changes while the VM runs:** saving the hardware (or XML) of a running VM stores the new configuration; it applies after the VM is **shut down and started again** (a reboot from inside the guest keeps the old one). The VM shows *Changes apply after a restart* until then. Exceptions that apply at once: a bigger disk, swapping or ejecting a CD/DVD (**Apply disc now**), and firewall rules.
+
+## Hardware
+
+| Section | Settings |
+| --- | --- |
+| General | Guest type (Linux/Windows: hints and defaults), description, *Start when the server boots* (not for RAM VMs) |
+| Processor and memory | Sockets × cores × threads; CPU type: **Host (passthrough)** (fastest, needs KVM), **Host model**, **Maximum** (emulation), or a **named model** from the list libvirt reports as usable on this server; memory in MiB |
+| Firmware and machine | Machine **q35** (PCIe, default) or **i440fx**; **BIOS** or **UEFI**, Secure Boot (q35 only), TPM 2.0, boot menu; clock UTC or local time (Windows); Hyper-V enlightenments (Windows) |
+| Drives | Any number of disks and CD/DVD drives. Per drive: bus (VirtIO, SATA, SCSI via virtio-scsi, IDE on i440fx, USB), size (disks grow only; a running VM sees the new size at once), cache, I/O mode, discard (TRIM), read-only, serial, boot order, order (up/down). **Add disk** creates a new qcow2 file in the VM's folder; **Remove** asks whether to delete the image file too |
+| Network cards | Any number. Per card: connection (see [Networking](#networking)), model (VirtIO, Intel e1000e/e1000, Realtek 8139, vmxnet3), firewall on/off, cable connected, PXE boot order, port forwards (NAT). The MAC address is chosen when a card is saved |
+| Host devices | PCI and USB passthrough; see [below](#pci-and-usb-passthrough) |
+| Display and devices | Video (VirtIO GPU, QXL, VGA, Bochs, ramfb, none), browser console on/off, sound (Intel HDA, AC97, USB audio), USB controller (USB 3/2/none), USB tablet (accurate mouse), QEMU guest agent channel |
+
+**Boot order:** every drive, card and PCI device has a number; lower boots first, `0` means never. Each number may be used once.
+
+**Notes:**
+
+- Changing **Secure Boot** resets the UEFI variables (boot entries are rebuilt); Windows usually finds its boot loader again by itself.
+- Changing the **machine type** re-numbers all devices. Linux usually copes; Windows may need repair.
+- **Switching a Windows disk to VirtIO** needs the [virtio-win drivers](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) installed inside Windows first, or Windows stops booting.
+- Disks cannot be added, removed or resized while the VM has snapshots.
+- Without KVM, VMs run as emulation: Valkyrie switches host CPU types to *Maximum* at start.
+
+## Networking
+
+Each network card picks its connection:
+
+| Connection | VM address | Works on | Use when |
 | --- | --- | --- | --- |
-| **NAT + port forwards** | Private (10.0.2.15), reached through the server's IP and the ports you forward | Ethernet and Wi-Fi | Default. Servers you reach on a few ports (SSH, a web app). No host network changes. |
-| **Bridge (own LAN IP)** | Your router gives it an address, like any other device | **Ethernet only**, after creating `br0` once | The VM should look like a separate machine on your LAN (Home Assistant OS, a NAS VM, Windows with network discovery). |
-| **Routed LAN IP (Wi-Fi)** | A free LAN address you choose, handed to the VM by DHCP from the server | Ethernet and **Wi-Fi** | You need a real LAN IP but the server is on Wi-Fi. |
-| **No network** | None | – | Isolated testing. |
+| **NAT** | `10.73.0.10`–`99`, fixed per card (DHCP reservation), shown on the card | Ethernet and Wi-Fi | Default. Services reached through the server's IP and the ports you forward. |
+| **Internal** | `10.74.0.x` by DHCP | – | VMs talk to each other (and the server), never to your LAN or the Internet: lab networks, a database VM behind an app VM. |
+| **Bridge (br0)** | Your router gives it an address, like any other device | **Ethernet only**, after creating `br0` once | The VM should be a separate machine on your LAN (Home Assistant OS, a NAS VM, Windows network discovery). |
+| **Routed LAN IP** | A free LAN address you choose, handed out by DHCP from the server | Ethernet and **Wi-Fi** | A real LAN IP while the server is on Wi-Fi. |
 
-**Why bridge needs Ethernet:** Wi-Fi access points accept only one device address per client, so a Wi-Fi adapter cannot be bridged. *Routed LAN IP* is the standard workaround. The server answers ARP for the VM's address (proxy ARP) and routes its traffic, so other devices reach the VM at its own IP. Pick an address **outside your router's DHCP pool** (e.g. `.150`–`.199` if the router hands out `.100`–`.149`). Limitation: broadcast/multicast discovery (mDNS, DLNA, SSDP) does not cross into or out of a routed VM; use NAT or a bridge for those.
+A VM without network cards is offline.
+
+**How NAT works here:** the libvirt network `valkyrie` (bridge `vkbr0`) runs DHCP/DNS in libvirt's *open* mode, so libvirt adds no firewall rules of its own; the agent adds masquerading and the port forwards in its own iptables chains (`VKVM-FWD`, `VKVM-PRE`, `VKVM-POST`), which also lets traffic pass Docker's `DROP` policy. Port forwards use host ports 1024–65535 except Valkyrie's own, each port once across all VMs. See them with:
+
+```sh
+doas iptables -t nat -S VKVM-PRE
+```
+
+**Routed LAN IP:** Wi-Fi access points accept only one device address per client, so a Wi-Fi adapter cannot be bridged. The server answers ARP for the VM's address (proxy ARP) and routes its traffic, so other devices reach the VM at its own IP. Pick an address **outside your router's DHCP pool** (e.g. `.150`–`.199` if the router hands out `.100`–`.149`). Broadcast/multicast discovery (mDNS, DLNA, SSDP) does not cross into or out of a routed VM; use a bridge for those.
 
 **Create the Ethernet bridge (once):** this changes the server's network. It is safest from the server's own keyboard and screen, but works over SSH thanks to an automatic rollback.
 
@@ -143,61 +210,119 @@ doas sh /tmp/valkyrie-source/alpine/vm/bridge.sh confirm
 
 If you do not confirm within 3 minutes, the previous configuration is restored automatically. The bridge keeps the Ethernet card's MAC address, so your DHCP reservation still applies. Undo later with `doas sh /tmp/valkyrie-source/alpine/vm/bridge.sh remove`.
 
-Docker's firewall normally blocks forwarded traffic; the VM manager adds narrow `ACCEPT` rules for each VM's bridge or tap device while it runs and removes them when it stops.
+
+## Firewall
+
+Each VM has a firewall (libvirt *nwfilter*, filter `valkyrie-vm-<name>`) on the network cards where *Firewall* is ticked. On **Manage → Firewall**:
+
+| Setting | Meaning |
+| --- | --- |
+| Firewall on | Off: everything passes (the filter is empty) |
+| Inbound / Outbound default | **Accept** or **Drop** what no rule matches. *In* is traffic to the VM, *out* traffic from it |
+| Block address spoofing | Adds libvirt's `clean-traffic` filter: the VM may only use its own MAC and IP address |
+| Rules | Top to bottom, first match wins: direction, action (accept, drop, reject), protocol (TCP, UDP, ICMP, all), port or range (`22`, `8000-8100`), address (source for *in*, destination for *out*; `192.168.1.10` or `192.168.1.0/24`), comment |
+| Filtered network cards | Which cards use the filter |
+
+Accepted connections are stateful: replies always pass the other way. DHCP always passes, so the VM keeps its address. Rule changes apply at once to a running VM; turning a card's filter on or off applies at once when libvirt can update the card, otherwise after a restart.
+
+Example, a web server reachable only on 80/443 and SSH from your LAN: *Inbound default* **Drop**, rules *in · accept · TCP · 80*, *in · accept · TCP · 443*, *in · accept · TCP · 22 · 192.168.1.0/24*.
+
+See the rules libvirt applied (`vnet0` is the card's host device from the first command):
+
+```sh
+doas virsh -c qemu:///system domiflist <vm>
+doas iptables -S FO-vnet0      # traffic to the VM
+doas iptables -S FI-vnet0      # traffic from the VM
+```
+
+## PCI and USB passthrough
+
+**Manage → Hardware → Host devices** lists the server's PCI functions with their class, name, driver and **IOMMU group**, and its USB devices.
+
+- **PCI** (a GPU, a network card, a disk or USB controller) needs IOMMU ([above](#cpu-virtualization-vt-x--amd-v-and-iommu)). When the VM starts, libvirt detaches the device from the server and gives it to `vfio-pci`; when the VM stops, it is returned. **Every device in the same IOMMU group must go to the VM together**; the page warns which others are in the group. Devices the server uses itself (its disk controller, the network card it is reached through, its console GPU) are marked: giving those away can cut you off or stop the server.
+- **ROM BAR** can be turned off for a GPU that fails to start with it.
+- **USB** devices are matched by vendor and product ID, so they follow the device to any port. They need a USB controller on the VM.
+- A VM with passed-through devices cannot save its memory in a snapshot: shut it down first.
+
+Passthrough was tested here for the configuration it writes; a real device on your hardware still needs to be checked, as with any hypervisor.
+
+## Snapshots
+
+**Manage → Snapshots → Take snapshot.**
+
+- A **running** VM saves its disks **and memory**: reverting resumes it exactly where it was.
+- A **stopped** VM saves its disks; reverting to it needs the VM off.
+- Snapshots are *external*: each one adds an overlay file next to the disk (`disk.<snapshot>.qcow2`, and `snapshots/<name>.mem` for memory). The tree shows which snapshot is current.
+- **Revert** discards changes made since the snapshot (take another one first to keep them). **Delete** merges the snapshot's changes so the VM stays as it is now.
+- libvirt's snapshot records live in RAM on this server; Valkyrie keeps a copy in the VM's `snapshots/` folder and restores them at boot.
+- Long operations show a progress bar at the top of the page.
+
+## Clone
+
+**Summary → Clone…** copies a **stopped** VM to a new name, on the same or another disk. Disks are copied in their current state (snapshots flattened, not copied), the UEFI variables and TPM state are copied, and every network card gets a new MAC address. Routed cards become NAT and port forwards are dropped, so the copy does not clash with the original. Autostart is off on the copy.
+
+## XML editor
+
+**Manage → XML** shows the full libvirt domain XML, like virt-manager's XML tab. Anything libvirt supports can be set here (`<qemu:commandline>`, extra devices, CPU pinning, hugepages…). Saving needs your password, because XML can give a VM any file or device of the server. libvirt checks the XML against its schema first and shows its error if something is wrong.
+
+- The name and UUID cannot change here (Clone makes a copy under another name; the UUID identifies the TPM state).
+- Valkyrie's own settings are under `<metadata><valkyrie:vm>`; if you delete that block, the previous settings are kept.
+- The hardware editor changes only what it manages and keeps the rest, so hand-written XML survives later edits there.
 
 ## Everyday use
 
 | Action | Effect |
 | --- | --- |
-| **Shut down** | Sends an ACPI power-button press, like a short press on a real PC. The guest OS must support ACPI (all mainstream OSes do once installed). |
+| **Shut down** | ACPI power-button press, like a short press on a real PC. The guest must support ACPI. |
+| **Reboot** | ACPI reboot request. |
+| **Pause / Resume** | Freezes the VM in memory and continues it. |
 | **Force off** | Ends the VM immediately, like pulling the plug. |
-| **Reset** | Hard reset. |
-| **Edit** | Change CPUs, memory, boot ISO, network and autostart while stopped. Disk size, storage and firmware are fixed. |
-| **Delete** | Removes the VM and its disk permanently after you type its name. |
-| **Autostart** | SSD VMs marked *Start automatically* start when the server boots. |
-| **Server reboot / power-off** | Running VMs get an ACPI shutdown and up to 60 seconds to stop cleanly before they are forced off. |
+| **Delete** | Removes the VM, its disks, snapshots and TPM state after you type its name. |
+| **Autostart** | VMs on a disk marked *Start when the server boots* start after the agent has mounted the disks. |
+| **Agent restart or update** | VMs keep running: they belong to libvirt. |
+| **Server reboot / power-off** | Running VMs get an ACPI shutdown and up to 60 seconds before they are forced off. |
 
-The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded ports and uptime. Click a VM card to open the manager. Web services you forward from a NAT VM also appear among the service cards, named after the VM.
+The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded ports and uptime. Web services forwarded from a NAT VM also appear among the app cards, named after the VM.
 
 ## Security model
 
-- VMs are managed by the **system agent** (root), installed only by you over SSH, never by a homepage release. The dashboard reaches it only through the signed-in session and the Backend API.
-- **QEMU runs as the unprivileged `valvm` user** inside QEMU's seccomp sandbox (no spawning of programs, no privilege changes).
-- The VM control (QMP) and screen (VNC) sockets are Unix sockets in a root-only folder; **no TCP ports are opened** for consoles. The browser console is a websocket on the dashboard address: the gateway checks the session and its proof, the API passes it to the agent, and the agent connects it to the VM's VNC socket.
-- The overview gets names, state, sizes and forwarded ports only.
-- NAT port forwards are limited to ports 1024–65535, excluding Valkyrie's own ports. Keep everything on your LAN; do not forward these ports on your router.
+- VMs are managed by the **system agent** (root), installed only by you over SSH, never by a homepage release. The dashboard reaches it only through the signed-in session and the Backend API. The agent builds the domain XML from validated settings; only the XML editor passes raw XML, and only with your password.
+- **libvirt runs QEMU and swtpm as the unprivileged `qemu` user**, with QEMU's seccomp sandbox and libvirt's per-VM file ownership: QEMU can open only the disks, ISOs and firmware files of its own VM. VM folders are `0711` (passable, not listable).
+- **No TCP ports for consoles.** libvirt puts each VM's VNC screen on a Unix socket; the browser console is a websocket on the dashboard address that the gateway, the API and the agent pass to that socket.
+- NAT port forwards are limited to ports 1024–65535, excluding Valkyrie's own. Keep everything on your LAN; do not forward these ports on your router.
 
 ## Files and services
 
 | Path | Contents | Survives reboot |
 | --- | --- | --- |
-| `/etc/valkyrie-agent/agent` | System agent (runs the VMs) | Yes (boot USB) |
-| `/mnt/<folder>/valkyrie-vms/<vm>/` | `vm.json`, `disk.qcow2`, `efivars.fd` (UEFI), `tpm/` (TPM 2.0 state) | Yes (disk) |
+| `/mnt/<folder>/valkyrie-vms/<vm>/` | `domain.xml` (the VM's libvirt XML, defined again at every boot), `disk.qcow2`, `disk-2.qcow2`…, `nvram.fd` (UEFI variables), `tpm/` (TPM 2.0 state), `snapshots/` | Yes (disk) |
 | `/mnt/<folder>/valkyrie-vms/iso/` | Installer ISOs | Yes (disk) |
 | `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
-| `/run/valkyrie-vms/sock/<vm>/` | QMP/VNC sockets, `qemu.log`, routed-mode `dhcp.log` | No |
+| `/etc/libvirt/qemu.conf` | Valkyrie's lines between `# valkyrie: begin` and `# valkyrie: end` | Yes (boot USB) |
+| `/var/lib/libvirt/` | libvirt's runtime state, VNC sockets, TPM links into the VM folders | No (rebuilt by the agent) |
+| `/var/log/libvirt/qemu/<vm>.log` | QEMU's log for each VM | No (RAM) |
 | `/var/log/valkyrie-agent.log` | Agent log, including VM events | No (RAM) |
 
 Back up a VM by shutting it down and copying its folder from `/mnt/<folder>/valkyrie-vms/`.
 
-Unit tests (development machine): `cd system-agent && go test ./internal/vm/`.
+Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt engine was tested end to end against a real libvirtd (QEMU in emulation, no KVM): create, start, console, hardware edits, firewall rules, port forwards, snapshots with and without memory, clone, XML editing, delete, and restoring VMs, TPM links and snapshots after libvirt lost its state. KVM speed, Windows setup itself and real passthrough still need a check on real hardware.
 
 ## Troubleshooting
 
 | Problem | Check |
 | --- | --- |
+| Top row says *libvirt is not running* | `doas rc-service libvirtd start`; `doas tail /var/log/libvirt/libvirtd.log`. Not installed: run the installer with **vm**. |
 | Page shows an error | `doas rc-service valkyrie-agent status`, `doas rc-service valkyrie-api status`, `doas tail /var/log/valkyrie-agent.log`. |
+| VM fails to start | The message shows libvirt's reason; more in `/var/log/libvirt/qemu/<vm>.log`. Typical: a missing ISO (Hardware → Disc: Empty), a PCI device of the same IOMMU group not passed through, too little free RAM. |
 | "Not enough free RAM" | Stop another VM, lower this VM's memory, or stop containers. The host OS lives in RAM too. |
-| "Not enough space in RAM storage" when uploading an ISO | RAM storage holds at most half of the server memory, shared by RAM ISOs and RAM VM disks. Delete RAM ISOs/VMs you no longer need, or mount the SSD and upload there. |
-| VM is very slow / card says *Emulated* | VT-x/AMD-V is off. See [above](#cpu-virtualization-vt-x--amd-v-and-iommu). |
-| "QEMU stopped: …" | The last lines of `/run/valkyrie-vms/sock/<vm>/qemu.log` are shown. A missing ISO: Edit → Boot ISO: None. A taken host port: change the forward. |
-| Console says disconnected | The VM stopped, or you signed out; press **Console** again. |
-| Routed VM unreachable | The IP must be free and outside the router's DHCP pool. Check `/run/valkyrie-vms/sock/<vm>/dhcp.log` for `DHCPACK` and that the guest uses DHCP. Some routers' "client isolation" blocks proxy ARP; disable it for the server. |
+| VM is very slow / *Emulated* | VT-x/AMD-V is off; see [above](#cpu-virtualization-vt-x--amd-v-and-iommu). |
+| Port forward does not answer | `doas iptables -t nat -S VKVM-PRE` lists the rule; the service inside the VM must listen on the guest port; the VM's own firewall must allow it. |
+| NAT VM has no Internet | `doas virsh -c qemu:///system net-list` shows `valkyrie` active; `cat /proc/sys/net/ipv4/ip_forward` is `1`; `doas iptables -t nat -S VKVM-POST` has the MASQUERADE line. Restarting the agent rebuilds the rules. |
+| Routed VM unreachable | The IP must be free and outside the router's DHCP pool. Some routers' "client isolation" blocks proxy ARP; disable it for the server. |
 | Bridge option greyed out | `br0` does not exist; create it on Ethernet with `bridge.sh`. |
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |
-| UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with `vm`. |
-| "The virtual TPM (swtpm) did not start" | `doas apk add swtpm`, then re-run the installer with `vm`; details in `/run/valkyrie-vms/sock/<vm>/tpm/swtpm.log`. |
-| Windows setup cannot find a disk | The VM was created as *Linux / other* (virtio disk). Delete it and create it again as **Windows 10 / 11**. |
+| UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with **vm**. |
+| TPM errors when starting | `doas apk add swtpm`, re-run the installer with **vm**; details in `/var/log/swtpm/libvirt/qemu/<vm>-swtpm.log`. |
+| Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or create the VM as **Windows 10 / 11**. |
+| Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
-
-

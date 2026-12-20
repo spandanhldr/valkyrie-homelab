@@ -11,8 +11,8 @@ error_log=/var/log/valkyrie-agent.log
 retry="SIGTERM/90/SIGKILL/5"
 depend() {
     need localmount
-    after networking docker
-    use dns
+    after networking docker libvirtd
+    use dns libvirtd
 }
 start_pre() {
     if [ -z "${VALKYRIE_ADMIN:-}" ]; then

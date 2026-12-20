@@ -60,4 +60,24 @@ jobs:
             delgroup alice 2>/dev/null || true
             ! grep -q alice /etc/group
             ! grep -q alice /etc/passwd' sh "$packages"
+      - name: Resolve the vm packages (libvirt) on Alpine 3.25
+        shell: bash
+        run: |
+          vm=$(sed -n 's/^VM_PACKAGES="\(.*\)"$/\1/p; s/^VM_OPTIONAL="\(.*\)"$/\1/p' alpine/vm/setup.sh | tr '\n' ' ')
+          test -n "$vm"
+          docker run --rm alpine:3.25 sh -ec '
+            apk add --no-cache $1
+            for c in virsh libvirtd virtlogd qemu-system-x86_64 qemu-img swtpm swtpm_setup dnsmasq iptables ip6tables ebtables ip lspci; do
+              command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }
+            done
+            test -f /etc/libvirt/qemu.conf
+            test -f /usr/lib/libvirt/connection-driver/libvirt_driver_nwfilter.so
+            test -f /usr/lib/libvirt/connection-driver/libvirt_driver_network.so
+            test -x /etc/init.d/libvirtd
+            test -f /usr/share/novnc/core/rfb.js
+            ls /usr/share/OVMF/
+            # the firmware files the agent looks for (internal/vm/config.go)
+            ls /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF.fd 2>/dev/null | grep -q .
+            ls /usr/share/OVMF/OVMF_CODE.secboot.fd /usr/share/OVMF/OVMF_CODE_4M.secboot.fd 2>/dev/null | grep -q . || echo "note: no Secure Boot OVMF build"
+            libvirtd --version' sh "$vm"
 # Tests only. Installation of trusted infrastructure is an explicit local operation.

@@ -535,7 +535,11 @@ func main() {
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {
 		<-ctx.Done()
-		a.VMs.StopAll() // guests get up to 60 seconds to shut down cleanly
+		// VMs run under libvirt and keep running while the agent restarts (an update).
+		// Before the server powers off or reboots they get up to 60 seconds to shut down.
+		if a.Power.Pending() != "" || systemStopping() {
+			a.VMs.StopAll()
+		}
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		server.Shutdown(sctx)
@@ -545,4 +549,15 @@ func main() {
 		log.Fatal(err)
 	}
 	<-saved
+}
+
+// systemStopping reports whether OpenRC is switching to the shutdown or reboot runlevel
+// (a poweroff or reboot typed over SSH rather than from the dashboard).
+func systemStopping() bool {
+	b, err := os.ReadFile("/run/openrc/softlevel")
+	if err != nil {
+		return false
+	}
+	level := strings.TrimSpace(string(b))
+	return level == "shutdown" || level == "reboot" || level == "single"
 }

@@ -1,16 +1,12 @@
 package vm
 
 import (
-	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,503 +15,676 @@ import (
 	"time"
 )
 
-type running struct {
-	cmd     *exec.Cmd
-	started time.Time
-	cleanup func()
-	kvm     bool
-	cfg     *Config
-	cpu     [3]float64 // sample time, ticks, last value (-1 = unknown)
-	reaping bool
-	done    chan struct{}
-}
-
 type Manager struct {
-	Paths Paths
-	mu    sync.Mutex
-	procs map[string]*running
-	errs  map[string]string
-	drop  []string // QEMU option that drops root, detected once
-	stop  bool
+	Paths   Paths
+	mu      sync.Mutex
+	errs    map[string]string
+	pending map[string]bool       // configuration changed while running: applies after a restart
+	cpu     map[string][3]float64 // last sample: time, cpu ns, percent (-1 = unknown)
+	stop    bool
+	busy    map[string]string // long operation per VM (clone, snapshot…)
+	job     Job
+
+	lvMu      sync.Mutex
+	lvChecked time.Time
+	lvErr     error
+	models    []string
 }
 
 func New() *Manager {
-	return &Manager{Paths: DefaultPaths(), procs: map[string]*running{}, errs: map[string]string{}}
+	return &Manager{Paths: DefaultPaths(), errs: map[string]string{}, pending: map[string]bool{}, cpu: map[string][3]float64{},
+		busy: map[string]string{}}
 }
 
-func (m *Manager) sockdir(name string) string { return filepath.Join(m.Paths.Sockets(), name) }
-
-// Prepare creates the runtime folders, mounts the RAM store and removes stale networking.
-func (m *Manager) Prepare() {
-	os.MkdirAll(m.Paths.Run, 0o755)
-	os.Chmod(m.Paths.Run, 0o755)
-	os.MkdirAll(m.Paths.Sockets(), 0o700)
-	if err := m.MountRAMStore(); err != nil {
-		log.Printf("RAM store: %v", err)
+// libvirtUp is a cached check (every request asks for capabilities).
+func (m *Manager) libvirtUp() error {
+	m.lvMu.Lock()
+	defer m.lvMu.Unlock()
+	if time.Since(m.lvChecked) < 10*time.Second {
+		return m.lvErr
 	}
-	CleanupStale()
+	m.lvChecked = time.Now()
+	if _, err := os.Stat(Virsh); err != nil {
+		m.lvErr = errors.New("libvirt is not installed. Re-run the installer with the vm component.")
+	} else if _, err := virshT(8*time.Second, "version"); err != nil {
+		m.lvErr = errors.New("libvirt is not running: doas rc-service libvirtd start")
+	} else {
+		m.lvErr = nil
+	}
+	return m.lvErr
 }
 
-// QMP sends one command to a running VM's control socket.
-func (m *Manager) QMP(name, command string, timeout time.Duration) (json.RawMessage, error) {
-	c, err := net.DialTimeout("unix", filepath.Join(m.sockdir(name), "qmp.sock"), timeout)
+// find returns the folder of a VM.
+func (m *Manager) find(name string) (folder, error) {
+	if !NameRE.MatchString(name) {
+		return folder{}, errors.New("No such VM")
+	}
+	for _, f := range m.dirs() {
+		if filepath.Base(f.path) == name {
+			if err := m.trusted(f.path); err != nil {
+				return folder{}, err
+			}
+			return f, nil
+		}
+	}
+	return folder{}, errors.New("No such VM (is its disk mounted?)")
+}
+
+// load returns the persistent domain XML, defining it from the folder copy if libvirt
+// does not know it (after a reboot, or when its disk was mounted later).
+func (m *Manager) load(name string) (*Node, folder, error) {
+	f, err := m.find(name)
 	if err != nil {
-		return nil, err
+		return nil, f, err
 	}
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(timeout))
-	r := bufio.NewReader(c)
-	if _, err := r.ReadBytes('\n'); err != nil { // greeting
-		return nil, err
+	if err := m.libvirtUp(); err != nil {
+		return nil, f, err
 	}
-	for _, cmd := range []string{"qmp_capabilities", command} {
-		if _, err := fmt.Fprintf(c, "{\"execute\":%q}\n", cmd); err != nil {
-			return nil, err
+	dom, err := dumpXML(name, true)
+	if err != nil {
+		if err := m.defineFile(f); err != nil {
+			return nil, f, err
 		}
-		for {
-			line, err := r.ReadBytes('\n')
-			if err != nil {
-				return nil, err
-			}
-			var reply struct {
-				Return json.RawMessage `json:"return"`
-				Error  *struct {
-					Desc string `json:"desc"`
-				} `json:"error"`
-			}
-			if json.Unmarshal(line, &reply) != nil {
-				continue
-			}
-			if reply.Error != nil {
-				return nil, errors.New(reply.Error.Desc)
-			}
-			if reply.Return != nil {
-				if cmd == command {
-					return reply.Return, nil
-				}
-				break
-			}
+		if dom, err = dumpXML(name, true); err != nil {
+			return nil, f, err
 		}
 	}
-	return nil, errors.New("no QMP reply")
+	return dom, f, nil
 }
 
-// dropArgs asks QEMU which option drops root: QEMU 10 removed -runas for -run-with user=.
-func (m *Manager) dropArgs() ([]string, error) {
-	if m.drop != nil {
-		return m.drop, nil
+func (m *Manager) defineFile(f folder) error {
+	data, err := os.ReadFile(filepath.Join(f.path, "domain.xml"))
+	if err != nil {
+		return err
 	}
-	var msgs []string
-	for _, args := range [][]string{{"-run-with", "user=" + VMUser}, {"-runas", VMUser}} {
-		_, err := run(append(append([]string{QEMU}, args...), "-version")...)
-		if err == nil {
-			m.drop = args
-			return args, nil
-		}
-		msgs = append(msgs, err.Error())
+	dom, err := ParseXML(data)
+	if err != nil {
+		return err
 	}
-	return nil, errors.New("QEMU cannot switch to the unprivileged valvm user, so VMs will not be started as root. QEMU said: " +
-		strings.Join(msgs, " | ") + ". Check that the valvm account exists (re-run the installer with vm).")
+	if text(dom, "name") != filepath.Base(f.path) {
+		return fmt.Errorf("%s/domain.xml names a different VM", f.path)
+	}
+	return m.define(dom, f.path, false)
 }
 
-const hyperv = "hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer,hv_frequencies,hv_reset,hv_runtime,hv_tlbflush,hv_ipi"
-
-// Command builds the full QEMU argument list. Nothing here comes from free text: names,
-// paths and numbers were validated, and every path is inside the VM or ISO folder.
-func (m *Manager) Command(c *Config, dir, sockdir string, netArgs []string) ([]string, bool, error) {
-	kvm := kvmUsable()
-	windows := c.OS == "windows"
-	secure := c.Firmware == "uefi" && c.SecureBoot
-	cpu := "max"
-	if kvm {
-		cpu = "host"
-		if windows {
-			cpu += "," + hyperv
+// define hands the XML to libvirt and keeps the copy in the VM's folder.
+func (m *Manager) define(dom *Node, dir string, validate bool) error {
+	err := m.withXMLFile(dom.String(), func(path string) error {
+		args := []string{"define", path}
+		if validate {
+			args = append(args, "--validate")
 		}
-	}
-	accel := "tcg"
-	if kvm {
-		accel = "kvm"
-	}
-	machine := "q35,accel=" + accel
-	if secure {
-		machine += ",smm=on"
-	}
-	disk := fmt.Sprintf("file=%s,format=qcow2,cache=writeback,discard=unmap", filepath.Join(dir, "disk.qcow2"))
-	diskArgs := []string{"-drive", disk + ",if=virtio"}
-	if windows { // SATA (AHCI): the Windows installer sees it without extra drivers
-		diskArgs = []string{"-drive", disk + ",if=none,id=disk0", "-device", "ide-hd,drive=disk0,bus=ide.0,rotation_rate=1,bootindex=1"}
-	}
-	drop, err := m.dropArgs()
+		_, err := virsh(args...)
+		return err
+	})
 	if err != nil {
-		return nil, false, err
+		return err
 	}
-	cmd := []string{QEMU, "-name", fmt.Sprintf("guest=%s,process=vm-%s", c.Name, c.Name), "-machine", machine,
-		"-cpu", cpu, "-smp", fmt.Sprintf("%d,sockets=1,cores=%d,threads=1", c.CPUs, c.CPUs), "-m", strconv.Itoa(c.Memory),
-		"-nodefaults", "-no-user-config", "-device", "VGA", "-device", "qemu-xhci", "-device", "usb-tablet"}
-	cmd = append(cmd, diskArgs...)
-	cmd = append(cmd, "-qmp", "unix:"+filepath.Join(sockdir, "qmp.sock")+",server=on,wait=off",
-		"-vnc", "unix:"+filepath.Join(sockdir, "vnc.sock"), "-pidfile", filepath.Join(sockdir, "qemu.pid"))
-	cmd = append(cmd, drop...)
-	cmd = append(cmd, "-sandbox", "on,obsolete=deny,spawn=deny,resourcecontrol=deny")
-	cmd = append(cmd, netArgs...)
-	if windows {
-		cmd = append(cmd, "-rtc", "base=localtime")
-		if kvm {
-			cmd = append(cmd, "-global", "kvm-pit.lost_tick_policy=discard")
-		}
-	}
-	if c.TPM {
-		cmd = append(cmd, "-chardev", "socket,id=chrtpm,path="+filepath.Join(sockdir, "tpm", "swtpm.sock"),
-			"-tpmdev", "emulator,id=tpm0,chardev=chrtpm", "-device", "tpm-tis,tpmdev=tpm0")
-	}
-	if c.Firmware == "uefi" {
-		code, vars := OVMF()
-		if secure {
-			code, vars = OVMFSecboot()
-		}
-		if code == "" {
-			if secure {
-				return nil, false, errors.New("Secure Boot firmware is missing; reinstall ovmf.")
-			}
-			return nil, false, errors.New("UEFI firmware (ovmf) is missing.")
-		}
-		if secure {
-			cmd = append(cmd, "-global", "driver=cfi.pflash01,property=secure,value=on")
-		}
-		if vars != "" {
-			cmd = append(cmd, "-drive", "if=pflash,format=raw,readonly=on,file="+code)
-		}
-		cmd = append(cmd, "-drive", "if=pflash,format=raw,file="+filepath.Join(dir, "efivars.fd"))
-	}
-	iso, err := m.ISOPath(c.ISO)
-	if err != nil {
-		return nil, false, err
-	}
-	if iso != "" {
-		cmd = append(cmd, "-drive", "file="+iso+",media=cdrom,readonly=on,if=none,id=cd0",
-			"-device", "ide-cd,drive=cd0,bus=ide.2,bootindex=0", "-boot", "menu=on")
-	}
-	return cmd, kvm, nil
+	return m.saveCopy(text(dom, "name"), dir)
 }
 
-func lookupVMUser() (int, int, error) {
-	u, err := user.Lookup(VMUser)
+func (m *Manager) saveCopy(name, dir string) error {
+	out, err := virsh("dumpxml", "--inactive", "--security-info", name)
 	if err != nil {
-		return 0, 0, errors.New("the valvm account is missing; re-run the installer with vm")
+		return err
 	}
-	uid, _ := strconv.Atoi(u.Uid)
-	gid, _ := strconv.Atoi(u.Gid)
-	return uid, gid, nil
+	tmp := filepath.Join(dir, "domain.xml.tmp")
+	if err := os.WriteFile(tmp, []byte(out), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "domain.xml"))
 }
 
-// startTPM runs a per-VM software TPM 2.0 as valvm; state stays in the VM folder.
-func (m *Manager) startTPM(dir, sockdir string) (*exec.Cmd, error) {
-	if !isFile(SWTPM) {
-		return nil, errors.New("swtpm is not installed. Re-run the installer with the vm component.")
+func (m *Manager) state(name string) string {
+	switch s := domState(name); s {
+	case "shut off", "":
+		return "stopped"
+	case "in shutdown":
+		return "shutting down"
+	case "pmsuspended":
+		return "suspended"
+	default:
+		return s
 	}
-	uid, gid, err := lookupVMUser()
-	if err != nil {
-		return nil, err
-	}
-	// swtpm drops to valvm: let it pass through (not list) the root folders above its own.
-	for _, p := range []string{filepath.Dir(dir), dir, filepath.Dir(sockdir), sockdir} {
-		if err := m.trusted(p); err != nil {
-			return nil, err
-		}
-		os.Chmod(p, 0o711)
-	}
-	state, sock := filepath.Join(dir, "tpm"), filepath.Join(sockdir, "tpm")
-	for _, p := range []string{state, sock} {
-		os.Mkdir(p, 0o700)
-		os.Chown(p, uid, gid)
-	}
-	cmd := exec.Command(SWTPM, "socket", "--tpm2", "--tpmstate", "dir="+state+",mode=0600",
-		"--ctrl", "type=unixio,path="+filepath.Join(sock, "swtpm.sock")+",mode=0600",
-		"--log", "file="+filepath.Join(sock, "swtpm.log")+",level=1", "--terminate", "--runas", VMUser)
-	cmd.Env = []string{"PATH=/usr/bin:/bin"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	exited := make(chan struct{})
-	go func() { cmd.Wait(); close(exited) }()
-	for i := 0; i < 50; i++ {
-		if _, err := os.Stat(filepath.Join(sock, "swtpm.sock")); err == nil {
-			return cmd, nil
-		}
-		select {
-		case <-exited:
-			return nil, errors.New("The virtual TPM (swtpm) did not start.")
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	cmd.Process.Kill()
-	return nil, errors.New("The virtual TPM (swtpm) did not start.")
 }
 
 func (m *Manager) Running(name string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	_, ok := m.procs[name]
-	return ok
+	s := m.state(name)
+	return s != "stopped"
 }
 
-func (m *Manager) Start(name string) error {
+func (m *Manager) setBusy(name, what string) error {
 	m.mu.Lock()
-	if m.stop {
-		m.mu.Unlock()
-		return errors.New("The server is shutting down.")
+	defer m.mu.Unlock()
+	if b := m.busy[name]; b != "" && what != "" {
+		return fmt.Errorf("%s is busy: %s.", name, b)
 	}
-	if _, ok := m.procs[name]; ok {
-		m.mu.Unlock()
-		return errors.New("Already running")
+	if what == "" {
+		delete(m.busy, name)
+	} else {
+		m.busy[name] = what
 	}
-	c, dir, err := m.Load(name)
+	return nil
+}
+
+// ---------------------------------------------------------------- create ---
+
+// CreateInput is the New VM form; everything else is set in the hardware editor.
+type CreateInput struct {
+	Name     string `json:"name"`
+	Storage  string `json:"storage"`
+	OS       string `json:"os"`
+	CPUs     int    `json:"cpus"`
+	Memory   int    `json:"memory"`
+	DiskGB   int    `json:"disk_gb"`
+	ISO      string `json:"iso"`
+	Network  string `json:"network"`
+	Firmware string `json:"firmware"`
+	IP       string `json:"ip"`
+}
+
+// preset fills the hardware for a new VM.
+func preset(in CreateInput, caps Caps) *Hardware {
+	win := in.OS == "windows"
+	mode := "maximum"
+	if caps.KVM {
+		mode = "host-passthrough"
+	}
+	hw := &Hardware{Name: in.Name, OS: "linux", Machine: "q35", Firmware: "bios", CPU: CPU{Sockets: 1, Cores: max(1, in.CPUs), Threads: 1, Mode: mode},
+		Memory: in.Memory, Video: "virtio", Display: true, Sound: "none", USB: "qemu-xhci", Tablet: true, GuestAgent: true, Clock: "utc",
+		Storage: in.Storage, HostDevs: []HostDev{}}
+	if in.Firmware == "uefi" {
+		hw.Firmware = "uefi"
+	}
+	diskBus, nicModel := "virtio", "virtio"
+	if win {
+		hw.OS, hw.Firmware, hw.SecureBoot, hw.TPM = "windows", "uefi", caps.SecureBoot, caps.TPM
+		hw.Video, hw.Sound, hw.Clock, hw.HyperV = "vga", "ich9", "localtime", caps.KVM
+		diskBus, nicModel = "sata", "e1000e" // inbox drivers: no driver disk needed
+	}
+	hw.Disks = []Disk{{Device: "disk", Bus: diskBus, SizeGB: float64(in.DiskGB), Cache: "writeback", Discard: true, Boot: 1}}
+	hw.Disks = append(hw.Disks, Disk{Device: "cdrom", Bus: "sata", ISO: in.ISO, Cache: "writeback", ReadOnly: true, Boot: 2})
+	if in.Network != "none" {
+		mode := in.Network
+		if mode == "" {
+			mode = "nat"
+		}
+		hw.NICs = []NIC{{Model: nicModel, Mode: mode, IP: in.IP, LinkUp: true, Forwards: []Forward{}}}
+	} else {
+		hw.NICs = []NIC{}
+	}
+	return hw
+}
+
+func (m *Manager) Create(in CreateInput) error {
+	if err := m.libvirtUp(); err != nil {
+		return err
+	}
+	caps := m.Capabilities()
+	if !NameRE.MatchString(in.Name) || in.Name == "iso" {
+		return errors.New(`Name: lowercase letters, digits and hyphens, up to 31 characters (not "iso").`)
+	}
+	if id, ok := storageID(in.Storage); ok {
+		in.Storage = id
+	}
+	if !validStore(in.Storage) || !caps.Stores[in.Storage] {
+		return errors.New("Choose available storage: RAM, or a disk with a Linux filesystem mounted under /mnt (Disks → Mount).")
+	}
+	if in.OS != "windows" {
+		in.OS = "linux"
+	}
+	if _, err := m.find(in.Name); err == nil || definedNames()[in.Name] {
+		return errors.New("A VM with this name already exists.")
+	}
+	root, err := m.StoreRoot(in.Storage)
 	if err != nil {
-		m.mu.Unlock()
 		return err
 	}
-	if need := int64(c.Memory)*mib + 256*mib; meminfo()["MemAvailable"] < need {
-		m.mu.Unlock()
-		return fmt.Errorf("Not enough free RAM for %d MiB plus the host's 256 MiB reserve. Stop another VM or lower its memory.", c.Memory)
+	limit := freeBytes(root) / gib
+	if in.Storage == "ram" {
+		limit = min(limit, caps.MemAvailable/2/gib)
 	}
-	sockdir := m.sockdir(name)
-	os.RemoveAll(sockdir)
-	if err := os.MkdirAll(sockdir, 0o700); err != nil {
-		m.mu.Unlock()
+	limit = max(1, limit)
+	if in.DiskGB < 1 || int64(in.DiskGB) > limit {
+		return fmt.Errorf("Disk size: 1 to %d GiB on %s.", limit, storeName(in.Storage))
+	}
+	if in.OS == "windows" && in.DiskGB < 32 {
+		return errors.New("Windows needs a disk of at least 32 GiB (Windows 11: 64 GiB).")
+	}
+	if in.OS == "windows" && in.Memory < 2048 {
+		return errors.New("Windows needs at least 2048 MiB of memory (Windows 11: 4096 MiB).")
+	}
+	if in.CPUs < 1 || in.CPUs > caps.CPUs {
+		return fmt.Errorf("CPUs: 1 to %d.", caps.CPUs)
+	}
+	hw := preset(in, caps)
+	if err := m.checkHardware(hw, caps, false); err != nil {
 		return err
 	}
-	netArgs, netDown, err := m.netUp(c, sockdir)
+	if err := m.checkNetwork(hw); err != nil {
+		return err
+	}
+	if err := os.Mkdir(root, 0o711); err != nil && !os.IsExist(err) {
+		return err
+	}
+	os.Chmod(root, 0o711)
+	dir := filepath.Join(root, in.Name)
+	if err := os.Mkdir(dir, 0o711); err != nil {
+		return err
+	}
+	os.Chmod(dir, 0o711) // the agent's umask is 077
+	fail := func(e error) error { os.RemoveAll(dir); return e }
+	dom := skeleton(in.Name, caps.KVM)
+	meta := &Meta{Storage: in.Storage, OS: hw.OS, Created: nowUnix(), NICs: map[string]*NICMeta{}, Firewall: Firewall{PolicyIn: "accept", PolicyOut: "accept", Rules: []Rule{}}}
+	p, err := m.apply(dom, hw, dir, meta, caps, false)
 	if err != nil {
-		m.mu.Unlock()
+		return fail(err)
+	}
+	m.assignNATIPs(dom, in.Name)
+	for _, c := range p.create {
+		if _, err := run(QEMUImg, "create", "-q", "-f", "qcow2", c.path, fmt.Sprintf("%dM", int64(c.gb*1024))); err != nil {
+			return fail(err)
+		}
+		os.Chmod(c.path, 0o600)
+	}
+	if err := m.defineFilter(in.Name, readMeta(dom).Firewall); err != nil {
+		return fail(err)
+	}
+	if err := m.define(dom, dir, false); err != nil {
+		virsh("nwfilter-undefine", FilterName(in.Name))
+		return fail(err)
+	}
+	m.syncNetworks()
+	m.reconcileFirewall()
+	log.Printf("Created VM %s on %s", in.Name, in.Storage)
+	return nil
+}
+
+// --------------------------------------------------------------- editing ---
+
+// Hardware returns the editable view of a VM.
+func (m *Manager) Hardware(name string) (*Hardware, error) {
+	dom, f, err := m.load(name)
+	if err != nil {
+		return nil, err
+	}
+	hw := m.hardware(dom)
+	hw.Storage = f.kind
+	return hw, nil
+}
+
+// SetHardware saves the hardware editor. While the VM runs, the new configuration is
+// stored and applies at the next start (like a pending change); a disk grows at once.
+func (m *Manager) SetHardware(name string, hw *Hardware) error {
+	if err := m.setBusy(name, "saving"); err != nil {
 		return err
 	}
-	var tpm *exec.Cmd
-	if c.TPM {
-		if tpm, err = m.startTPM(dir, sockdir); err != nil {
-			netDown()
-			m.mu.Unlock()
+	defer m.setBusy(name, "")
+	dom, f, err := m.load(name)
+	if err != nil {
+		return err
+	}
+	running := m.Running(name)
+	caps := m.Capabilities()
+	hw.Name, hw.Storage = name, f.kind
+	if hw.OS != "windows" {
+		hw.OS = "linux"
+	}
+	if err := m.checkHardware(hw, caps, running); err != nil {
+		return err
+	}
+	if err := m.checkNetwork(hw); err != nil {
+		return err
+	}
+	if len(snapshotNames(name)) > 0 {
+		prev := m.hardware(dom)
+		if disksChanged(prev.Disks, hw.Disks) {
+			return errors.New("This VM has snapshots: delete them before adding, removing or resizing disks.")
+		}
+	}
+	meta := readMeta(dom)
+	p, err := m.apply(dom, hw, f.path, meta, caps, running)
+	if err != nil {
+		return err
+	}
+	m.assignNATIPs(dom, name)
+	var created []string
+	for _, c := range p.create {
+		if _, err := run(QEMUImg, "create", "-q", "-f", "qcow2", c.path, fmt.Sprintf("%dM", int64(c.gb*1024))); err != nil {
+			for _, x := range created {
+				os.Remove(x)
+			}
+			return err
+		}
+		os.Chmod(c.path, 0o600)
+		created = append(created, c.path)
+	}
+	if err := m.define(dom, f.path, false); err != nil {
+		for _, x := range created {
+			os.Remove(x)
+		}
+		return err
+	}
+	var errs []string
+	for _, r := range p.resize {
+		size := fmt.Sprintf("%dM", int64(r.gb*1024))
+		if running {
+			_, err = virsh("blockresize", name, r.target, strconv.FormatInt(int64(r.gb*1024), 10)+"M")
+		} else {
+			_, err = run(QEMUImg, "resize", "-q", r.path, size)
+		}
+		if err != nil {
+			errs = append(errs, "Resizing "+r.target+": "+err.Error())
+		}
+	}
+	for _, d := range p.deletes {
+		if err := os.Remove(d); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err.Error())
+		}
+	}
+	m.defineFilter(name, readMeta(dom).Firewall)
+	m.syncNetworks()
+	m.reconcileFirewall() // port forwards
+	if running {
+		m.mu.Lock()
+		m.pending[name] = true
+		m.mu.Unlock()
+	}
+	if len(errs) > 0 {
+		return errors.New("Saved, but: " + strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+func disksChanged(a, b []Disk) bool {
+	count := func(ds []Disk) []string {
+		var out []string
+		for _, d := range ds {
+			if d.Device == "disk" {
+				out = append(out, fmt.Sprintf("%s:%.2f", d.ID, d.SizeGB))
+			}
+		}
+		return out
+	}
+	x, y := count(a), count(b)
+	if len(x) != len(y) {
+		return true
+	}
+	for i := range x {
+		if x[i] != y[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// XML returns the persistent domain XML for the editor.
+func (m *Manager) XML(name string) (string, error) {
+	dom, _, err := m.load(name)
+	if err != nil {
+		return "", err
+	}
+	return dom.String(), nil
+}
+
+// SetXML replaces the domain XML. libvirt validates it against its schema; the name,
+// UUID and Valkyrie's metadata cannot be changed here.
+func (m *Manager) SetXML(name, data string) error {
+	if err := m.setBusy(name, "saving"); err != nil {
+		return err
+	}
+	defer m.setBusy(name, "")
+	old, f, err := m.load(name)
+	if err != nil {
+		return err
+	}
+	dom, err := ParseXML([]byte(data))
+	if err != nil {
+		return err
+	}
+	if dom.Name != "domain" {
+		return errors.New("The root element must be <domain>.")
+	}
+	if text(dom, "name") != name {
+		return errors.New("The name cannot be changed here (use Clone to make a copy under another name).")
+	}
+	if u := text(dom, "uuid"); u != "" && u != text(old, "uuid") {
+		return errors.New("The UUID cannot be changed (it identifies the VM's TPM state).")
+	}
+	meta := readMeta(old)
+	newMeta := readMeta(dom)
+	newMeta.Storage, newMeta.Created = meta.Storage, meta.Created
+	if metaNode(dom) == nil {
+		newMeta = meta
+	}
+	writeMeta(dom, newMeta)
+	if err := m.define(dom, f.path, true); err != nil {
+		return err
+	}
+	dom2, _, _ := m.load(name)
+	if dom2 != nil {
+		m.defineFilter(name, readMeta(dom2).Firewall)
+	}
+	m.syncNetworks()
+	m.reconcileFirewall()
+	if m.Running(name) {
+		m.mu.Lock()
+		m.pending[name] = true
+		m.mu.Unlock()
+	}
+	return nil
+}
+
+// ChangeMedia swaps or ejects the ISO of a CD/DVD drive, also while the VM runs.
+func (m *Manager) ChangeMedia(name, target, iso string) error {
+	dom, f, err := m.load(name)
+	if err != nil {
+		return err
+	}
+	hw := m.hardware(dom)
+	found := false
+	for i := range hw.Disks {
+		if hw.Disks[i].ID == target && hw.Disks[i].Device == "cdrom" {
+			hw.Disks[i].ISO, found = iso, true
+		}
+	}
+	if !found {
+		return errors.New("No such CD/DVD drive.")
+	}
+	path, err := m.ISOPath(iso)
+	if err != nil {
+		return err
+	}
+	if m.Running(name) {
+		args := []string{"change-media", name, target, "--live", "--force"}
+		if path == "" {
+			args = append(args, "--eject")
+		} else {
+			args = append(args, path, "--update")
+		}
+		if _, err := virsh(args...); err != nil {
 			return err
 		}
 	}
-	cleanup := func() {
-		if tpm != nil && tpm.Process != nil {
-			tpm.Process.Signal(syscall.SIGTERM)
+	for _, d := range dom.Find("devices").All("disk") {
+		if t := d.Find("target"); t != nil && t.Attr("dev") == target {
+			d.RemoveAll("source")
+			if path != "" {
+				d.Add(El("source", "file", path))
+			}
 		}
-		netDown()
 	}
-	args, kvm, err := m.Command(c, dir, sockdir, netArgs)
+	return m.define(dom, f.path, false)
+}
+
+// --------------------------------------------------------------- running ---
+
+func (m *Manager) Start(name string) error {
+	m.mu.Lock()
+	stopping := m.stop
+	m.mu.Unlock()
+	if stopping {
+		return errors.New("The server is shutting down.")
+	}
+	if b := m.busyWith(name); b != "" {
+		return fmt.Errorf("%s is busy: %s.", name, b)
+	}
+	dom, f, err := m.load(name)
 	if err != nil {
-		cleanup()
-		m.mu.Unlock()
 		return err
 	}
-	logf, _ := os.OpenFile(filepath.Join(sockdir, "qemu.log"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir, cmd.Env = sockdir, []string{"PATH=/usr/bin:/bin"}
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		logf.Close()
-		cleanup()
-		m.mu.Unlock()
+	if m.Running(name) {
+		return errors.New("Already running")
+	}
+	mem := memMiB(dom.Find("memory"))
+	if need := int64(mem)*mib + 256*mib; meminfo()["MemAvailable"] < need {
+		return fmt.Errorf("Not enough free RAM for %d MiB plus the host's 256 MiB reserve. Stop another VM or lower its memory.", mem)
+	}
+	// The VM type follows the host: KVM when /dev/kvm is usable, emulation otherwise.
+	kvm := kvmUsable()
+	if want := map[bool]string{true: "kvm", false: "qemu"}[kvm]; dom.Attr("type") != want {
+		dom.SetAttr("type", want)
+		if c := dom.Find("cpu"); c != nil && !kvm && (c.Attr("mode") == "host-passthrough" || c.Attr("mode") == "host-model") {
+			c.Attrs = nil
+			c.SetAttr("mode", "maximum")
+			c.RemoveAll("model")
+		}
+		if err := m.define(dom, f.path, false); err != nil {
+			return err
+		}
+	}
+	m.prepareFolder(f.path, dom)
+	if err := m.netUp(name, dom); err != nil {
 		return err
 	}
-	r := &running{cmd: cmd, started: time.Now(), cleanup: cleanup, kvm: kvm, cfg: c, cpu: [3]float64{-1, 0, -1}, done: make(chan struct{})}
-	m.procs[name] = r
+	if _, err := virshT(120*time.Second, "start", name); err != nil {
+		m.netDown(name, dom)
+		return err
+	}
+	m.mu.Lock()
 	delete(m.errs, name)
+	delete(m.pending, name)
 	m.mu.Unlock()
-	go func() {
-		err := cmd.Wait()
-		logf.Close()
-		m.reap(name, r)
-		m.mu.Lock()
-		if err != nil && !m.stop && cmd.ProcessState != nil && cmd.ProcessState.ExitCode() > 0 {
-			m.errs[name] = fmt.Sprintf("Exited with code %d. %s", cmd.ProcessState.ExitCode(), logTail(filepath.Join(sockdir, "qemu.log"), 2))
-		}
-		m.mu.Unlock()
-		close(r.done)
-		log.Printf("VM stopped: %s", name)
-	}()
-	for i := 0; i < 100; i++ {
-		if _, err := os.Stat(filepath.Join(sockdir, "qmp.sock")); err == nil {
-			log.Printf("Started VM %s (%s)", name, map[bool]string{true: "kvm", false: "tcg"}[kvm])
-			return nil
-		}
-		select {
-		case <-r.done:
-			return errors.New("QEMU stopped: " + logTail(filepath.Join(sockdir, "qemu.log"), 3))
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
+	m.reconcileFirewall()
+	log.Printf("Started VM %s (%s)", name, dom.Attr("type"))
 	return nil
 }
 
-func logTail(path string, n int) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "no output"
+// prepareFolder lets QEMU (the qemu user) reach its files, and keeps the TPM state in
+// the VM's folder: libvirt keeps it in /var/lib/libvirt/swtpm/<uuid>, which is in RAM.
+func (m *Manager) prepareFolder(dir string, dom *Node) {
+	for _, p := range []string{filepath.Dir(dir), dir} {
+		if m.trusted(p) == nil {
+			os.Chmod(p, 0o711)
+		}
 	}
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
+	for _, d := range dom.Find("devices").All("disk") {
+		if s := d.Find("source"); s != nil && s.Attr("file") != "" {
+			p := filepath.Dir(s.Attr("file"))
+			if st, err := os.Stat(p); err == nil && st.IsDir() && m.trusted(p) == nil {
+				os.Chmod(p, 0o711) // ISO folders
+			}
+		}
 	}
-	if out := strings.Join(lines, " "); out != "" {
-		return out
+	if dom.Find("devices/tpm") != nil {
+		uuid := text(dom, "uuid")
+		state := filepath.Join(dir, "tpm")
+		os.Mkdir(state, 0o711)
+		os.Chmod(state, 0o711) // swtpm (its own user) passes through to tpm2/
+		link := filepath.Join(m.Paths.SWTPM, uuid)
+		os.MkdirAll(m.Paths.SWTPM, 0o711)
+		if cur, err := os.Readlink(link); err != nil || cur != state {
+			os.RemoveAll(link)
+			if err := os.Symlink(state, link); err != nil {
+				log.Printf("TPM state link for %s: %v", text(dom, "name"), err)
+			}
+		}
 	}
-	return "no output"
 }
 
-// reap undoes host networking, then forgets the VM.
-func (m *Manager) reap(name string, r *running) {
+func (m *Manager) busyWith(name string) string {
 	m.mu.Lock()
-	if r.reaping {
-		m.mu.Unlock()
-		return
-	}
-	r.reaping = true
-	m.mu.Unlock()
-	r.cleanup()
-	m.mu.Lock()
-	if m.procs[name] == r {
-		delete(m.procs, name)
-	}
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	return m.busy[name]
 }
 
-func (m *Manager) Shutdown(name string, force bool) error {
-	m.mu.Lock()
-	r, ok := m.procs[name]
-	m.mu.Unlock()
-	if !ok {
-		return errors.New("Not running")
-	}
-	if !force {
-		_, err := m.QMP(name, "system_powerdown", 5*time.Second)
+// Power runs shutdown, reboot, force-off, reset, pause and resume.
+func (m *Manager) Power(name, action string) error {
+	if _, err := m.find(name); err != nil {
 		return err
 	}
-	r.cmd.Process.Signal(syscall.SIGTERM)
-	select {
-	case <-r.done:
-	case <-time.After(10 * time.Second):
-		r.cmd.Process.Kill()
-		<-r.done
-	}
-	return nil
-}
-
-func (m *Manager) Reset(name string) error {
 	if !m.Running(name) {
 		return errors.New("Not running")
 	}
-	_, err := m.QMP(name, "system_reset", 5*time.Second)
+	var err error
+	switch action {
+	case "shutdown":
+		_, err = virsh("shutdown", name, "--mode", "acpi")
+	case "reboot":
+		_, err = virsh("reboot", name, "--mode", "acpi")
+	case "stop":
+		_, err = virsh("destroy", name)
+	case "reset":
+		_, err = virsh("reset", name)
+	case "pause":
+		_, err = virsh("suspend", name)
+	case "resume":
+		_, err = virsh("resume", name)
+	default:
+		return errors.New("Unknown action")
+	}
+	if err == nil && action == "stop" {
+		m.afterStop(name)
+	}
 	return err
 }
 
-func (m *Manager) Create(in Input) error {
-	c, err := m.Validate(in, nil)
-	if err != nil {
-		return err
+// afterStop undoes host networking of a VM that is off.
+func (m *Manager) afterStop(name string) {
+	if dom, err := dumpXML(name, true); err == nil {
+		m.netDown(name, dom)
 	}
 	m.mu.Lock()
-	for _, f := range m.dirs() {
-		if filepath.Base(f.path) == c.Name {
-			m.mu.Unlock()
-			return errors.New("A VM with this name already exists.")
-		}
-	}
-	base, err := m.StoreRoot(c.Storage)
-	if err == nil {
-		if err = os.Mkdir(base, 0o700); os.IsExist(err) {
-			err = nil
-		}
-	}
-	dir := filepath.Join(base, c.Name)
-	if err == nil {
-		err = os.Mkdir(dir, 0o700)
-	}
+	delete(m.pending, name)
+	delete(m.cpu, name)
 	m.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	fail := func(e error) error { os.RemoveAll(dir); return e }
-	if _, err := run(QEMUImg, "create", "-q", "-f", "qcow2", filepath.Join(dir, "disk.qcow2"), strconv.Itoa(c.DiskGB)+"G"); err != nil {
-		return fail(err)
-	}
-	if c.Firmware == "uefi" {
-		code, vars := OVMF()
-		if c.SecureBoot {
-			code, vars = OVMFSecboot()
-		}
-		src := vars
-		if src == "" {
-			src = code
-		}
-		if err := copyFile(src, filepath.Join(dir, "efivars.fd")); err != nil {
-			return fail(err)
-		}
-	}
-	if err := save(c, dir); err != nil {
-		return fail(err)
-	}
-	log.Printf("Created VM %s on %s", c.Name, c.Storage)
-	return nil
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	return err
-}
-
-func (m *Manager) Edit(name string, in Input) error {
-	if m.Running(name) {
-		return errors.New("Shut the VM down before changing it.")
-	}
-	c, dir, err := m.Load(name)
-	if err != nil {
-		return err
-	}
-	in.Name, in.Storage = "", ""
-	nc, err := m.Validate(in, c)
-	if err != nil {
-		return err
-	}
-	return save(nc, dir)
 }
 
 func (m *Manager) Delete(name, confirm string) error {
 	if confirm != name {
 		return errors.New("Type the VM name to confirm deletion.")
 	}
-	if m.Running(name) {
-		return errors.New("Shut the VM down before deleting it.")
-	}
-	_, dir, err := m.Load(name)
+	f, err := m.find(name)
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	if m.Running(name) {
+		return errors.New("Shut the VM down before deleting it.")
+	}
+	if err := m.setBusy(name, "deleting"); err != nil {
+		return err
+	}
+	defer m.setBusy(name, "")
+	if definedNames()[name] {
+		// Snapshot metadata goes too; their files are in the folder removed below.
+		if _, err := virsh("undefine", name, "--nvram", "--snapshots-metadata", "--checkpoints-metadata"); err != nil {
+			return err
+		}
+	}
+	virsh("nwfilter-undefine", FilterName(name))
+	if err := os.RemoveAll(f.path); err != nil {
 		return err
 	}
 	m.mu.Lock()
 	delete(m.errs, name)
 	m.mu.Unlock()
+	m.syncNetworks()
+	m.reconcileFirewall()
 	log.Printf("Deleted VM %s", name)
 	return nil
 }
+
+// -------------------------------------------------------------------- ISOs ---
 
 func (m *Manager) DeleteISO(id string) error {
 	p, err := m.ISOPath(id)
@@ -523,13 +692,14 @@ func (m *Manager) DeleteISO(id string) error {
 		return err
 	}
 	var users []string
-	for _, v := range m.List() {
-		if v.ISO == id {
-			users = append(users, v.Name)
+	for _, f := range m.dirs() {
+		data, _ := os.ReadFile(filepath.Join(f.path, "domain.xml"))
+		if strings.Contains(string(data), "'"+p+"'") || strings.Contains(string(data), `"`+p+`"`) {
+			users = append(users, filepath.Base(f.path))
 		}
 	}
 	if len(users) > 0 {
-		return errors.New("Detach the ISO first (Edit → Boot ISO: None) from: " + strings.Join(users, ", "))
+		return errors.New("Eject the ISO first (Hardware → CD/DVD: none) from: " + strings.Join(users, ", "))
 	}
 	return os.Remove(p)
 }
@@ -540,8 +710,10 @@ func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) err
 	if err != nil {
 		return err
 	}
-	os.Mkdir(filepath.Dir(dir), 0o700)
-	os.Mkdir(dir, 0o700)
+	os.Mkdir(filepath.Dir(dir), 0o711)
+	os.Mkdir(dir, 0o711)
+	os.Chmod(filepath.Dir(dir), 0o711)
+	os.Chmod(dir, 0o711)
 	if err := m.trusted(dir); err != nil {
 		return err
 	}
@@ -550,7 +722,8 @@ func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) err
 	if err != nil {
 		return err
 	}
-	n, err := io.Copy(f, io.LimitReader(body, length))
+	buf := make([]byte, 1<<20) // large writes: fewer system calls on slow disks
+	n, err := io.CopyBuffer(f, io.LimitReader(body, length), buf)
 	if err == nil && n != length {
 		err = errors.New("Upload interrupted")
 	}
@@ -571,110 +744,293 @@ func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) err
 	return nil
 }
 
-// ------------------------------------------------------------- listing ---
+// --------------------------------------------------------------- listing ---
 
+// VM is one card on the VM page and the overview. Network describes the first card
+// (older pages and app discovery read it).
 type VM struct {
-	Name       string   `json:"name"`
-	Storage    string   `json:"storage"`
-	State      string   `json:"state"`
-	CPUs       int      `json:"cpus"`
-	Memory     int      `json:"memory"`
-	DiskGB     int      `json:"disk_gb"`
-	DiskUsed   *int64   `json:"disk_used"`
-	Firmware   string   `json:"firmware"`
-	ISO        string   `json:"iso"`
-	OS         string   `json:"os"`
-	SecureBoot bool     `json:"secure_boot"`
-	TPM        bool     `json:"tpm"`
-	Autostart  bool     `json:"autostart"`
-	Network    Network  `json:"network"`
-	Error      string   `json:"error"`
-	Started    *float64 `json:"started,omitempty"`
-	Accel      string   `json:"accel,omitempty"`
-	CPU        *float64 `json:"cpu"`
-	RSS        *int64   `json:"rss"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Storage     string   `json:"storage"`
+	State       string   `json:"state"`
+	CPUs        int      `json:"cpus"`
+	Memory      int      `json:"memory"`
+	DiskGB      int      `json:"disk_gb"`
+	DiskUsed    *int64   `json:"disk_used"`
+	Firmware    string   `json:"firmware"`
+	ISO         string   `json:"iso"`
+	OS          string   `json:"os"`
+	SecureBoot  bool     `json:"secure_boot"`
+	TPM         bool     `json:"tpm"`
+	Autostart   bool     `json:"autostart"`
+	Network     NetView  `json:"network"`
+	NICs        []NIC    `json:"nics"`
+	HostDevs    int      `json:"hostdevs"`
+	Firewall    bool     `json:"firewall"`
+	Snapshots   int      `json:"snapshots"`
+	Pending     bool     `json:"pending"`
+	Busy        string   `json:"busy,omitempty"`
+	Error       string   `json:"error"`
+	Started     *float64 `json:"started,omitempty"`
+	Accel       string   `json:"accel,omitempty"`
+	CPU         *float64 `json:"cpu"`
+	RSS         *int64   `json:"rss"`
+	IPs         []string `json:"ips"`
 }
 
-var clkTck = 100.0 // Linux USER_HZ on x86-64 and arm64
+type NetView struct {
+	Mode     string    `json:"mode"`
+	Forwards []Forward `json:"forwards"`
+	IP       string    `json:"ip"`
+}
 
-func (m *Manager) usage(r *running) (*float64, *int64) {
-	pid := r.cmd.Process.Pid
-	stat, err1 := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	status, err2 := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
-	if err1 != nil || err2 != nil {
-		return nil, nil
+type domStat struct {
+	state   int
+	cpuNS   float64
+	rss     int64
+	vcpus   int
+	started float64
+}
+
+// stats reads state, CPU time and memory of every running domain in one call.
+func stats() map[string]*domStat {
+	out := map[string]*domStat{}
+	text, err := virshT(15*time.Second, "domstats", "--raw", "--state", "--cpu-total", "--balloon", "--vcpu", "--list-active")
+	if err != nil {
+		return out
 	}
-	_, after, ok := strings.Cut(string(stat), ")")
-	f := strings.Fields(after)
-	if !ok || len(f) < 13 {
-		return nil, nil
-	}
-	ut, _ := strconv.ParseFloat(f[11], 64)
-	st, _ := strconv.ParseFloat(f[12], 64)
-	ticks := ut + st
-	var rss *int64
-	for _, line := range strings.Split(string(status), "\n") {
-		if strings.HasPrefix(line, "VmRSS:") {
-			if fs := strings.Fields(line); len(fs) >= 2 {
-				n, _ := strconv.ParseInt(fs[1], 10, 64)
-				n *= 1024
-				rss = &n
-			}
+	var cur *domStat
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if name, ok := strings.CutPrefix(line, "Domain: "); ok {
+			cur = &domStat{}
+			out[strings.Trim(name, "'\"")] = cur
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || cur == nil {
+			continue
+		}
+		f, _ := strconv.ParseFloat(v, 64)
+		switch k {
+		case "state.state":
+			cur.state = int(f)
+		case "cpu.time":
+			cur.cpuNS = f
+		case "balloon.rss":
+			cur.rss = int64(f) * 1024
+		case "vcpu.current":
+			cur.vcpus = int(f)
 		}
 	}
-	now := float64(time.Now().UnixNano()) / 1e9
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if r.cpu[0] < 0 {
-		r.cpu = [3]float64{now, ticks, -1}
-	} else if now-r.cpu[0] >= 2 {
-		v := (ticks - r.cpu[1]) / clkTck / (now - r.cpu[0]) / float64(r.cfg.CPUs) * 100
-		v = min(100, float64(int(v*10+0.5))/10)
-		r.cpu = [3]float64{now, ticks, v}
+	return out
+}
+
+func pidStart(name string) *float64 {
+	for _, dir := range []string{"/run/libvirt/qemu", "/var/run/libvirt/qemu"} {
+		if st, err := os.Stat(filepath.Join(dir, name+".pid")); err == nil {
+			v := float64(st.ModTime().UnixNano()) / 1e9
+			return &v
+		}
 	}
-	if r.cpu[2] < 0 {
-		return nil, rss
-	}
-	v := r.cpu[2]
-	return &v, rss
+	return nil
 }
 
 func (m *Manager) List() []VM {
 	out := []VM{}
+	if m.libvirtUp() != nil {
+		return out
+	}
+	st := stats()
+	defined := definedNames()
+	seen := map[string]bool{}
 	for _, f := range m.dirs() {
-		c, err := readConfig(f.path)
-		if err != nil {
+		name := filepath.Base(f.path)
+		if seen[name] {
 			continue
 		}
-		name := filepath.Base(f.path)
-		m.mu.Lock()
-		r := m.procs[name]
-		errMsg := m.errs[name]
-		m.mu.Unlock()
-		v := VM{Name: name, Storage: f.kind, State: "stopped", CPUs: c.CPUs, Memory: c.Memory, DiskGB: c.DiskGB, Firmware: c.Firmware,
-			ISO: c.ISO, OS: c.OS, SecureBoot: c.SecureBoot, TPM: c.TPM, Autostart: c.Autostart, Network: c.Network, Error: errMsg}
-		var st syscall.Stat_t
-		if syscall.Stat(filepath.Join(f.path, "disk.qcow2"), &st) == nil {
-			used := st.Blocks * 512
-			v.DiskUsed = &used
-		}
-		if r != nil {
-			started := float64(r.started.UnixNano()) / 1e9
-			v.State, v.Started = "running", &started
-			v.Accel = map[bool]string{true: "kvm", false: "tcg"}[r.kvm]
-			v.CPU, v.RSS = m.usage(r)
-			if raw, err := m.QMP(name, "query-status", time.Second); err == nil {
-				var s struct {
-					Status string `json:"status"`
-				}
-				if json.Unmarshal(raw, &s) == nil && s.Status != "" {
-					v.State = s.Status
-				}
+		seen[name] = true
+		var dom *Node
+		var err error
+		if defined[name] {
+			dom, err = dumpXML(name, true)
+		} else {
+			err = m.defineFile(f)
+			if err == nil {
+				dom, err = dumpXML(name, true)
 			}
+		}
+		m.mu.Lock()
+		errMsg, pend, busy := m.errs[name], m.pending[name], m.busy[name]
+		m.mu.Unlock()
+		if err != nil {
+			out = append(out, VM{Name: name, Storage: f.kind, State: "error", Error: err.Error(), NICs: []NIC{}, IPs: []string{}})
+			continue
+		}
+		hw := m.hardware(dom)
+		v := VM{Name: name, Description: hw.Description, Storage: f.kind, State: "stopped", CPUs: hw.CPU.Sockets * hw.CPU.Cores * hw.CPU.Threads,
+			Memory: hw.Memory, Firmware: hw.Firmware, OS: hw.OS, SecureBoot: hw.SecureBoot, TPM: hw.TPM, Autostart: hw.Autostart,
+			NICs: hw.NICs, HostDevs: len(hw.HostDevs), Firewall: readMeta(dom).Firewall.Enabled, Snapshots: len(snapshotNames(name)),
+			Pending: pend, Busy: busy, Error: errMsg, IPs: []string{}, Network: NetView{Mode: "none", Forwards: []Forward{}}}
+		var used int64
+		for _, d := range hw.Disks {
+			if d.Device == "disk" {
+				v.DiskGB += int(d.SizeGB + 0.5)
+				used += d.Used
+			} else if v.ISO == "" && d.ISO != "" {
+				v.ISO = d.ISO
+			}
+		}
+		v.DiskUsed = &used
+		if len(hw.NICs) > 0 {
+			n := hw.NICs[0]
+			v.Network = NetView{Mode: n.Mode, Forwards: n.Forwards, IP: n.IP}
+		}
+		for _, n := range hw.NICs {
+			if n.IP != "" && n.Mode == "routed" {
+				v.IPs = append(v.IPs, n.IP)
+			}
+		}
+		if s := st[name]; s != nil {
+			v.State = map[int]string{1: "running", 2: "blocked", 3: "paused", 4: "shutting down", 7: "suspended"}[s.state]
+			if v.State == "" {
+				v.State = "running"
+			}
+			v.Started = pidStart(name)
+			v.Accel = map[bool]string{true: "kvm", false: "tcg"}[dom.Attr("type") == "kvm"]
+			rss := s.rss
+			if rss > 0 {
+				v.RSS = &rss
+			}
+			v.CPU = m.cpuPercent(name, s.cpuNS, max(1, s.vcpus))
+			v.IPs = append(v.IPs, m.guestIPs(name)...)
 		}
 		out = append(out, v)
 	}
 	return out
+}
+
+func (m *Manager) cpuPercent(name string, ns float64, vcpus int) *float64 {
+	now := float64(time.Now().UnixNano()) / 1e9
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev, ok := m.cpu[name]
+	if !ok || ns < prev[1] {
+		m.cpu[name] = [3]float64{now, ns, -1}
+		return nil
+	}
+	if now-prev[0] >= 2 {
+		v := (ns - prev[1]) / 1e9 / (now - prev[0]) / float64(vcpus) * 100
+		v = min(100, float64(int(v*10+0.5))/10)
+		m.cpu[name] = [3]float64{now, ns, v}
+		prev = m.cpu[name]
+	}
+	if prev[2] < 0 {
+		return nil
+	}
+	v := prev[2]
+	return &v
+}
+
+// guestIPs asks the DHCP leases of Valkyrie's networks and, with the guest agent, the guest.
+func (m *Manager) guestIPs(name string) []string {
+	ips := []string{}
+	seen := map[string]bool{}
+	for _, src := range []string{"lease", "agent"} {
+		out, err := virshT(5*time.Second, "domifaddr", name, "--source", src)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(out, "\n") {
+			f := strings.Fields(line)
+			if len(f) >= 4 && f[2] == "ipv4" {
+				ip, _, _ := strings.Cut(f[3], "/")
+				if !seen[ip] && !strings.HasPrefix(ip, "127.") {
+					seen[ip] = true
+					ips = append(ips, ip)
+				}
+			}
+		}
+		if len(ips) > 0 {
+			break
+		}
+	}
+	return ips
+}
+
+// ------------------------------------------------------- boot and shutdown ---
+
+// Prepare runs when the agent starts (after data disks are mounted): it waits for
+// libvirt, creates Valkyrie's networks, defines every VM found on the disks and restores
+// snapshot metadata, firewall filters and port forwards.
+func (m *Manager) Prepare() {
+	os.MkdirAll(m.Paths.Run, 0o755)
+	os.Chmod(m.Paths.Run, 0o755)
+	os.MkdirAll(m.Paths.Sockets(), 0o700)
+	if err := m.MountRAMStore(); err != nil {
+		log.Printf("RAM store: %v", err)
+	}
+	if _, err := os.Stat(Virsh); err != nil {
+		return // vm component not installed
+	}
+	if err := LibvirtReady(90 * time.Second); err != nil {
+		log.Printf("VMs: %v", err)
+		return
+	}
+	m.lvMu.Lock()
+	m.lvChecked = time.Time{}
+	m.lvMu.Unlock()
+	m.ensureNetworks()
+	defined := definedNames()
+	for _, f := range m.dirs() {
+		name := filepath.Base(f.path)
+		if !defined[name] || !m.Running(name) {
+			if err := m.defineFile(f); err != nil {
+				log.Printf("VM %s: %v", name, err)
+				m.mu.Lock()
+				m.errs[name] = err.Error()
+				m.mu.Unlock()
+				continue
+			}
+		}
+		dom, err := dumpXML(name, true)
+		if err != nil {
+			continue
+		}
+		m.defineFilter(name, readMeta(dom).Firewall)
+		m.restoreSnapshots(name, f.path)
+		if !m.Running(name) {
+			m.netDown(name, dom)
+		}
+	}
+	m.syncNetworks()
+	m.reconcileFirewall()
+	go m.watch()
+}
+
+// watch notices VMs that stopped by themselves (guest shutdown) and tidies their networking.
+func (m *Manager) watch() {
+	was := map[string]bool{}
+	for {
+		time.Sleep(5 * time.Second)
+		m.mu.Lock()
+		stopping := m.stop
+		m.mu.Unlock()
+		if stopping {
+			return
+		}
+		now := map[string]bool{}
+		for name := range stats() {
+			now[name] = true
+		}
+		for name := range was {
+			if !now[name] {
+				log.Printf("VM stopped: %s", name)
+				m.afterStop(name)
+			}
+		}
+		was = now
+	}
 }
 
 func (m *Manager) Autostart() {
@@ -682,11 +1038,11 @@ func (m *Manager) Autostart() {
 		if f.kind == "ram" {
 			continue
 		}
-		c, err := readConfig(f.path)
-		if err != nil || !c.Autostart {
+		name := filepath.Base(f.path)
+		dom, _, err := m.load(name)
+		if err != nil || !readMeta(dom).Autostart || m.Running(name) {
 			continue
 		}
-		name := filepath.Base(f.path)
 		if err := m.Start(name); err != nil {
 			m.mu.Lock()
 			m.errs[name] = "Autostart failed: " + err.Error()
@@ -696,33 +1052,54 @@ func (m *Manager) Autostart() {
 	}
 }
 
-// StopAll asks every guest to power off, then forces it after 60 seconds.
+// StopAll asks every running VM to shut down, then forces the rest after 60 seconds.
+// Used before the server powers off or reboots; a restart of the agent leaves VMs running.
 func (m *Manager) StopAll() {
 	m.mu.Lock()
 	m.stop = true
-	list := map[string]*running{}
-	for n, r := range m.procs {
-		list[n] = r
-	}
 	m.mu.Unlock()
-	for n := range list {
-		m.QMP(n, "system_powerdown", 3*time.Second)
+	if m.libvirtUp() != nil {
+		return
 	}
-	deadline := time.After(60 * time.Second)
-	for n, r := range list {
-		select {
-		case <-r.done:
-		case <-deadline:
-			log.Printf("Forcing VM %s off", n)
-			m.Shutdown(n, true)
+	running := []string{}
+	for name := range stats() {
+		running = append(running, name)
+		virsh("shutdown", name, "--mode", "acpi")
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for _, name := range running {
+		for m.Running(name) && time.Now().Before(deadline) {
+			time.Sleep(time.Second)
+		}
+		if m.Running(name) {
+			log.Printf("Forcing VM %s off", name)
+			virsh("destroy", name)
 		}
 	}
 }
 
 // Console connects to a running VM's VNC socket (the caller relays the stream).
 func (m *Manager) Console(name string) (net.Conn, error) {
+	if _, err := m.find(name); err != nil {
+		return nil, err
+	}
 	if !m.Running(name) {
 		return nil, errors.New("Start the VM first.")
 	}
-	return net.DialTimeout("unix", filepath.Join(m.sockdir(name), "vnc.sock"), 3*time.Second)
+	dom, err := dumpXML(name, false)
+	if err != nil {
+		return nil, err
+	}
+	g := dom.Find("devices/graphics")
+	if g == nil || g.Attr("type") != "vnc" {
+		return nil, errors.New("This VM has no display (Hardware → Display).")
+	}
+	sock := g.Attr("socket")
+	if l := g.Find("listen"); sock == "" && l != nil {
+		sock = l.Attr("socket")
+	}
+	if sock == "" {
+		return nil, errors.New("The display does not use a local socket; set Hardware → Display again.")
+	}
+	return net.DialTimeout("unix", sock, 3*time.Second)
 }

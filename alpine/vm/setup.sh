@@ -1,7 +1,7 @@
 #!/bin/sh
-# Prepare the host for virtual machines: QEMU, UEFI firmware, TPM, noVNC, KVM and optional
-# IOMMU. The VMs themselves are run by the system agent (component "core"); there is no
-# separate VM service. Run by install.sh (component "vm") from its prepared copy, as root.
+# Prepare the host for virtual machines: libvirt with QEMU, UEFI firmware, TPM, noVNC, KVM
+# and optional IOMMU. libvirtd runs the VMs; the system agent (component "core") manages
+# them, their networks and firewall. Run by install.sh (component "vm") as root.
 #
 #   VALKYRIE_IOMMU=ask|yes|no   enable IOMMU kernel options on the boot USB (default: ask)
 set -eu
@@ -12,6 +12,9 @@ usb=/media/usb
 need_settings host
 archive=$ARCHIVE
 iommu_mode=${VALKYRIE_IOMMU:-ask}
+# Checked against Alpine by the backend workflow (alpine-dependencies job).
+VM_PACKAGES="libvirt-daemon libvirt-qemu libvirt-common-drivers libvirt-client qemu-system-x86_64 qemu-img dnsmasq iproute2 iptables ip6tables ebtables"
+VM_OPTIONAL="ovmf swtpm novnc pciutils hwdata-pci"
 
 say()  { printf '%s\n' "$*"; }
 warn() { printf '  ! %s\n' "$*" >&2; }
@@ -115,23 +118,70 @@ else
 fi
 
 # ----------------------------------------------------------------- packages ---
-say '--- Installing QEMU and helpers'
-apk add qemu-system-x86_64 qemu-img dnsmasq iproute2 iptables python3
-apk add ovmf   || warn 'Package ovmf unavailable: UEFI and Windows VMs are disabled.'
-apk add swtpm  || warn 'Package swtpm unavailable: VMs get no TPM 2.0 (Windows 11 setup then needs the bypass in vm/README.md).'
-apk add novnc  || warn 'Package novnc unavailable: the browser console is disabled.'
-# dnsmasq is only started per VM by the manager; keep the system service off.
+say '--- Installing libvirt, QEMU and helpers'
+# shellcheck disable=SC2086
+apk add $VM_PACKAGES
+for p in $VM_OPTIONAL; do
+    apk add "$p" || case "$p" in
+        ovmf)  warn 'Package ovmf unavailable: UEFI and Windows VMs are disabled.' ;;
+        swtpm) warn 'Package swtpm unavailable: VMs get no TPM 2.0 (Windows 11 setup then needs the bypass in vm/README.md).' ;;
+        novnc) warn 'Package novnc unavailable: the browser console is disabled.' ;;
+        *)     warn "Package $p unavailable: device names on the passthrough list are shown as IDs." ;;
+    esac
+done
+# dnsmasq is started by libvirt (NAT and internal networks) and the agent (routed VMs).
 rc-update del dnsmasq default 2>/dev/null || true
-if ! id valvm >/dev/null 2>&1; then
-    adduser -S -D -H -h /nonexistent -s /sbin/nologin valvm
+
+# QEMU runs as the unprivileged qemu user (group kvm for /dev/kvm); so does the TPM emulator.
+getent group kvm >/dev/null || addgroup -S kvm
+getent group qemu >/dev/null || addgroup -S qemu
+id qemu >/dev/null 2>&1 || adduser -S -D -H -h /var/lib/qemu -s /sbin/nologin -G qemu qemu
+addgroup qemu kvm 2>/dev/null || true
+conf=/etc/libvirt/qemu.conf
+[ -f "$conf" ] || die "$conf is missing: the libvirt-qemu package did not install correctly."
+awk '/^# valkyrie: begin/{skip=1} !skip{print} /^# valkyrie: end/{skip=0}' "$conf" > "$conf.new"
+cat >> "$conf.new" <<'CONF'
+# valkyrie: begin (vm/setup.sh; replaced on every run)
+user = "qemu"
+group = "qemu"
+swtpm_user = "qemu"
+swtpm_group = "qemu"
+# valkyrie: end
+CONF
+mv "$conf.new" "$conf"
+for svc in virtlogd libvirtd; do
+    [ -x "/etc/init.d/$svc" ] && rc-update add "$svc" default
+done
+rc-service libvirtd restart >/dev/null 2>&1 || rc-service libvirtd start
+i=0
+until virsh -q -c qemu:///system version >/dev/null 2>&1; do
+    i=$((i+1)); [ "$i" -lt 30 ] || die 'libvirtd did not start. Check: doas tail /var/log/libvirt/libvirtd.log'
+    sleep 1
+done
+say "  ✓ libvirt $(virsh -q -c qemu:///system version 2>/dev/null | awk '/library: libvirt/{print $NF; exit}') running"
+
+# PCI passthrough: libvirt hands devices to vfio-pci when a VM starts.
+if iommu_active; then
+    for mod in vfio vfio_pci vfio_iommu_type1; do
+        modprobe "$mod" 2>/dev/null && { grep -qx "$mod" /etc/modules 2>/dev/null || echo "$mod" >> /etc/modules; }
+    done
 fi
 
+# VMs from the earlier QEMU-only manager (vm.json) are not converted.
+for old in /mnt/*/valkyrie-vms/*/vm.json; do
+    [ -f "$old" ] || continue
+    [ -f "$(dirname "$old")/domain.xml" ] && continue
+    warn "Old VM not used by libvirt: $(dirname "$old") (see vm/README.md, Upgrading)"
+done
+
 # -------------------------------------------------------------------- save ---
-for path in /etc/modules /etc/passwd /etc/group /etc/shadow; do
+for path in /etc/modules /etc/passwd /etc/group /etc/shadow /etc/libvirt; do
     [ -e "$path" ] && lbu include "$path"
 done
 apk cache sync || warn 'apk cache sync failed'
 lbu commit
 sync
-# The agent checks KVM, UEFI, TPM and noVNC on every request: no restart needed.
+# The agent notices libvirt on its next request; restarting it now also creates the VM
+# networks (it leaves running VMs alone).
+rc-service valkyrie-agent restart >/dev/null 2>&1 || true
 say "  ✓ Virtual machines ready: https://$FQDN/#vms"
