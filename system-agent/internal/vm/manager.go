@@ -7,7 +7,9 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -597,6 +599,7 @@ func (m *Manager) prepareFolder(dir string, dom *Node) {
 		}
 	}
 	if dom.Find("devices/tpm") != nil {
+		fixLocalCA()
 		uuid := text(dom, "uuid")
 		state := filepath.Join(dir, "tpm")
 		os.Mkdir(state, 0o711)
@@ -1183,4 +1186,34 @@ func logTail(path string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, " ")
+}
+
+// fixLocalCA lets the TPM emulator's user write swtpm's certificate authority folder.
+// On Alpine it is root's and, like all of /var, recreated in RAM at every boot; without
+// write access swtpm_setup fails ("Need read/write rights on statedir").
+func fixLocalCA() {
+	const ca = "/var/lib/swtpm-localca"
+	name := "qemu"
+	if data, err := os.ReadFile("/etc/libvirt/qemu.conf"); err == nil {
+		re := regexp.MustCompile(`(?m)^\s*swtpm_user\s*=\s*"([^"]+)"`)
+		if mm := re.FindStringSubmatch(string(data)); mm != nil {
+			name = mm[1]
+		}
+	}
+	u, err := user.Lookup(name)
+	if err != nil || name == "root" {
+		return
+	}
+	uid, _ := strconv.Atoi(u.Uid)
+	gid, _ := strconv.Atoi(u.Gid)
+	if err := os.MkdirAll(ca, 0o750); err != nil {
+		return
+	}
+	filepath.Walk(ca, func(p string, info os.FileInfo, err error) error {
+		if err == nil && info.Mode()&os.ModeSymlink == 0 {
+			os.Lchown(p, uid, gid)
+		}
+		return nil
+	})
+	os.Chmod(ca, 0o750)
 }

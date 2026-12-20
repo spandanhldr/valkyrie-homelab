@@ -139,11 +139,14 @@ id qemu >/dev/null 2>&1 || adduser -S -D -H -h /var/lib/qemu -s /sbin/nologin -G
 addgroup qemu kvm 2>/dev/null || true
 conf=/etc/libvirt/qemu.conf
 [ -f "$conf" ] || die "$conf is missing: the libvirt-qemu package did not install correctly."
-# The TPM emulator runs as swtpm's own user (tss): its certificate authority folder
-# /var/lib/swtpm-localca belongs to it and is recreated by apk at every boot.
+# The TPM emulator runs as qemu too. It must write swtpm's certificate authority folder
+# /var/lib/swtpm-localca (root's on Alpine and in RAM): the agent hands it over before
+# every TPM VM starts; this does it once now.
 tpm_user=qemu
-id tss >/dev/null 2>&1 && tpm_user=tss
-tpm_group=$(id -gn "$tpm_user")
+tpm_group=qemu
+mkdir -p /var/lib/swtpm-localca
+chown -R "$tpm_user:$tpm_group" /var/lib/swtpm-localca
+chmod 750 /var/lib/swtpm-localca
 awk '/^# valkyrie: begin/{skip=1} !skip{print} /^# valkyrie: end/{skip=0}' "$conf" > "$conf.new"
 cat >> "$conf.new" <<CONF
 # valkyrie: begin (vm/setup.sh; replaced on every run)

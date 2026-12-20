@@ -13,10 +13,11 @@ getent group qemu >/dev/null || addgroup -S qemu
 id qemu >/dev/null 2>&1 || adduser -S -D -H -h /var/lib/qemu -s /sbin/nologin -G qemu qemu
 ls -ld /var/lib/swtpm-localca 2>/dev/null || echo 'no /var/lib/swtpm-localca'
 id tss 2>/dev/null || echo 'no tss user'
-# Same choice as vm/setup.sh.
-tpm_user=qemu
-id tss >/dev/null 2>&1 && tpm_user=tss
-printf 'user = "qemu"\ngroup = "qemu"\nswtpm_user = "%s"\nswtpm_group = "%s"\n' "$tpm_user" "$(id -gn "$tpm_user")" >> /etc/libvirt/qemu.conf
+# Same as vm/setup.sh and the agent (fixLocalCA in internal/vm/manager.go).
+printf 'user = "qemu"\ngroup = "qemu"\nswtpm_user = "qemu"\nswtpm_group = "qemu"\n' >> /etc/libvirt/qemu.conf
+mkdir -p /var/lib/swtpm-localca
+chown -R qemu:qemu /var/lib/swtpm-localca
+chmod 750 /var/lib/swtpm-localca
 mkdir -p /run/libvirt
 virtlogd -d
 libvirtd -d
