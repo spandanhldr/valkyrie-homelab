@@ -175,7 +175,7 @@ rm -rf /etc/valkyrie-files /etc/valkyrie-vm /etc/valkyrie-terminal
 rm -f /etc/valkyrie-install/server.py /etc/valkyrie-install/index.html /etc/valkyrie-install/power.html \
       /etc/valkyrie-host/host.py /etc/valkyrie-host/metadata.py /etc/valkyrie-host/private-dashboard \
       /etc/valkyrie-api/enabled /etc/valkyrie-agent/power-enabled
-for f in /etc/valkyrie-install/server.py /etc/valkyrie-host/host.py /etc/valkyrie-host/metadata.py \
+for f in /etc/valkyrie-install/server.py /etc/valkyrie-host/host.py /etc/valkyrie-host/metadata.py /etc/valkyrie-host/private-dashboard \
          /etc/valkyrie-api/enabled /etc/valkyrie-agent/power-enabled /etc/valkyrie-api/metrics.py; do
     lbu include -r "$f" >/dev/null 2>&1 || true
 done
