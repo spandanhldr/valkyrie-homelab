@@ -1,9 +1,9 @@
 name: System Agent
 on:
   push:
-    paths: ['system-agent/**', 'alpine/core/**', 'alpine/install.sh', '.github/workflows/system-agent.yml']
+    paths: ['system-agent/**', 'alpine/**', '.github/workflows/system-agent.yml']
   pull_request:
-    paths: ['system-agent/**', 'alpine/core/**', 'alpine/install.sh', '.github/workflows/system-agent.yml']
+    paths: ['system-agent/**', 'alpine/**', '.github/workflows/system-agent.yml']
   workflow_dispatch:
 permissions:
   contents: read
