@@ -1,6 +1,6 @@
 # 02 · Docker Engine and USB-backed Portainer
 
-[Home](../README.md) · [Previous: Alpine](01-alpine-install.md) · [Next: Homepage](03-homepage-cicd.md)
+[Home](../README.md) · [Previous: Alpine](01-alpine-install.md) · [Next: Homepage](03-homepage.md)
 
 > **Using the installer?** Its `docker` and `portainer` components do everything in this guide; see [alpine/README.md](../alpine/README.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `admin`); substitute your own.
 
@@ -121,4 +121,4 @@ Open Portainer again and confirm the admin login and local environment survived.
 
 If the Portainer setup stopped before saving the service, do not rerun over an existing data image. Review [troubleshooting](05-operations.md#portainer-does-not-start).
 
-Continue to [03 · Homepage and CI/CD](03-homepage-cicd.md).
+Continue to [03 · Homepage](03-homepage.md).

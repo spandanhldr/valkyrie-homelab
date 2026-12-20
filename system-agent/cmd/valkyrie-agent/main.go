@@ -24,7 +24,6 @@ import (
 
 	"valkyrie.local/system-agent/internal/auth"
 	"valkyrie.local/system-agent/internal/compose"
-	"valkyrie.local/system-agent/internal/deploy"
 	"valkyrie.local/system-agent/internal/disks"
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/files"
@@ -44,7 +43,6 @@ type Agent struct {
 	Boxes   *docker.Manager
 	Disks   *disks.Manager
 	Power   *power.Controller
-	History deploy.Paths
 	Compose *compose.Manager
 	Files   *files.Manager
 	Root    *RootFiles
@@ -89,9 +87,6 @@ func (a *Agent) Routes(s *rpc.Server) {
 			return
 		}
 		rpc.JSON(w, 200, map[string]any{"available": true, "containers": items})
-	})
-	s.Handle("GET /v1/deployments", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
-		rpc.JSON(w, 200, a.History.Read())
 	})
 	s.Handle("POST /v1/power", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -408,7 +403,6 @@ func main() {
 		return
 	}
 	admin := flag.String("admin", "", "administrator account: files and terminal run as this user, its password unlocks actions (required)")
-	repo := flag.String("repo", "", "GitHub owner/name of the homepage releases (empty: do not run the homepage)")
 	flag.Parse()
 	if os.Geteuid() != 0 {
 		log.Fatal("agent requires root")
@@ -459,7 +453,7 @@ func main() {
 	if i := strings.IndexByte(host, '.'); i > 0 {
 		host = host[:i]
 	}
-	a := &Agent{Auth: auth.New(*admin), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
+	a := &Agent{Auth: auth.New(*admin), Docker: docker.New(), Power: power.New(), Compose: compose.New(host),
 		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
 	a.Root = &RootFiles{Files: files.NewRootManager(*admin)}
 	go a.Root.Watch(ctx)
@@ -483,17 +477,11 @@ func main() {
 	disks.MountPersisted(ctx, log.Printf)
 	a.VMs.Prepare()
 	go a.VMs.Autostart()
-	if *repo != "" {
-		// Runs the cached release at once; checks GitHub once the homepage component
-		// has created /etc/valkyrie-host/deploy_key (no agent restart needed).
-		l, err := launcher.New(*repo)
-		if err != nil {
-			log.Fatal(err)
-		}
-		homepageDone := make(chan struct{})
-		go func() { l.Run(ctx); close(homepageDone) }()
-		defer func() { <-homepageDone }()
-	}
+	// Runs the release saved on the boot USB, and new ones the installer leaves there.
+	l := launcher.New()
+	homepageDone := make(chan struct{})
+	go func() { l.Run(ctx); close(homepageDone) }()
+	defer func() { <-homepageDone }()
 	a.Power.Busy = a.Compose.Busy
 	a.Compose.Blocked = a.Power.Pending
 	go a.Compose.RestoreAll()

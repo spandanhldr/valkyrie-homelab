@@ -55,23 +55,11 @@ func TestUnpack(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	if _, err := New("x/y; rm -rf /"); err == nil {
-		t.Error("bad repository accepted")
-	}
 }
 
-func TestRemote(t *testing.T) {
-	d := t.TempDir()
-	l := &Launcher{Dir: d, Repo: "someone/valkyrie-homelab"}
-	if _, err := l.remote(); err != errNoKey {
-		t.Fatal("no key and no marker must wait for the homepage component", err)
-	}
-	os.WriteFile(filepath.Join(d, PublicMarker), nil, 0o644)
-	if r, _ := l.remote(); r != "https://github.com/someone/valkyrie-homelab.git" {
-		t.Fatal(r)
-	}
-	os.WriteFile(filepath.Join(d, "deploy_key"), []byte("k"), 0o600)
-	if r, _ := l.remote(); r != "git@github.com:someone/valkyrie-homelab.git" {
-		t.Fatal("a deploy key (private fork) wins:", r)
+func TestDefaults(t *testing.T) {
+	l := New()
+	if l.USB != "/media/usb/valkyrie-home" || l.User != "valhome" || l.Addr != "127.0.0.1:80" {
+		t.Fatalf("%+v", l)
 	}
 }

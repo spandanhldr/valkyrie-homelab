@@ -1,72 +1,104 @@
 #!/bin/sh
-# Valkyrie homepage: tells the system agent where dashboard releases come from.
-# The agent (component "core") downloads each release from the deploy/homepage branch,
-# runs Django as the unprivileged 'valhome' user on 127.0.0.1:80, keeps the last two
-# releases on the boot USB and rolls back a release that fails its health check.
+# Valkyrie homepage: installs the dashboard pages (Django) from this source folder.
 #
-#   sh setup.sh public   public repository: anonymous HTTPS, no key
-#   sh setup.sh          private fork: create the read-only deploy key (once) and print it
-#   sh setup.sh enable   private fork: check GitHub accepts the key, save it to the boot USB
+# It packs ../../homepage into a release zip and leaves it for the system agent (component
+# "core") as /media/usb/valkyrie-home/incoming.zip. The agent starts it as the
+# unprivileged 'valhome' user on 127.0.0.1:80 and checks its health. A healthy release
+# becomes current.zip (the one before it is kept as previous.zip); an unhealthy one is
+# rejected and the running release stays. Nothing is downloaded.
 #
-# Run by install.sh from its prepared copy, as root over SSH.
+# Run by install.sh from its prepared copy, as root over SSH. To update the dashboard,
+# get newer sources (get.sh) and run the installer again, ticking homepage.
 set -eu
-umask 077
+umask 022
 cd "$(dirname "$0")"
-dir=/etc/valkyrie-host
+SRC=$(cd ../.. && pwd)
 . ../settings.sh
-need_settings host repo
+need_settings host
 archive=$ARCHIVE
-repo=$REPO
+releases=/media/usb/valkyrie-home
+say() { printf '%s\n' "$*"; }
 die() { printf '✗ %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] && [ -s "$archive" ] || die 'Run with doas on the server, with the boot USB mounted.'
 [ -x /etc/valkyrie-agent/agent ] && [ -e /etc/runlevels/default/valkyrie-agent ] || die 'Install the core component first.'
 id valhome >/dev/null 2>&1 || die 'Account valhome missing; install the core component first.'
+[ -f "$SRC/homepage/main.py" ] && [ -f "$SRC/homepage/templates/index.html" ] \
+    || die "Missing $SRC/homepage. Copy the homepage/ folder next to alpine/ (get.sh does this)."
 
-(umask 022; apk add py3-django git openssh-client-default openssh-keygen)
+apk add py3-django
 python3 -IB -c 'import django'
-mkdir -p "$dir"
-chmod 700 "$dir"
 
-save() { # lbu include + commit, then check the boot archive holds every file given
-    for f in "$@"; do lbu include "$f"; done
-    (umask 022; apk cache sync) || echo '  ! apk cache sync failed' >&2
-    lbu commit
-    sync
-    saved=$(tar -tzf "$archive")
-    for f in "$@"; do
-        echo "$saved" | grep -Fxq "${f#/}" || die "Boot archive missing $f. Check lbu before reboot."
-    done
-}
-
-if [ "${1:-}" = public ]; then
-    # Updates come from the public project over HTTPS. Anyone who can push to that
-    # repository's deploy/homepage branch decides what the dashboard pages run (as the
-    # unprivileged valhome account): only use repositories you trust.
-    git ls-remote --exit-code "https://github.com/$repo.git" refs/heads/deploy/homepage >/dev/null \
-        || die "https://github.com/$repo has no public deploy/homepage branch (is the repository public, and has its Homepage workflow run?)."
-    if [ -e "$dir/deploy_key" ]; then
-        echo '  A deploy key exists, so the private-fork setup stays in use. Remove /etc/valkyrie-host/deploy_key* to switch.'
+# Versions before local installs updated the dashboard from GitHub. Remove what they left:
+# the read-only deploy key, GitHub's pinned host key and the update markers.
+removed=
+for f in deploy_key deploy_key.pub known_hosts public-source paused; do
+    if [ -e "/etc/valkyrie-host/$f" ]; then
+        lbu include -r "/etc/valkyrie-host/$f" >/dev/null 2>&1 || true
+        rm -f "/etc/valkyrie-host/$f"
+        removed="$removed $f"
     fi
-    : > "$dir/public-source"
-    chmod 644 "$dir/public-source"
-    save "$dir/public-source"
-    echo "Public updates from https://github.com/$repo enabled. The system agent picks them up within 10 seconds (log: /var/log/valkyrie-home.log)."
-    exit 0
-fi
-install -m 0600 known_hosts "$dir/known_hosts"
-if [ ! -s "$dir/deploy_key" ]; then
-    ssh-keygen -q -t ed25519 -N '' -C "$(hostname)-readonly" -f "$dir/deploy_key"
-fi
-chmod 600 "$dir/deploy_key"
+done
+[ -z "$removed" ] || say "  Removed the old GitHub update files from /etc/valkyrie-host:$removed"
 
-if [ "${1:-}" != enable ]; then
-    echo 'Add just this public key to GitHub: Settings > Deploy keys > Add deploy key. Keep write access OFF.'
-    cat "$dir/deploy_key.pub"
-    exit 0
+# The release: every file of homepage/ except tests and caches, at the zip's top level.
+# Its name (the zip comment) is a fingerprint of the contents.
+tmp=$(mktemp -d /tmp/valkyrie-homepage.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+rev=$(python3 -I - "$SRC/homepage" "$tmp/release.zip" <<'PY'
+import hashlib, os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+files = []
+for root, dirs, names in os.walk(src):
+    dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", ".venv", "node_modules"))
+    for n in sorted(names):
+        rel = os.path.relpath(os.path.join(root, n), src)
+        if n.startswith("test_") or n.endswith((".pyc", ".pyo")) or os.path.islink(os.path.join(root, n)):
+            continue
+        files.append(rel)
+digest = hashlib.sha256()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for rel in files:
+        data = open(os.path.join(src, rel), "rb").read()
+        digest.update(rel.encode() + b"\0" + hashlib.sha256(data).digest())
+        z.writestr(zipfile.ZipInfo(rel, (2020, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+    rev = digest.hexdigest()[:40]
+    z.comment = rev.encode()
+print(rev)
+PY
+)
+printf '%s' "$rev" | grep -Eqx '[0-9a-f]{40}' || die 'Could not build the release.'
+say "  Release ${rev%"${rev#????????}"} built from $SRC/homepage"
+
+current_rev() { python3 -I -c 'import sys,zipfile; print(zipfile.ZipFile(sys.argv[1]).comment.decode())' "$releases/current.zip" 2>/dev/null || true; }
+healthy() { wget -q -O /dev/null http://127.0.0.1/ 2>/dev/null; }
+if [ "$(current_rev)" = "$rev" ] && healthy; then
+    say '  ✓ The dashboard already runs this release'
+else
+    [ -d "$releases" ] || install -d -m 0700 "$releases"
+    rm -f "$releases/rejected"
+    cp "$tmp/release.zip" "$releases/incoming.zip.partial"
+    mv -f "$releases/incoming.zip.partial" "$releases/incoming.zip"
+    say '  Waiting for the system agent to check and start it (up to 2 minutes)…'
+    i=0
+    while :; do
+        if [ "$(current_rev)" = "$rev" ] && [ ! -e "$releases/incoming.zip" ] && healthy; then
+            say '  ✓ Dashboard pages running'
+            break
+        fi
+        if [ -f "$releases/rejected" ] && grep -qx "$rev" "$releases/rejected"; then
+            die 'The new dashboard failed its health check, so the previous one keeps running. See: doas tail -n 40 /var/log/valkyrie-home.log'
+        fi
+        i=$((i+1))
+        [ "$i" -lt 60 ] || die 'The system agent did not start the dashboard in time. Check: doas rc-service valkyrie-agent status; doas tail -n 40 /var/log/valkyrie-home.log'
+        sleep 2
+    done
 fi
-export GIT_SSH_COMMAND="ssh -F /dev/null -i $dir/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=10"
-git ls-remote --exit-code "git@github.com:$repo.git" refs/heads/deploy/homepage >/dev/null \
-    || die 'GitHub refuses the key, or deploy/homepage does not exist yet (run the Homepage workflow once).'
-rm -f "$dir/public-source"
-save "$dir/deploy_key" "$dir/deploy_key.pub" "$dir/known_hosts"
-echo 'Deploy key saved. The system agent picks it up within 10 seconds (log: /var/log/valkyrie-home.log).'
+sync
+if [ -n "$removed" ]; then
+    lbu commit
+    saved=$(tar -tzf "$archive")
+    for f in $removed; do
+        ! echo "$saved" | grep -Fxq "etc/valkyrie-host/$f" || die "Boot archive still holds /etc/valkyrie-host/$f. Check lbu."
+    done
+fi
+say "  Releases on the boot USB: $releases (current.zip, previous.zip)"

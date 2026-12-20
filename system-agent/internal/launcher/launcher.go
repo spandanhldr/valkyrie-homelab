@@ -1,7 +1,8 @@
-// Package launcher keeps the Django frontend running. It polls GitHub for the tested
-// release branch (read-only deploy key), checks a candidate before switching to it, keeps
-// the last two good releases on the boot USB, and runs Django as the valhome account.
-// Releases are data: nothing from them ever runs as root.
+// Package launcher keeps the Django frontend running. The installer's homepage component
+// packs the local homepage/ folder into a release zip and leaves it as incoming.zip on the
+// boot USB; the launcher checks it before switching to it, keeps the last two good
+// releases there, and runs Django as the valhome account. Nothing is downloaded, and
+// nothing from a release ever runs as root.
 package launcher
 
 import (
@@ -9,7 +10,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -26,54 +26,24 @@ import (
 )
 
 type Launcher struct {
-	Dir     string // /etc/valkyrie-host: deploy_key + known_hosts (private fork), or public-source
 	Work    string // /run/valkyrie-home
-	USB     string // /media/usb/valkyrie-home
-	LogFile string // /var/log/valkyrie-home.log (deployment history)
-	Repo    string // owner/name
-	Ref     string
+	USB     string // /media/usb/valkyrie-home: current.zip, previous.zip, incoming.zip
+	LogFile string // /var/log/valkyrie-home.log (Django output and launcher events)
 	User    string
 	Addr    string
-	Poll    time.Duration
 	Python  string
 
 	events *log.Logger
 	proc   *exec.Cmd
 	exited chan struct{}
 	rev    string
-	failed string
 }
 
-// errNoKey: the homepage component has not been installed yet. Cached releases still run.
-var errNoKey = errors.New("no deploy key")
+var shaRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// PublicMarker in Dir selects anonymous HTTPS for a public repository (no deploy key).
-// A deploy key, when present, always wins: a private fork stays private.
-const PublicMarker = "public-source"
-
-// remote returns the Git URL to fetch releases from.
-func (l *Launcher) remote() (string, error) {
-	if _, err := os.Stat(filepath.Join(l.Dir, "deploy_key")); err == nil {
-		return "git@github.com:" + l.Repo + ".git", nil
-	}
-	if _, err := os.Stat(filepath.Join(l.Dir, PublicMarker)); err == nil {
-		return "https://github.com/" + l.Repo + ".git", nil
-	}
-	return "", errNoKey
-}
-
-var (
-	repoRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$`)
-	shaRE  = regexp.MustCompile(`^[0-9a-f]{40}$`)
-)
-
-func New(repo string) (*Launcher, error) {
-	if !repoRE.MatchString(repo) {
-		return nil, errors.New("invalid repository")
-	}
-	return &Launcher{Dir: "/etc/valkyrie-host", Work: "/run/valkyrie-home", USB: "/media/usb/valkyrie-home",
-		LogFile: "/var/log/valkyrie-home.log", Repo: repo, Ref: "refs/heads/deploy/homepage", User: "valhome",
-		Addr: "127.0.0.1:80", Poll: 2 * time.Minute, Python: "/usr/bin/python3"}, nil
+func New() *Launcher {
+	return &Launcher{Work: "/run/valkyrie-home", USB: "/media/usb/valkyrie-home",
+		LogFile: "/var/log/valkyrie-home.log", User: "valhome", Addr: "127.0.0.1:80", Python: "/usr/bin/python3"}
 }
 
 func (l *Launcher) event(format string, args ...any) {
@@ -81,57 +51,6 @@ func (l *Launcher) event(format string, args ...any) {
 		l.events.Printf(format, args...)
 	}
 	log.Printf("homepage: "+format, args...)
-}
-
-func (l *Launcher) git(ctx context.Context, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = l.Work
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=/root", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=" + fmt.Sprintf(
-		"ssh -F /dev/null -i %s -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile=%s -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=10",
-		filepath.Join(l.Dir, "deploy_key"), filepath.Join(l.Dir, "known_hosts"))}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("git %s: %v %s", args[0], err, strings.TrimSpace(stderr.String()))
-	}
-	return out, nil
-}
-
-// fetch returns a release zip newer than the running one, or nil.
-func (l *Launcher) fetch(ctx context.Context) ([]byte, error) {
-	remote, err := l.remote()
-	if err != nil {
-		return nil, err
-	}
-	out, err := l.git(ctx, "ls-remote", "--exit-code", remote, l.Ref)
-	if err != nil {
-		return nil, err
-	}
-	f := strings.Fields(string(out))
-	if len(f) == 0 || !shaRE.MatchString(f[0]) {
-		return nil, errors.New("unexpected ls-remote output")
-	}
-	sha := f[0]
-	if sha == l.rev || sha == l.failed {
-		return nil, nil
-	}
-	repo := filepath.Join(l.Work, "repo.git")
-	if _, err := os.Stat(repo); err != nil {
-		if _, err := l.git(ctx, "init", "--bare", "-q", "repo.git"); err != nil {
-			return nil, err
-		}
-	}
-	if _, err := l.git(ctx, "-C", "repo.git", "fetch", "--quiet", "--depth=1", "--no-tags", remote, l.Ref); err != nil {
-		return nil, err
-	}
-	head, err := l.git(ctx, "-C", "repo.git", "rev-parse", "FETCH_HEAD")
-	if err != nil || strings.TrimSpace(string(head)) != sha {
-		return nil, errors.New("fetched revision does not match")
-	}
-	return l.git(ctx, "-C", "repo.git", "archive", "--format=zip", sha)
 }
 
 // Unpack extracts a release zip into dir, refusing links, absolute or ".." paths.
@@ -296,6 +215,13 @@ func (l *Launcher) launch(data []byte) error {
 	return errors.New("homepage health check failed")
 }
 
+// Incoming is the file name the installer writes a new release to; Rejected names the
+// revision of the last release that failed its health check (the old one keeps running).
+const (
+	Incoming = "incoming.zip"
+	Rejected = "rejected"
+)
+
 func atomic(path string, data []byte) error {
 	tmp := path + ".partial"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o600)
@@ -325,7 +251,7 @@ func (l *Launcher) Run(ctx context.Context) {
 	os.Chmod(l.Work, 0o755)
 	os.MkdirAll(l.USB, 0o700)
 	current, backup := filepath.Join(l.USB, "current.zip"), filepath.Join(l.USB, "previous.zip")
-	var nextCheck time.Time
+	incoming := filepath.Join(l.USB, Incoming)
 	defer l.stop()
 	for {
 		if !l.running() {
@@ -344,22 +270,15 @@ func (l *Launcher) Run(ctx context.Context) {
 				break
 			}
 		}
-		_, paused := os.Stat(filepath.Join(l.Dir, "paused"))
-		if time.Now().After(nextCheck) && paused != nil {
-			nextCheck = time.Now().Add(l.Poll)
-			if blob, err := l.fetch(ctx); errors.Is(err, errNoKey) {
-				// Checked again every 10 seconds, so a new deploy key is used at once.
-				nextCheck = time.Time{}
-			} else if err != nil {
-				l.event("Update check failed: %v", err)
-			} else if blob != nil {
-				l.update(blob, current, backup)
-			}
+		// A new release from the installer (homepage component).
+		if blob, err := os.ReadFile(incoming); err == nil {
+			os.Remove(incoming)
+			l.update(blob, current, backup)
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(10 * time.Second):
+		case <-time.After(5 * time.Second):
 		}
 	}
 }
@@ -374,7 +293,7 @@ func (l *Launcher) update(blob []byte, current, backup string) {
 	l.stop()
 	if err := l.launch(blob); err != nil {
 		l.event("Rejecting release %s %v", candidate, err)
-		l.failed = candidate
+		os.WriteFile(filepath.Join(l.USB, Rejected), []byte(candidate+"\n"), 0o644)
 		if old != nil {
 			if err := l.launch(old); err != nil {
 				l.event("Cached release failed: %v", err)
@@ -386,6 +305,7 @@ func (l *Launcher) update(blob []byte, current, backup string) {
 		atomic(backup, old)
 	}
 	if err := atomic(current, blob); err == nil {
+		os.Remove(filepath.Join(l.USB, Rejected))
 		l.event("Saved on USB %s", l.rev)
 	}
 }

@@ -16,7 +16,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | VMs | Create, start, stop, edit, delete QEMU VMs (QEMU runs as `valvm`); ISOs; console relay to the VM's VNC socket |
 | Disks | List disks from sysfs and blkid; partition tables, partitions, filesystems, resize, labels, checks, mounts kept at boot, SMART. Protected: the boot disk and disks in use by the system. Changes need the password; destructive ones also the disk name ([guide](../docs/06-disk-management.md)) |
 | Power | Reboot and power-off, after a password check, never during a Compose install |
-| Homepage | Downloads releases from `deploy/homepage` with the read-only deploy key, runs Django as `valhome` on `127.0.0.1:80`, health-checks, rolls back, keeps two releases on the USB |
+| Homepage | Runs the release on the boot USB as `valhome` on `127.0.0.1:80`; takes a new one from `incoming.zip` (left by the installer), health-checks it, keeps the previous one if it fails; keeps two releases on the USB. Downloads nothing |
 
 ## Security boundary
 
@@ -31,7 +31,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | --- | --- |
 | `cmd/valkyrie-agent/` | Program: routes (`main.go`), VMs (`vms.go`), terminal (`terminal.go`) |
 | `internal/rpc`, `peer`, `auth` | HTTP over the Unix socket, peer check, PAM |
-| `internal/docker`, `compose`, `power`, `deploy`, `state` | Docker, Compose, power, deployment history, state saved to the USB |
+| `internal/docker`, `compose`, `power`, `state` | Docker, Compose, power, state saved to the USB |
 | `internal/files`, `terminal`, `vm`, `launcher` | Files, terminal, VMs, homepage launcher |
 
 ## Build and test

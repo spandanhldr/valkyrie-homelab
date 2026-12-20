@@ -13,7 +13,7 @@ The **core** component installs the two services that do the work behind the das
 
 The browser reaches the API only through the [console](../console/README.md) gateway. The agent accepts a request only from the API's user (checked with `SO_PEERCRED`) and only on its fixed routes; anything else is refused. Reboot, power-off and Docker installs carry the password, which the agent checks itself.
 
-The agent also runs the homepage: it downloads releases from your fork's `deploy/homepage` branch with the read-only deploy key, starts Django as `valhome`, health-checks it and rolls back a broken release. It keeps the last two releases on the boot USB (`/media/usb/valkyrie-home/`), so the dashboard comes back after a reboot even without Internet.
+The agent also runs the homepage: the installer's `homepage` component leaves a release packed from your source copy on the boot USB, and the agent starts Django as `valhome`, health-checks it and keeps the previous release if a new one fails. Nothing is downloaded. It keeps the last two releases on the boot USB (`/media/usb/valkyrie-home/`), so the dashboard comes back after a reboot even without Internet.
 
 ## Install or update
 
@@ -47,7 +47,7 @@ Servers installed before this layout ran separate services. The core step replac
 | `valkyrie-vm` (`vmd.py`) | 9446 | VMs through the API and agent |
 | `valkyrie-files` (`fmd.py`) | 9447 | Files through the API and agent |
 
-Your data stays where it is and is used as before: VM disks and ISOs (`/mnt/ssd/valkyrie-vms`, `/run/valkyrie-vms`), Compose projects (`/media/usb/valkyrie-stacks`, `/mnt/ssd/valkyrie-stacks`), homepage releases (`/media/usb/valkyrie-home`), app card edits (moved from `/media/usb/valkyrie-home` to `/media/usb/valkyrie-api` on first save), the deploy key and the certificate. A `local.json` override in `/etc/valkyrie-host/` is copied to `/etc/valkyrie-api/local.json`. The installer updates the **console** in the same run, because the old sign-in page cannot talk to the new core.
+Your data stays where it is and is used as before: VM disks and ISOs (`/mnt/ssd/valkyrie-vms`, `/run/valkyrie-vms`), Compose projects (`/media/usb/valkyrie-stacks`, `/mnt/ssd/valkyrie-stacks`), homepage releases (`/media/usb/valkyrie-home`), app card edits (moved from `/media/usb/valkyrie-home` to `/media/usb/valkyrie-api` on first save) and the certificate. The GitHub deploy key of older versions is removed by the homepage component. A `local.json` override in `/etc/valkyrie-host/` is copied to `/etc/valkyrie-api/local.json`. The installer updates the **console** in the same run, because the old sign-in page cannot talk to the new core.
 
 ## Verify
 
@@ -83,7 +83,7 @@ Finally reboot once and repeat the checks: `doas reboot`.
 | Go build or tests fail | The three folders must come from the same revision. Read the error; nothing on the server was changed yet. |
 | *did not become healthy* | `doas tail -n 50 /var/log/valkyrie-agent.log /var/log/valkyrie-api.log`. The old services were restarted and nothing was saved. |
 | Every sign-in is refused | The agent checks the password: `doas rc-service valkyrie-agent status`; `ls -l /etc/valkyrie-install/auth.py /etc/pam.d/valkyrie-install` |
-| Homepage missing after sign-in | `doas tail -n 20 /var/log/valkyrie-home.log`. *no deploy key*: install the homepage component. *Update check failed*: GitHub or the key. A cached release still runs. |
+| Homepage missing after sign-in | `doas tail -n 20 /var/log/valkyrie-home.log`. *Rejecting release*: the newest release failed its health check and the previous one runs; fix `homepage/` and run the installer again. No `current.zip` in `/media/usb/valkyrie-home/`: install the homepage component. |
 | Docker cards empty | `doas rc-service docker status`; the agent reads `/var/run/docker.sock` every 10 seconds. |
 
 Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-service valkyrie-api restart` (restarting the agent stops running VMs cleanly and restarts Django).
@@ -96,7 +96,6 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 | `/etc/valkyrie-api/backend.py`, `valkyrie_api/`, `local.json` (optional) | Backend API | Yes |
 | `/etc/init.d/valkyrie-agent`, `/etc/init.d/valkyrie-api` | Services ([agent.openrc](agent.openrc), [api.openrc](api.openrc)) | Yes |
 | `/etc/valkyrie-install/auth.py`, `ip`, `/etc/pam.d/valkyrie-install` | Password check and LAN address | Yes |
-| `/etc/valkyrie-host/deploy_key`, `known_hosts` | Read-only GitHub key (homepage component) | Yes |
 | `/var/lib/valkyrie-api/` | API state (app cards, discovery); saved to `/media/usb/valkyrie-api/` every 10 s | USB copy |
 | `/run/valkyrie-home/` | Running homepage release | No (RAM) |
 | `/var/log/valkyrie-agent.log`, `valkyrie-api.log`, `valkyrie-home.log` | Logs | No (RAM) |

@@ -72,7 +72,7 @@ Components (installed in this order):
   portainer  Portainer CE with its database in an image file on the boot USB
   core       System agent (Go, root) and Backend API (FastAPI, unprivileged): Docker, Compose,
              files, terminal, VMs, power. Private Unix sockets only. Replaces the old 9444-9447 services.
-  homepage   Django dashboard pages, auto-updated from GitHub (public project, or your private fork with a deploy key)
+  homepage   Django dashboard pages, from this source folder (re-run to update)
   console    HTTPS sign-in on port 443 (port 80 redirects); the only way into the dashboard
   vm         Host packages for virtual machines (QEMU/KVM, UEFI, TPM, noVNC); checks VT-x, offers IOMMU
 EOF
@@ -106,8 +106,6 @@ confirm() { # confirm "Question" default(y|n)
 # ---------------------------------------------------------------- values ---
 valid_host() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; }
 valid_user() { printf '%s' "$1" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' && [ "$1" != root ]; }
-valid_source() { [ "$1" = public ] || [ "$1" = fork ]; }
-valid_repo() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'; }
 valid_ip() {
     printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || return 1
     for octet in $(printf '%s' "$1" | tr . ' '); do [ "$octet" -le 255 ] || return 1; done
@@ -130,16 +128,6 @@ detect_ip() {
     [ -n "$addr" ] || addr=$(ip -4 addr show 2>/dev/null | awk '$1=="inet" && $2 !~ /^127\./ {sub("/.*","",$2); print $2; exit}')
     echo "$addr"
 }
-detect_repo() { # from an existing service, e.g. a server set up before this installer existed
-    if [ -f /etc/conf.d/valkyrie-agent ]; then
-        conf_get VALKYRIE_REPO /etc/conf.d/valkyrie-agent
-    elif [ -f /etc/init.d/valkyrie-agent ]; then
-        sed -n 's|.*-repo \([A-Za-z0-9_.-]*/[A-Za-z0-9_.-]*\).*|\1|p' /etc/init.d/valkyrie-agent | head -n 1
-    elif [ -f /etc/valkyrie-host/host.py ]; then
-        sed -n "s|^REMOTE='git@github.com:\([^']*\)\.git'.*|\1|p" /etc/valkyrie-host/host.py | head -n 1
-    fi
-}
-
 ask() { # ask VAR "Question" default validator "error message"
     var=$1; question=$2; default=$3; check=$4; err=$5
     while :; do
@@ -157,16 +145,6 @@ if [ -n "$CONFIG_FILE" ] && [ ! -f "$CONFIG_FILE" ]; then die "Config file not f
 V_HOST=$(conf_get VALKYRIE_HOSTNAME "$src_conf");    [ -n "$V_HOST" ] || V_HOST=$(hostname)
 V_ADMIN=$(conf_get VALKYRIE_ADMIN "$src_conf");      [ -n "$V_ADMIN" ] || V_ADMIN=$(detect_admin)
 V_IP=$(conf_get VALKYRIE_IP "$src_conf");            [ -n "$V_IP" ] || V_IP=$(detect_ip)
-V_REPO=$(conf_get VALKYRIE_REPO "$src_conf");        [ -n "$V_REPO" ] || V_REPO=$(detect_repo)
-# Where dashboard releases come from: the public project (HTTPS, no key) or a private
-# fork (read-only deploy key). Servers that already have a deploy key keep their fork.
-V_SOURCE=$(conf_get VALKYRIE_HOMEPAGE_SOURCE "$src_conf")
-if [ -z "$V_SOURCE" ]; then
-    if [ -s /etc/valkyrie-host/deploy_key ]; then V_SOURCE=fork; else V_SOURCE=public; fi
-fi
-# The project this copy was downloaded from (get.sh sets it), else the project's home.
-UPSTREAM=${VALKYRIE_SOURCE_REPO:-spandanhldr/valkyrie-homelab}
-[ -n "$V_REPO" ] || [ "$V_SOURCE" = fork ] || V_REPO=$UPSTREAM
 V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf")
 V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
 
@@ -186,7 +164,7 @@ is_installed() {
         portainer) [ -e /etc/init.d/portainer-usb ] ;;
         core)      [ -x /etc/valkyrie-agent/agent ] && [ -e /etc/runlevels/default/valkyrie-agent ] \
                        && [ -e /etc/runlevels/default/valkyrie-api ] && ! legacy_present ;;
-        homepage)  is_installed core && [ -s /etc/valkyrie-host/deploy_key ] && python3 -IB -c 'import django' 2>/dev/null ;;
+        homepage)  is_installed core && [ -s /media/usb/valkyrie-home/current.zip ] && python3 -IB -c 'import django' 2>/dev/null ;;
         console)   [ -e /etc/runlevels/default/valkyrie-portal ] && [ -e /etc/runlevels/default/valkyrie-https ] \
                        && [ -f /etc/valkyrie-https/nginx.conf ] && ! grep -q ':9445' /etc/valkyrie-https/nginx.conf ;;
         vm)        id valvm >/dev/null 2>&1 && command -v qemu-system-x86_64 >/dev/null 2>&1 && [ ! -e /etc/init.d/valkyrie-vm ] ;;
@@ -198,7 +176,7 @@ describe() {
         docker)    echo 'Docker Engine and Docker Compose, started at boot' ;;
         portainer) echo 'Portainer CE on port 9443, database kept on the boot USB' ;;
         core)      echo 'System agent + Backend API: Docker, Compose installs, files, terminal, VMs, power (no LAN ports)' ;;
-        homepage)  echo 'Dashboard pages, auto-updated from GitHub (public project or your fork)' ;;
+        homepage)  echo 'Dashboard pages (Django) from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443 (port 80 redirects to it)' ;;
         vm)        echo 'Virtual machine host packages: QEMU/KVM, UEFI, TPM, browser console; VT-x and IOMMU checks' ;;
     esac
@@ -209,7 +187,7 @@ short() { # one line for the 78-column checklist
         docker)    echo 'Docker Engine and Compose' ;;
         portainer) echo 'Portainer CE on port 9443' ;;
         core)      echo 'System agent + Backend API (no LAN ports)' ;;
-        homepage)  echo 'Dashboard pages, auto-updated from GitHub' ;;
+        homepage)  echo 'Dashboard pages from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443' ;;
         vm)        echo 'Virtual machines: QEMU/KVM, UEFI, TPM, console' ;;
     esac
@@ -357,32 +335,10 @@ Ticked 'update' lines copy the new files from this folder."
         D --title ' Missing part ' --msgbox "$problem" 7 70 || true
     done
 }
-tui_repo() {
-    tui_get V_SOURCE --title ' Dashboard updates ' --ok-label Next --cancel-label Quit --default-item "$V_SOURCE" --menu \
-"The dashboard pages update themselves from the deploy/homepage branch of a GitHub repository.
-
-Whoever can change that branch decides what the dashboard pages run (as an unprivileged account)." 15 78 2 \
-        public 'The public Valkyrie project (or another public repository)' \
-        fork   'Your own private fork (read-only deploy key)' || quit_unchanged
-    if [ "$V_SOURCE" = public ] && [ -z "$V_REPO" ]; then V_REPO=$UPSTREAM; fi
-    while :; do
-        if [ "$V_SOURCE" = public ]; then
-            text="Public repository as owner/name (Enter keeps the Valkyrie project):"
-        else
-            text="Your private fork as owner/name, for example alice/valkyrie-homelab:"
-        fi
-        tui_get answer --title ' Repository ' --ok-label Next --cancel-label Quit --inputbox "$text" 9 74 "$V_REPO" || quit_unchanged
-        if valid_repo "$answer"; then V_REPO=$answer; return 0; fi
-        D --msgbox 'Use the form owner/name, for example alice/valkyrie-homelab.' 6 66 || true
-    done
-}
 plan_text() {
     printf 'Hostname   %s  (https://%s.local)\n' "$V_HOST" "$V_HOST"
     printf 'Admin      %s\nLAN IP     %s\n' "$V_ADMIN" "$V_IP"
-    if [ -n "$V_REPO" ]; then
-        if [ "$V_SOURCE" = fork ]; then printf 'Updates    private fork %s (deploy key)\n' "$V_REPO"
-        else printf 'Updates    public %s (HTTPS)\n' "$V_REPO"; fi
-    fi
+    printf 'Source     %s\n' "$SOURCE_ROOT"
     printf '\n'
     for c in $ALL_COMPONENTS; do
         if selected "$c"; then
@@ -503,30 +459,15 @@ fi
 valid_components "$V_COMPONENTS" || die "VALKYRIE_COMPONENTS may only contain: $ALL_COMPONENTS"
 
 # Moving from the old services: the old sign-in page cannot reach the new core, so the
-# console is updated in the same run, and the homepage keeps its existing deploy key.
+# console is updated in the same run.
 if selected core && [ -e /etc/init.d/valkyrie-portal ] && ! selected console; then
     say "  ${Y}console${N} will be updated too: the existing sign-in page needs the new core."
     V_COMPONENTS="$V_COMPONENTS console"
 fi
-if selected homepage || selected core; then
-    if [ "$UI" = tui ]; then
-        tui_repo
-    elif [ "$INTERACTIVE" = 1 ]; then
-        say
-        say 'The dashboard pages update themselves from a GitHub repository:'
-        say '  public  the public Valkyrie project (or another public repository), no key'
-        say '  fork    your own private fork, with a read-only deploy key'
-        ask V_SOURCE 'Updates from (public/fork)' "$V_SOURCE" valid_source 'Type public or fork.'
-        [ -n "$V_REPO" ] || [ "$V_SOURCE" = fork ] || V_REPO=$UPSTREAM
-        ask V_REPO 'GitHub repository as owner/name' "$V_REPO" valid_repo 'Use the form owner/name, e.g. alice/valkyrie-homelab.'
-    fi
-    valid_source "$V_SOURCE" || die "VALKYRIE_HOMEPAGE_SOURCE must be public or fork."
-    valid_repo "$V_REPO" || die "Set VALKYRIE_REPO to a GitHub repository as owner/name (in the --config file), or run the installer in a terminal to be asked."
-fi
 
 problem=$(deps_problem)
 [ -z "$problem" ] || die "$problem"
-if selected core || selected console; then
+if selected core || selected console || selected homepage; then
     sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
         || { sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" || true; die 'Application source siblings are required. See alpine/README.md.'; }
 fi
@@ -585,7 +526,7 @@ sh "$STAGE/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
 find "$STAGE" -name 'test_*' -exec rm -f {} +
 # The components read this server's values from the environment (below) and, when they
 # run later, from the saved settings file. Nothing in the copied files is rewritten.
-export VALKYRIE_HOSTNAME="$V_HOST" VALKYRIE_ADMIN="$V_ADMIN" VALKYRIE_IP="$V_IP" VALKYRIE_REPO="$V_REPO"
+export VALKYRIE_HOSTNAME="$V_HOST" VALKYRIE_ADMIN="$V_ADMIN" VALKYRIE_IP="$V_IP"
 ok 'Prepared installation files for this server'
 
 save_config() {
@@ -595,8 +536,6 @@ save_config() {
 VALKYRIE_HOSTNAME=$V_HOST
 VALKYRIE_ADMIN=$V_ADMIN
 VALKYRIE_IP=$V_IP
-VALKYRIE_REPO=$V_REPO
-VALKYRIE_HOMEPAGE_SOURCE=$V_SOURCE
 VALKYRIE_COMPONENTS="$1"
 VALKYRIE_IOMMU=$V_IOMMU
 EOF
@@ -678,79 +617,9 @@ install_core() {
     ok 'System agent and Backend API running (private sockets only).'
 }
 
-deploy_key_works() {
-    GIT_SSH_COMMAND="ssh -F /dev/null -i /etc/valkyrie-host/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/valkyrie-host/known_hosts -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=10" \
-        git ls-remote --exit-code "git@github.com:$V_REPO.git" refs/heads/deploy/homepage >/dev/null 2>&1
-}
-
-homepage_prepare() {
-    step 'Homepage (dashboard pages from your private fork)'
-    sh "$STAGE/homepage/setup.sh"
-}
-homepage_public() {
-    step "Homepage (dashboard pages from https://github.com/$V_REPO)"
-    sh "$STAGE/homepage/setup.sh" public
-    homepage_wait
-}
-homepage_finish() {
-    ok 'GitHub accepts the deploy key'
-    sh "$STAGE/homepage/setup.sh" enable
-    homepage_wait
-}
-homepage_wait() {
-    say 'Waiting for the homepage (the first download can take a minute)…'
-    i=0
-    until wget -q -O /dev/null http://127.0.0.1/ 2>/dev/null; do
-        i=$((i+1))
-        [ "$i" -lt 60 ] || { warn 'No healthy release yet. Watch: doas tail -f /var/log/valkyrie-home.log'; return 0; }
-        sleep 3
-    done
-    ok 'Homepage running (on the server only; open it through the console)'
-}
-key_steps() {
-    say "  1. Open https://github.com/$V_REPO/settings/keys and choose 'Add deploy key'."
-    say "  2. Title: $V_HOST-readonly. Paste the key below. Leave 'Allow write access' OFF."
-    say "  3. Make sure the Homepage workflow has run once on master, so the deploy/homepage branch exists:"
-    say "     https://github.com/$V_REPO/actions/workflows/homepage.yml  (Run workflow)"
-}
 install_homepage() {
-    if [ "$V_SOURCE" = public ]; then homepage_public; return; fi
-    homepage_prepare
-    until deploy_key_works; do
-        say
-        say "${B}Connect this server to your fork (one time):${N}"
-        key_steps
-        if [ "$INTERACTIVE" = 0 ] || [ "$ASSUME_YES" = 1 ]; then
-            die 'Deploy key not accepted yet. Finish the steps above, then run the same command again.'
-        fi
-        printf 'Press Enter when done (or type q to stop and continue later): '
-        read -r reply || reply=q
-        [ "$reply" = q ] && die 'Stopped. Run the installer again after adding the deploy key.'
-        deploy_key_works || warn 'GitHub still refuses the key or deploy/homepage does not exist yet.'
-    done
-    homepage_finish
-}
-# Menu mode: the key is shown on the plain screen so it can be selected and copied whole.
-tui_deploy_key() {
-    D --infobox 'Checking whether GitHub accepts the deploy key of this server...' 3 70 || true
-    deploy_key_works && return 0
-    while :; do
-        clear
-        say "${B}Connect this server to your fork (one time)${N}"
-        say
-        key_steps
-        say
-        say 'Deploy key (one line; select and copy it):'
-        say
-        cat /etc/valkyrie-host/deploy_key.pub
-        say
-        printf 'Press Enter when done to check, or type q and Enter to stop and continue later: '
-        read -r reply </dev/tty || reply=q
-        [ "$reply" = q ] && { say; say 'Stopped. Run the installer again after adding the deploy key; finished parts are skipped.'; exit 1; }
-        D --infobox 'Checking with GitHub...' 3 40 || true
-        deploy_key_works && return 0
-        D --title ' Not yet ' --msgbox 'GitHub still refuses the key, or the deploy/homepage branch does not exist yet. Check the three steps and try again.' 8 66 || true
-    done
+    step "Homepage (dashboard pages from $SOURCE_ROOT/homepage)"
+    sh "$STAGE/homepage/setup.sh"
 }
 
 install_console() {
@@ -773,15 +642,7 @@ if [ "$UI" = tui ]; then
     for c in $ALL_COMPONENTS; do
         selected "$c" || continue
         n=$((n+1))
-        if [ "$c" = homepage ] && [ "$V_SOURCE" = public ]; then
-            tui_run "Installing homepage ($n of $total)" homepage_public
-        elif [ "$c" = homepage ]; then
-            tui_run "Installing homepage ($n of $total)" homepage_prepare
-            tui_deploy_key
-            tui_run "Starting homepage ($n of $total)" homepage_finish
-        else
-            tui_run "Installing $c ($n of $total)" "install_$c"
-        fi
+        tui_run "Installing $c ($n of $total)" "install_$c"
         save_config "$(installed_list)"
         persist >>"$LOG" 2>&1 || true
     done

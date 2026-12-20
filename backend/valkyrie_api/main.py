@@ -163,11 +163,6 @@ async def overview():
             "editable": True}
 
 
-@app.get("/v1/deployments")
-def deployments():
-    return agent.require("GET", "/v1/deployments")
-
-
 # ------------------------------------------------------------- app cards ---
 @app.get("/v1/apps/logos")
 def logos():

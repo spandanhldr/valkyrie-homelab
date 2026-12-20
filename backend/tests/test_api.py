@@ -47,7 +47,8 @@ class ApiTests(unittest.TestCase):
         with patch.object(agent, 'call', side_effect=OSError), patch.object(discovery, 'run'), TestClient(main.app) as c:
             self.assertEqual(c.get('/v1/health').status_code, 503)
             self.assertFalse(main.docker()['available'])
-            r = c.get('/v1/deployments')
+            r = c.get('/v1/terminal/sessions')
+            self.assertEqual(c.get('/v1/deployments').status_code, 404)
             self.assertEqual(r.status_code, 503)
             self.assertIn('valkyrie-agent', r.json()['error'])
             self.assertFalse(c.post('/internal/verify', content=b'test').json()['ok'])

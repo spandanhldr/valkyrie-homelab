@@ -9,7 +9,7 @@
 # asks before changing anything. Read this file first if you like: it is short.
 #
 # Options go after "sh -s --", for example:  ... | doas sh -s -- --plain
-#   VALKYRIE_SOURCE_REPO=owner/name   download another fork (default: the project)
+#   VALKYRIE_SOURCE_REPO=owner/name   download another copy of the repository (default: the project)
 #   VALKYRIE_REF=<branch|tag|commit>  download that version (default: master)
 set -eu
 
@@ -50,7 +50,6 @@ chmod -R go-w "$DEST"
 say "Source ready in $DEST"
 
 rm -rf "$tmp"; trap - EXIT INT TERM
-export VALKYRIE_SOURCE_REPO="$REPO"
 # The script itself arrived on stdin, so the installer reads the keyboard from the terminal.
 if [ -t 0 ]; then
     exec sh "$DEST/alpine/install.sh" "$@"

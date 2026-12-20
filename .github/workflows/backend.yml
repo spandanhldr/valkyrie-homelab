@@ -40,7 +40,7 @@ jobs:
             apk add --no-cache $1 nginx py3-django
             python3 -IB -c "import fastapi, uvicorn, psutil, aiohttp, websockets, django"
             # every tool the system agent runs
-            for c in tmux git blkid sfdisk wipefs partx swaplabel mkswap mount umount mkfs.ext4 e2fsck resize2fs e2label \
+            for c in tmux blkid sfdisk wipefs partx swaplabel mkswap mount umount mkfs.ext4 e2fsck resize2fs e2label \
                      mkfs.xfs xfs_repair xfs_growfs xfs_admin mkfs.btrfs btrfs mkfs.vfat fsck.vfat fatlabel \
                      mkfs.exfat fsck.exfat exfatlabel mkntfs ntfsresize ntfslabel ntfsfix smartctl; do
               command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }

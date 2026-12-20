@@ -1,6 +1,6 @@
 # 04 · Console, Docker install and project storage
 
-[Home](../README.md) · [Previous: Homepage](03-homepage-cicd.md) · [Next: Operations](05-operations.md)
+[Home](../README.md) · [Previous: Homepage](03-homepage.md) · [Next: Operations](05-operations.md)
 
 The **[console guide](../alpine/console/README.md)** is the authoritative step-by-step guide, maintained next to its scripts. It covers:
 

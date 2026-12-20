@@ -8,7 +8,6 @@ import (
 
 	"valkyrie.local/system-agent/internal/auth"
 	"valkyrie.local/system-agent/internal/compose"
-	"valkyrie.local/system-agent/internal/deploy"
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
@@ -19,8 +18,8 @@ const apiUID = 1234
 
 func agent(t *testing.T, pam func([]byte) bool, ran *[]string) *rpc.Server {
 	a := &Agent{Auth: &auth.Verifier{Check: func(_ context.Context, p []byte) bool { return pam(p) }},
-		Docker: docker.New(), History: deploy.Paths{},
-		Power: &power.Controller{Run: func(_ context.Context, action string) error { *ran = append(*ran, action); return nil }}}
+		Docker: docker.New(),
+		Power:  &power.Controller{Run: func(_ context.Context, action string) error { *ran = append(*ran, action); return nil }}}
 	s := rpc.New(apiUID)
 	a.Routes(s)
 	return s

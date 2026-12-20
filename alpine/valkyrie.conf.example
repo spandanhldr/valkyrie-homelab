@@ -19,17 +19,10 @@ VALKYRIE_ADMIN=admin
 # The server's LAN IPv4 address. Reserve it for this server in your router (DHCP reservation).
 VALKYRIE_IP=192.168.1.100
 
-# Where the dashboard downloads its updates (the deploy/homepage branch), as owner/name.
-# Needed for the core and homepage components.
-#   public: a public repository over HTTPS, no key (default: the Valkyrie project)
-#   fork:   your own private copy, with a read-only deploy key the installer creates
-VALKYRIE_HOMEPAGE_SOURCE=public
-VALKYRIE_REPO=spandanhldr/valkyrie-homelab
-
 # Any of: base docker portainer core homepage console vm (installed in that order).
-# core and console need the sibling backend/ and system-agent/ folders next to alpine/.
+# core, homepage and console need the sibling backend/, homepage/ and system-agent/ folders next to alpine/.
 # An installed portainer is always left untouched. Listing core, homepage, console or vm again
-# refreshes their files; the deploy key and certificate are never replaced.
+# refreshes their files; the certificate is never replaced.
 VALKYRIE_COMPONENTS="base docker portainer core homepage console vm"
 
 # vm component: add IOMMU kernel options to the boot USB (needed later for PCI passthrough).

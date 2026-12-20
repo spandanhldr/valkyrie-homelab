@@ -39,13 +39,16 @@ class HomepageTests(unittest.TestCase):
         for item in (b'id="sidebarToggle"',b'aria-controls="sidebarNav"',
                      b'aria-expanded="true"',b'valkyrie.sidebar.collapsed',
                      b'id="sidebarNav"',b'aria-label="Overview"',
-                     b'aria-label="Deployment logs"',b'aria-label="Docker install"'):
+                     b'aria-label="Docker install"'):
             self.assertIn(item,page)
+        # Releases are installed locally: no deployment log page, no GitHub links.
+        for gone in (b'Deployment logs',b'id="logTab"',b'api/v1/deployments',b'github.com',b'#deployments'):
+            self.assertNotIn(gone,page)
 
     def test_sidebar_order_and_docker_mark(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         sidebar = page.split(b'id="sidebarNav"', 1)[1].split(b'</nav>', 1)[0]
-        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="diskTab"', b'id="logTab"')
+        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="diskTab"')
         positions = [sidebar.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertIn(b'class="docker-mark"', sidebar)
@@ -92,7 +95,7 @@ class HomepageTests(unittest.TestCase):
             self.assertIn(item,view)
         # Values from Docker are written with textContent, never as HTML.
         self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
-        self.assertIn(b"['docker','containers','disks','deployments','vms','files']",page)
+        self.assertIn(b"['docker','containers','disks','vms','files']",page)
         self.assertIn(b'href="#containers" class="wlink"',page)
         self.assertIn(b"location.hash='#containers/'+encodeURIComponent(c.name)",page)
 
@@ -191,7 +194,7 @@ class HomepageTests(unittest.TestCase):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         for item in (b'id="resources"',b'id="cpuRing"',b'id="ramRing"',b'id="diskRing"',b'id="netSpark"',
                      b"authFetch('api/v1/overview')",b"authFetch('api/v1/apps/logos')",b"authFetch('api/v1/apps/icons?q='",
-                     b"authFetch('api/v1/apps',{method:'POST'",b"authFetch('api/v1/deployments')",b'renderContainers(data.docker)'):
+                     b"authFetch('api/v1/apps',{method:'POST'",b'renderContainers(data.docker)'):
             self.assertIn(item,page)
         for legacy in (b"api/services/",b"api/deployments/",b"mergeInventory",b"backendOverview"):
             self.assertNotIn(legacy,page)
@@ -201,7 +204,29 @@ class HomepageTests(unittest.TestCase):
         self.assertIn(b'api/v1/overview',response.content)
 
 
-class DeploymentTests(unittest.TestCase):
+class ScriptSyntaxTests(unittest.TestCase):
+    """Every inline script of the dashboard and its frames parses (needs Node.js)."""
+    def test_scripts_parse(self):
+        import re, shutil, subprocess
+        node=shutil.which('node')
+        if not node:
+            self.skipTest('node not installed')
+        c=Client(HTTP_HOST='valkyrie.local')
+        for path in ('/','/files/','/vms/'):
+            html=c.get(path).content.decode()
+            scripts=re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>',html,re.S)
+            self.assertTrue(scripts,path)
+            for i,code in enumerate(scripts):
+                with tempfile.NamedTemporaryFile('w',suffix='.mjs' if 'import ' in code.split('\n',1)[0] else '.js',delete=False) as f:
+                    f.write(code)
+                try:
+                    r=subprocess.run([node,'--check',f.name],capture_output=True,text=True)
+                finally:
+                    os.unlink(f.name)
+                self.assertEqual(r.returncode,0,f'{path} script {i}: {r.stderr[:400]}')
+
+
+class FaviconTests(unittest.TestCase):
     def test_favicon(self):
         c=Client(HTTP_HOST='valkyrie.local')
         self.assertIn(b'/favicon.ico?v=2', c.get('/').content)
@@ -209,30 +234,15 @@ class DeploymentTests(unittest.TestCase):
 
 
 class PortableHostTests(unittest.TestCase):
-    """Other installs use their own hostname and fork, not the project's examples."""
-    def test_hostname_and_repo(self):
-        from homepage import views
+    """Other installs use their own hostname, not the project's examples."""
+    def test_hostname(self):
         c=Client(HTTP_HOST='localhost')
-        with patch('homepage.views.socket.gethostname',return_value='Odin'), \
-             patch.object(views,'repository',return_value='alice/my-lab'):
+        with patch('homepage.views.socket.gethostname',return_value='Odin'):
             page=c.get('/').content
         self.assertIn(b"const secureHost='odin.local'",page)
-        self.assertIn(b'github.com/alice/my-lab/actions',page)
         self.assertNotIn(b'valkyrie.local',page)
         self.assertNotIn(b'spandanhldr',page)
         self.assertNotIn(b'192.168.1.100',page)
-
-    def test_repository_validation(self):
-        from homepage import views
-        with tempfile.TemporaryDirectory() as tmp:
-            base=Path(tmp)/'homepage'; base.mkdir()
-            release=Path(tmp)/'release.json'
-            with patch.object(views,'ROOT',Path(tmp)):
-                self.assertEqual(views.repository(),'')
-                release.write_text(json.dumps({'repository':'alice/my-lab'}))
-                self.assertEqual(views.repository(),'alice/my-lab')
-                release.write_text(json.dumps({'repository':'x/y"><script>'}))
-                self.assertEqual(views.repository(),'')
 
 
 class GpuCardTests(unittest.TestCase):

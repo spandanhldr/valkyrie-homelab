@@ -1,8 +1,8 @@
-# 03 · Django homepage, GitHub CI/CD and deployment logs
+# 03 · Django homepage (dashboard pages)
 
 [Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Console and Docker install](04-docker-installer.md)
 
-The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](../backend/README.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [system agent](../system-agent/README.md) downloads each release from the `deploy/homepage` branch of the public project or of your private fork and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](../alpine/console/README.md) at `https://valkyrie.local/`.
+The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](../backend/README.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [installer](../alpine/README.md) packs the `homepage/` folder of your source copy into a release; the [system agent](../system-agent/README.md) checks it and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](../alpine/console/README.md) at `https://valkyrie.local/`.
 
 ### Dashboard density
 
@@ -30,33 +30,31 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 1. Open [https://valkyrie.local/](https://valkyrie.local/) and sign in.
 2. Click the double-left chevron at the top of the sidebar to switch to a 48 CSS-pixel icon-only rail.
-3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Docker install**, **Containers**, **Virtual machines**, **Disks**, **Deployment logs**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
+3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Docker install**, **Containers**, **Virtual machines**, **Disks**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
 4. Click the double-right chevron to expand it again. The choice is saved in the browser's local storage.
 
 ### Docker install, files, VMs and terminal
 
 All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](../alpine/console/README.md) for sign-in, Docker install and the terminal, and the [VM guide](../alpine/vm/README.md).
 
-## 1. Choose where updates come from
+## 1. Install or update the homepage
 
-- **public** (default): the public Valkyrie project, downloaded anonymously over HTTPS. Nothing to prepare.
-- **fork**: your own private copy, as described in [alpine/README.md · Step 1](../alpine/README.md#step-1--optional-your-own-private-fork). Use it to change the dashboard or to decide which releases reach your server.
-
-The installer asks; the dashboard's GitHub links follow the repository recorded by the CI workflow in each release (`release.json`), so no source file needs editing.
-
-With **fork**, open your repository's **Settings → Actions** and ensure GitHub Actions is enabled and the publish job may write contents. In the **Actions** tab, select **Homepage**, choose **Run workflow** on `master` if no successful run exists, and wait for both jobs to pass. Confirm that the branch `deploy/homepage` exists. Never edit that branch by hand.
-
-## 2. Connect the server to your repository
-
-The [installer](../alpine/README.md)'s `homepage` component does this (it needs `core`). **On the server, over SSH**:
+The [installer](../alpine/README.md)'s `homepage` component does this (it needs `core`). **On the server, over SSH**, with the newest sources:
 
 ```sh
-doas sh /tmp/valkyrie-source/alpine/install.sh
+wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
 ```
 
-Choose `homepage`. With **public** it installs Django, checks that `https://github.com/<owner>/<name>` has a `deploy/homepage` branch and writes `/etc/valkyrie-host/public-source`; the agent then downloads over HTTPS (outbound 443 only). With **fork** it installs Django, creates a read-only deploy key in `/etc/valkyrie-host/` and prints its public line (`ssh-ed25519 …`). In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access** off, and press Enter in the installer. GitHub's ED25519 host key is pinned (check it against [GitHub's SSH fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)); the server needs only outbound SSH to GitHub.
+(or, with a copy already in `/tmp/valkyrie-source`: `doas sh /tmp/valkyrie-source/alpine/install.sh`). Tick `homepage` (or its *update* line). The component:
 
-The agent notices the key within 10 seconds; no restart. Verify:
+1. installs Django from the Alpine repositories;
+2. packs every file of `homepage/` except tests into a release zip, named by a fingerprint of its contents;
+3. leaves it on the boot USB as `/media/usb/valkyrie-home/incoming.zip`;
+4. waits while the system agent starts it as `valhome` and checks `http://127.0.0.1/`. A healthy release becomes `current.zip` and the one before it is kept as `previous.zip`; an unhealthy one is rejected and the running release stays (the installer then stops with the reason).
+
+Nothing is downloaded by the server afterwards: the dashboard changes only when you run the installer again. Servers from older versions also lose their GitHub update files (`/etc/valkyrie-host/deploy_key`, `deploy_key.pub`, `known_hosts`, `public-source`) at this step.
+
+Verify:
 
 ```sh
 doas tail -n 5 /var/log/valkyrie-home.log
@@ -64,13 +62,9 @@ ls -lh /media/usb/valkyrie-home/
 doas netstat -lntp | grep ':80 '
 ```
 
-Expected: `Healthy homepage <commit>` and `Saved on USB <commit>`; `current.zip` (and later `previous.zip`) on the USB; python3 listening on `127.0.0.1:80` only. If not, see [troubleshooting](05-operations.md#homepage-does-not-start).
+Expected: `Healthy homepage <fingerprint>` and `Saved on USB <fingerprint>`; `current.zip` (and after an update `previous.zip`) on the USB; python3 listening on `127.0.0.1:80` only. If not, see [troubleshooting](05-operations.md#homepage-does-not-start).
 
-## 3. Deployment logs
-
-Open [Deployment logs](https://valkyrie.local/#deployments). The agent reads its own launcher log (as root) and the release archives on the USB, and returns only known events with commit, time and GitHub actor. No permission changes are needed. The log is in RAM and starts again after a reboot; the last two USB archives give limited durable history.
-
-## 4. Customize app cards
+## 2. Customize app cards
 
 Apps are detected, not configured: start a container that publishes a web port and its card appears within about 30 seconds, with the Compose project as its category and a logo matched from the image name (for example `lscr.io/linuxserver/jellyfin` gets the Jellyfin logo). Logos come from the open-source [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) collection (Apache-2.0); the **server** downloads them from `cdn.jsdelivr.net` and caches them, so your browser never contacts the CDN. Without Internet access, cards show initials.
 
@@ -89,7 +83,7 @@ Hover a card (on a phone, tap the ✎ button) to edit:
 
 [homepage/config.json](../homepage/config.json) holds the title, scan interval, LAN IP selection and `exclude_ports` (the `dashboard_port` key is ignored). To never show a port, add it to `exclude_ports`; to hide a card while keeping it discoverable, use **Hide this app**. The `links` list can add a fixed link (`{"name": "Router", "port": 8081, "scheme": "http", "category": "Network"}`) for a service that does not answer discovery probes.
 
-A server-specific override replaces the whole Git-managed file. **On the server**:
+A server-specific override replaces the whole file from the release. **On the server**:
 
 ```sh
 doas cp /run/valkyrie-home/app/config.json /etc/valkyrie-api/local.json
@@ -101,26 +95,11 @@ doas lbu commit
 doas rc-service valkyrie-api restart
 ```
 
-Invalid JSON is ignored and the release's `config.json` is used. To return to Git management, remove the file, run `doas lbu include -r /etc/valkyrie-api/local.json`, `doas lbu commit` and restart `valkyrie-api`.
+Invalid JSON is ignored and the release's `config.json` is used. To return to the release's file, remove the file, run `doas lbu include -r /etc/valkyrie-api/local.json`, `doas lbu commit` and restart `valkyrie-api`.
 
-## 5. Publish code changes automatically
+## 3. Change the dashboard
 
-On your development computer, inside the cloned repo:
-
-```sh
-git switch master
-git pull --ff-only origin master
-# Make and review changes to the homepage and the relevant documentation.
-git status --short
-git add homepage README.md docs
-git diff --cached
-git commit -m "Update homepage and documentation"
-git push origin master
-```
-
-The Homepage workflow runs for changes to `homepage/**` or its workflow file, or via manual dispatch. It compiles Python, runs Django checks and unit tests, then writes the tested homepage tree plus source commit and GitHub actor metadata to `deploy/homepage`.
-
-The system agent on the server checks approximately every 120 seconds, starts the new homepage, checks its HTTP endpoints and saves the release to USB if healthy. A bad release is rejected and the previous cached version is tried. Only the server log and deployment page confirm activation on Valkyrie. A green GitHub run confirms publication.
+Edit `homepage/` in your copy of the repository, test it, then copy the sources to the server and run the installer, ticking the *update* line for `homepage`.
 
 Local tests on a development machine with Python 3.12 and a virtual environment:
 
@@ -138,18 +117,8 @@ python -m django check --settings=homepage.settings
 python -m unittest -v
 ```
 
-Do not commit the virtual environment. For host runtime dependencies, update the corresponding Alpine packages and cache as required.
+`python -m unittest` also checks that every script in the pages parses, when Node.js is installed. Do not commit the virtual environment. GitHub Actions runs the same tests on every push and pull request; it does not deploy anything.
 
-### Which changes auto-deploy?
-
-| Path | Behavior |
-| --- | --- |
-| `homepage/` | Tests and publishes via GitHub Actions |
-| `.github/workflows/homepage.yml` | Runs the Homepage workflow |
-| `alpine/`, `backend/`, `system-agent/` | Trusted host code. Tested by their own workflows; installed only by you over SSH ([installer](../alpine/README.md)) |
-| `README.md`, `docs/` | Documentation only; no restart or deployment required |
-| `projects/` | Independent project workflows when implemented |
-
-The homepage release contains only Django pages and static files; it never replaces or runs the root services. Do not change the workflow to execute unreviewed root-level infrastructure from the deployment branch.
+The homepage release contains only Django pages and static files; it never replaces or runs the root services.
 
 Continue to [04 · Console and Docker install](04-docker-installer.md).

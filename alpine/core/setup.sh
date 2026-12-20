@@ -18,7 +18,7 @@ umask 022
 ROOT=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$ROOT/../.." && pwd)
 . "$ROOT/../settings.sh"
-need_settings host admin ip repo
+need_settings host admin ip
 archive=$ARCHIVE
 LEGACY='valkyrie-vm valkyrie-files valkyrie-install valkyrie-terminal valkyrie-home'
 
@@ -34,7 +34,7 @@ id "$ADMIN" >/dev/null 2>&1 || die "Administrator account $ADMIN does not exist.
 
 say '--- Packages (stable Alpine repositories only; nothing installed with pip)'
 # Checked against Alpine by the backend workflow (alpine-dependencies job).
-PACKAGES="python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2"
+PACKAGES="python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux iproute2"
 # Disk management (Disks page): partitioning, filesystems, health. Checked by the same job.
 DISK_PACKAGES="blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools"
 apk add $PACKAGES $DISK_PACKAGES
@@ -113,9 +113,8 @@ if [ -f /etc/valkyrie-host/local.json ] && [ ! -e /etc/valkyrie-api/local.json ]
     install -m 0640 -o root -g valapi /etc/valkyrie-host/local.json /etc/valkyrie-api/local.json
 fi
 install -m 0755 "$ROOT/agent.openrc" /etc/init.d/valkyrie-agent
-# The agent's account and fork come from OpenRC's settings file for the service.
-printf '# Written by alpine/core/setup.sh from %s\nVALKYRIE_ADMIN=%s\nVALKYRIE_REPO=%s\n' \
-    "$VALKYRIE_CONF" "$ADMIN" "$REPO" > /etc/conf.d/valkyrie-agent
+# The agent's administrator account comes from OpenRC's settings file for the service.
+printf '# Written by alpine/core/setup.sh from %s\nVALKYRIE_ADMIN=%s\n' "$VALKYRIE_CONF" "$ADMIN" > /etc/conf.d/valkyrie-agent
 install -m 0755 "$ROOT/api.openrc" /etc/init.d/valkyrie-api
 if rc-service valkyrie-api status >/dev/null 2>&1; then rc-service valkyrie-api stop; fi
 rc-service valkyrie-agent restart
@@ -154,7 +153,7 @@ done
 say '  ✓ Backend API and agent answer'
 # The files helper runs as the admin user and must be able to start the agent program.
 su -s /bin/sh "$ADMIN" -c 'test -x /etc/valkyrie-agent/agent' || die "$ADMIN cannot run /etc/valkyrie-agent/agent; check its folder permissions."
-if [ -s /etc/valkyrie-host/deploy_key ]; then
+if [ -s /media/usb/valkyrie-home/current.zip ]; then
     say '  Waiting for the homepage (Django) under the agent…'
     i=0
     until wget -q -O /dev/null http://127.0.0.1/ 2>/dev/null; do
@@ -171,7 +170,7 @@ for svc in $retired; do
     rc-update del "$svc" default >/dev/null 2>&1 || true
     rm -f "/etc/init.d/$svc"
 done
-# Remove retired programs; keep data, certificates, the deploy key and local settings.
+# Remove retired programs; keep data, certificates and local settings.
 rm -rf /etc/valkyrie-files /etc/valkyrie-vm /etc/valkyrie-terminal
 rm -f /etc/valkyrie-install/server.py /etc/valkyrie-install/index.html /etc/valkyrie-install/power.html \
       /etc/valkyrie-host/host.py /etc/valkyrie-host/metadata.py /etc/valkyrie-host/private-dashboard \

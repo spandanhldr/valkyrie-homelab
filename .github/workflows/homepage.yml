@@ -1,7 +1,8 @@
 name: Homepage
 on:
   push:
-    branches: [master]
+    paths: ['homepage/**', '.github/workflows/homepage.yml']
+  pull_request:
     paths: ['homepage/**', '.github/workflows/homepage.yml']
   workflow_dispatch:
 permissions:
@@ -22,36 +23,3 @@ jobs:
           python -m compileall -q .
           python -m django check --settings=homepage.settings
           python -m unittest -v
-  publish:
-    needs: test
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    concurrency: publish-valkyrie-homepage
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Publish only the tested homepage tree
-        run: |
-          set -eu
-          git fetch --depth=1 origin master
-          tree=$(git rev-parse HEAD:homepage)
-          if [ "$tree" != "$(git rev-parse FETCH_HEAD:homepage)" ]; then
-            echo "Superseded by a different homepage on master"
-            exit 0
-          fi
-          git config user.name github-actions
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          ref=refs/heads/deploy/homepage
-          set --
-          if git ls-remote --exit-code origin "$ref" > /dev/null; then
-            git fetch --depth=1 origin "$ref"
-            set -- -p "$(git rev-parse FETCH_HEAD)"
-          fi
-          # Include only public identifiers. No credentials or commit body enter the dashboard.
-          git read-tree "$tree"
-          meta=$(python -c 'import os,json; print(json.dumps(dict(source=os.environ["GITHUB_SHA"], actor=os.environ["GITHUB_ACTOR"], repository=os.environ["GITHUB_REPOSITORY"])))' | git hash-object -w --stdin)
-          git update-index --add --cacheinfo "100644,$meta,release.json"
-          tree=$(git write-tree)
-          release=$(git commit-tree "$tree" "$@" -m "Homepage from $GITHUB_SHA")
-          git push origin "$release:$ref"

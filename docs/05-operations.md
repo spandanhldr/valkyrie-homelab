@@ -46,16 +46,14 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Terminal | The header terminal opens a shell as admin |
 | Current release | `doas tail -n 30 /var/log/valkyrie-home.log` reports Healthy homepage and Saved on USB |
 
-### Deployment history
-
-After a push, check the [Homepage workflow](https://github.com/spandanhldr/valkyrie-homelab/actions/workflows/homepage.yml) and the local [Deployment logs](http://valkyrie.local/#deployments). Allow approximately two minutes plus application startup and any discovery delay for the server to receive a published release.
+### Homepage release
 
 ```sh
 doas tail -n 60 /var/log/valkyrie-home.log
-doas cat /run/valkyrie-home/app/release.json
+ls -l /media/usb/valkyrie-home/
 ```
 
-The release metadata is available for newer releases. The source SHA is the master commit used by the workflow, whereas the launcher reports the separate publication commit SHA from deploy/homepage. These identifiers differ intentionally. The USB archive's current release is the most recent saved working version.
+`Healthy homepage <fingerprint>` and `Saved on USB <fingerprint>` name the running release; `current.zip` is it, `previous.zip` the one before. `Rejecting release` means a new release failed its health check and the previous one kept running.
 
 ## Persistence and backups
 
@@ -89,17 +87,23 @@ Do not include large Docker state directories in lbu. Application data and conta
 | Compose stacks and durable app data on disks | `/mnt/<folder>/valkyrie-stacks/` and other explicit bind mounts |
 | Git-managed source | Private GitHub repository and a trusted development checkout |
 
-For a consistent boot USB backup, stop workloads gracefully and shut down Valkyrie. Remove the USB only after shutdown and copy or image it on another trusted machine. Store the backup securely; it contains the Alpine account configuration, Wi-Fi credentials, SSH/deploy private keys and installer certificate/private key. Never put it in Git. Back up application databases using their recommended backup procedures before copying their storage, and consider a separate offline or encrypted copy.
+For a consistent boot USB backup, stop workloads gracefully and shut down Valkyrie. Remove the USB only after shutdown and copy or image it on another trusted machine. Store the backup securely; it contains the Alpine account configuration, Wi-Fi credentials, SSH host keys and the installer certificate/private key. Never put it in Git. Back up application databases using their recommended backup procedures before copying their storage, and consider a separate offline or encrypted copy.
 
-To recover from boot USB failure, restore a verified backup or follow the fresh installation guides. Revoke a lost or compromised GitHub deploy key and register a replacement. Restore SSD/application data separately. Test recovery on spare hardware/media if possible.
+To recover from boot USB failure, restore a verified backup or follow the fresh installation guides. Restore SSD/application data separately. Test recovery on spare hardware/media if possible.
 
 ## Updates and rollback
 
 ### Homepage
 
-Update the source in Git and wait for CI/CD. If a new published release fails health checks, the agent tries the previous cached release and suppresses retries of that SHA until a new commit or service restart.
+Get newer sources (run `get.sh` again, or copy your changed folders), then run the installer and tick the *update* line for **homepage**. A new release that fails its health check is rejected and the running one stays; the installer stops with the reason.
 
-For a healthy but unwanted release, use `git revert <source-commit-sha>` in your development checkout and push to master. Review the revert before pushing.
+To go back to the release before the last update (both are on the boot USB), over SSH:
+
+```sh
+doas cp /media/usb/valkyrie-home/previous.zip /media/usb/valkyrie-home/incoming.zip
+```
+
+The agent checks it within a few seconds and makes it current (`doas tail -n 3 /var/log/valkyrie-home.log`).
 
 Pause polling without stopping the current homepage:
 
@@ -185,9 +189,9 @@ ls -lh /media/usb/valkyrie-home/
 wget -S -O /dev/null http://127.0.0.1/
 ```
 
-The agent needs port `127.0.0.1:80` free, a writable `/media/usb`, a cached release or a reachable GitHub release, and `py3-django`. `no deploy key` in the agent log means the homepage component is not installed. Check the GitHub Actions run and the `deploy/homepage` branch if the first release never arrived, and that the read-only deploy key is still attached. If GitHub host verification changes, verify the published SSH host fingerprint before updating `/etc/valkyrie-host/known_hosts`; never disable verification.
+The agent needs port `127.0.0.1:80` free, a writable `/media/usb`, a release in `/media/usb/valkyrie-home/` (`current.zip` or `previous.zip`) and `py3-django`. No release there means the homepage component is not installed: run the installer and tick `homepage`.
 
-If the resource cards stay dimmed or show `—`, the API could not read that metric; check `/var/log/valkyrie-api.log`. A missing SSD in the Storage card usually means it is not mounted. If the GPU card is missing, check `ls /sys/class/drm/` shows a `card0` and `cat /sys/class/drm/card0/device/uevent` names a driver (`i915`, `xe` or `amdgpu`). Install firmware with `doas apk add linux-firmware-i915` or `linux-firmware-amdgpu`, then `doas lbu commit` and reboot. If an old page persists after a verified deployment, refresh with Ctrl+F5.
+If the resource cards stay dimmed or show `—`, the API could not read that metric; check `/var/log/valkyrie-api.log`. A missing SSD in the Storage card usually means it is not mounted. If the GPU card is missing, check `ls /sys/class/drm/` shows a `card0` and `cat /sys/class/drm/card0/device/uevent` names a driver (`i915`, `xe` or `amdgpu`). Install firmware with `doas apk add linux-firmware-i915` or `linux-firmware-amdgpu`, then `doas lbu commit` and reboot. If an old page persists after an update, refresh with Ctrl+F5.
 
 ### Files
 

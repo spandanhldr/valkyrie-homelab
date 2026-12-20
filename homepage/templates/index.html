@@ -15,21 +15,8 @@ aside{background:#101925;border-right:1px solid var(--line);width:220px;flex:non
 nav a:hover{background:#192738}nav a[aria-current]{background:#193249;box-shadow:inset 3px 0 #73c8fa;color:#bfe8ff}
 svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 main{flex:1;min-width:0;padding-top:20px}h2{font-size:24px;letter-spacing:-.035em;margin:4px 0}
-#logs a{color:var(--accent);text-decoration:none}#logs a:hover{text-decoration:underline}
-.actions{font-size:13px;gap:16px}.actions button{display:flex;align-items:center;gap:7px}
-.current{background:linear-gradient(105deg,#14283a,#131d2a);padding:12px 14px;margin:16px 0;border-radius:13px;border:1px solid #27465e;justify-content:space-between;flex-wrap:wrap}
-.current strong{font-size:16px;letter-spacing:.01em}.current div{display:grid;gap:3px}
-.controls{flex-wrap:wrap;margin:12px 0 10px;font-size:13px}
-table{width:100%;border-spacing:0;font-size:13px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
-th{background:#182435;color:#acbfd6;font-size:12px}td{background:var(--panel);overflow-wrap:anywhere}tr:last-child td{border-bottom:0}
-tbody tr:hover td{background:#192638}td:first-child{min-width:115px}td small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
-code{font:13px ui-monospace,monospace}.pill{display:inline-flex;border-radius:6px;padding:3px 7px;font-size:12px;font-weight:600;background:#213751;color:#a4d4ff}
-.pill.active,.pill.healthy{color:#84e3b6;background:#143c34}.pill.rejected{background:#492432;color:#ffb5bc}
-#logs footer{margin-top:16px}.warn{color:#ffbf90;font-size:13px;margin-bottom:14px}
 @media(max-width:1050px){aside{width:190px;padding:12px 10px}main{padding:20px 16px}}
 @media(max-width:880px){body{display:block}aside{width:100%;border-bottom:1px solid var(--line);border-right:none;padding:10px 14px}.brand{display:none}nav{display:flex;flex-wrap:wrap;gap:8px}nav a{margin:0;font-size:13px;padding:10px;min-height:40px}main{padding:18px 16px}.controls input{min-width:120px}}
-@media(max-width:680px){table,tbody,td{display:block}table{border:none}thead{display:none}tr{display:grid;grid-template-columns:1fr auto;gap:9px;background:var(--panel);padding:15px;border-radius:12px;margin-bottom:12px;border:1px solid var(--line)}td{padding:0;border:0;background:transparent!important}td:nth-child(2){grid-row:1;grid-column:1}td:nth-child(4){grid-row:1;grid-column:2;text-align:right}td:nth-child(3){text-align:right;max-width:130px}td:nth-child(5){grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}td:first-child,td:nth-child(3){color:var(--muted)}.current{padding:16px}.controls select{max-width:145px}}
 /* Collapsible navigation preserves the same Valkyrie icons and palette. */
 .sidebar-heading{display:flex;justify-content:flex-end;margin-bottom:5px}
 #sidebarToggle{display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:#a9bdd1}
@@ -276,21 +263,8 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <a id="ctTab" aria-label="Containers" title="Containers" href="#containers"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span class="nav-label">Containers</span></a>
 <a id="vmTab" aria-label="Virtual machines" title="Virtual machines" href="#vms"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 8h4"/></svg><span class="nav-label">Virtual machines</span></a>
 <a id="diskTab" aria-label="Disks" title="Disks" href="#disks"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h.01M11 17h.01"/></svg><span class="nav-label">Disks</span></a>
-<a id="logTab" aria-label="Deployment logs" title="Deployment logs" href="#deployments"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg><span class="nav-label">Deployment logs</span></a>
 </nav></aside><main>
-<section id="logs" hidden>
-<header><div><div class="eyebrow">HOMEPAGE / PRODUCTION</div><h2>Deployment logs</h2></div>
-<div class="actions">{% if repo %}<a href="https://github.com/{{ repo }}/actions/workflows/homepage.yml" target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a>{% endif %}
-<button id="reloadLogs"><svg viewBox="0 0 24 24"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg>Refresh</button></div></header>
-<div class="current"><div><span class="muted">Active deployment</span><strong id="revision">Checking…</strong></div><div><span class="muted">Release branch</span><code>deploy/homepage</code></div><div><span class="muted">Last checked</span><span id="checked">—</span></div></div>
-<div class="controls"><input type="search" id="logSearch" placeholder="Search deployment ID, author or message" aria-label="Search deployment logs">
-<select id="logFilter" aria-label="Deployment status"><option value="all">All statuses</option><option value="active">Active</option><option value="saved">Saved</option><option value="healthy">Healthy</option><option value="rejected">Rejected</option></select></div>
-<p id="logWarning" class="warn" role="status"></p>
-<table aria-label="Recorded homepage releases"><thead><tr><th>USB save time</th><th>Deployment ID</th><th>Triggered by</th><th>Status</th><th>Message</th></tr></thead><tbody id="logBody"></tbody></table>
-<p class="empty" id="noLogs" hidden></p>
-<footer><span id="logCount"></span><span>Local time · Refreshes every 15 seconds</span></footer>
-<p class="muted" style="margin-top:12px">Each row shows the last recorded state of a release. Older logs may lack a timestamp or author. Build failures appear in GitHub Actions.</p>
-</section><section id="overview">
+<section id="overview">
 <h1 class="sr-only">{{ title }}</h1>
 <section class="resources" id="resources" aria-label="Host resources"><article class="res" id="cpuCard"><div class="res-head"><span>CPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="cpuGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="cpuGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="cpuBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#cpuBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="cpuRing" stroke="url(#cpuGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="cpuPct">—</span><small>%</small></b></div><div class="res-meta"><span>Cores <strong id="cpuCores">—</strong></span><span>Load <strong id="cpuLoad" title="1, 5 and 15 minute load average">—</strong></span><span id="cpuTempRow" hidden>Temp <strong id="cpuTemp">—</strong></span></div></div><svg class="spark" id="cpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="ramCard"><div class="res-head"><span>MEMORY</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 17v3m4-3v3m4-3v3m4-3v3M6 10v4m4-4v4m4-4v4m4-4v4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="ramGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="ramGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="ramBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#ramBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="ramRing" stroke="url(#ramGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="ramPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="ramUsed">—</strong></span><span>Total <strong id="ramTotal">—</strong></span></div></div><svg class="spark" id="ramSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg></article><article class="res" id="diskCard"><div class="res-head"><span>STORAGE</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="diskGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="diskGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="diskBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#diskBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="diskRing" stroke="url(#diskGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="diskPct">—</span><small>%</small></b></div><div class="res-meta"><span>Used <strong id="diskUsed">—</strong></span><span>Total <strong id="diskTotal">—</strong></span></div></div><div class="mounts" id="diskMounts"></div></article><article class="res gpu" id="gpuCard" hidden><div class="res-head"><span>GPU</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="3"/><path d="M15 10h4m-4 4h4M6 18v3m4-3v3"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="gauge zero" id="gpuGauge"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="gpuGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient><filter id="gpuBlur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="ticks" cx="50" cy="50" r="33"/><g transform="rotate(-90 50 50)"><circle class="track" cx="50" cy="50" r="40"/><circle class="arc glow" filter="url(#gpuBlur)" cx="50" cy="50" r="40"/><circle class="arc" id="gpuRing" stroke="url(#gpuGrad)" cx="50" cy="50" r="40"/></g></svg><b><span id="gpuPct">—</span><small>%</small></b></div><div class="res-meta"><span class="t" id="gpuName">—</span><span id="gpuMemRow">VRAM <strong id="gpuMem">—</strong></span><span id="gpuClkRow">Clock <strong id="gpuClk">—</strong></span><span id="gpuTempRow"><span id="gpuTempLabel">Temp</span> <strong id="gpuTemp">—</strong></span></div></div><svg class="spark" id="gpuSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><div class="mounts" id="gpuMore"></div></article><article class="res net" id="netCard"><div class="res-head"><span>NETWORK</span><span style="display:flex;gap:8px;align-items:center"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-4-4m4 4 4-4M17 20V4m0 0-4 4m4-4 4 4"/></svg><span class="pulse"></span></span></div><div class="res-body"><div class="net-rates"><div class="rate"><span class="arrow">↓</span><strong id="netRx">—</strong></div><div class="rate up"><span class="arrow">↑</span><strong id="netTx">—</strong></div><div class="res-meta"><span>Total ↓ <strong id="netTotalRx">—</strong></span><span>Total ↑ <strong id="netTotalTx">—</strong></span></div></div></div><svg class="spark" id="netSpark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/><path class="area2"/><path class="line2"/></svg></article></section>
 <section class="apps" aria-label="Apps">
@@ -652,54 +626,9 @@ const r=await authFetch('api/v1/overview');if(r.status===401){location.replace('
 let data={};try{data=await r.json();}catch(e){}
 if(!r.ok)throw Error(apiMissing(r,data)?data.error:(data.error||'The Backend API did not answer. Check `doas rc-service valkyrie-api status`.'));
 items=data.apps||[];editable=!!data.editable&&secureDashboard;
-if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#deployments')?'Deployment logs · ':location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#containers')?'Containers · ':location.hash.startsWith('#disks')?'Disks · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
+if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#containers')?'Containers · ':location.hash.startsWith('#disks')?'Disks · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
 $('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.docker);render();loadLogos();}catch(e){$('error').textContent=e.message||'Unable to refresh dashboard.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
-$('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);let records=[],loadingLogs=false;
-const repo='{{ repo|escapejs }}';
-function commitLink(sha,label){
-  if(!repo)return element('span',null,label);
-  const link=element('a',null,label);
-  link.href='https://github.com/'+repo+'/commit/'+sha;
-  link.title=sha;link.target='_blank';link.rel='noopener noreferrer';return link;
-}
-function renderLogs(){
-  const q=$('logSearch').value.trim().toLowerCase(),filter=$('logFilter').value;
-  const body=$('logBody');body.replaceChildren();
-  for(const x of records){
-    const message=x.status==='rejected'?'Release rejected by the host':
-      x.status==='active'?(x.saved?'Health check passed. Saved on USB.':'Health check passed.'):
-      x.status==='saved'?'Saved on USB.':'Passed the health check.';
-    if(filter!=='all'&&filter!==x.status)continue;
-    if(![x.id,x.source,x.actor,x.status,message].join(' ').toLowerCase().includes(q))continue;
-    const row=element('tr'),when=element('td'),id=element('td'),status=element('td');
-    if(x.time){
-      const date=new Date(x.time);
-      when.append(date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}),element('small',null,date.toLocaleTimeString()));
-    }else when.textContent='—';
-    const code=element('code');code.append(commitLink(x.id,x.id.slice(0,8)));id.append(code);
-    if(x.source){const src=element('small');src.append('Source ',commitLink(x.source,x.source.slice(0,7)));id.append(src);}
-    status.append(element('span','pill '+x.status,x.status[0].toUpperCase()+x.status.slice(1)));
-    row.append(when,id,element('td',null,x.actor||'—'),status,element('td',null,message));
-    body.append(row);
-  }
-  $('logCount').textContent=body.children.length+' of '+records.length+' releases';
-  $('noLogs').hidden=body.children.length>0;
-  $('noLogs').textContent=records.length?'No matching deployments.':'No deployments recorded yet.';
-}
-async function getLogs(){
-  if(loadingLogs||$('logs').hidden)return;
-  loadingLogs=true;$('reloadLogs').disabled=true;
-  try{
-    const r=await authFetch('api/v1/deployments');
-    if(r.status===401){location.replace('/');return;}
-    if(!r.ok)throw Error();
-    const data=await r.json();records=data.records;
-    $('revision').replaceChildren(data.active?commitLink(data.active,data.active.slice(0,8)):'Unconfirmed');
-    $('checked').textContent=new Date().toLocaleTimeString();
-    $('logWarning').textContent=data.warnings.join(' ');renderLogs();
-  }catch(e){$('logWarning').textContent='Could not refresh deployment logs. Displayed data may be stale.';}
-  finally{loadingLogs=false;$('reloadLogs').disabled=false;}
-}
+$('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);
 const secureHost='{{ host }}';
 const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
 const proofKey='valkyrie.dashboard.proof.v2';
@@ -742,7 +671,7 @@ if(secureDashboard){
 }
 function currentView(){
   const view=location.hash.slice(1).split('/')[0];
-  return ['docker','containers','disks','deployments','vms','files'].includes(view)?view:'overview';
+  return ['docker','containers','disks','vms','files'].includes(view)?view:'overview';
 }
 let terminalOpen=false,terminalMinimized=false,terminalExpanded=false;
 function terminalState(){
@@ -982,7 +911,7 @@ function openTerminal(toggle){
 // A whole browser tab for one session: /#terminal/<session>
 function openTerminalPage(name){
   termPage=true;document.documentElement.classList.add('terminal-page');
-  for(const id of ['overview','logs','dockerView','ctView','dkView','vmView','filesView'])$(id).hidden=true;
+  for(const id of ['overview','dockerView','ctView','dkView','vmView','filesView'])$(id).hidden=true;
   if(termNameRe.test(name))termActive=name;
   terminalOpen=true;terminalMinimized=false;terminalExpanded=false;terminalState();
   connectTerminal();refreshSessions();termPolling(true);
@@ -1016,7 +945,6 @@ function navigate(){
     location.assign('https://'+secureHost+'/#'+view+(terminalRequested?'/terminal':''));
     return;
   }
-  $('logs').hidden=view!=='deployments';
   $('overview').hidden=view!=='overview';
   $('dockerView').hidden=view!=='docker';
   $('ctView').hidden=view!=='containers';
@@ -1025,13 +953,12 @@ function navigate(){
   $('filesView').hidden=view!=='files';
   document.documentElement.classList.toggle('frame-mode',['vms','files'].includes(view));
   document.documentElement.classList.toggle('files-mode',view==='files');
-  for(const [key,id] of [['overview','homeTab'],['deployments','logTab'],['docker','installTab'],['containers','ctTab'],['disks','diskTab'],['vms','vmTab'],['files','filesTab']]){
+  for(const [key,id] of [['overview','homeTab'],['docker','installTab'],['containers','ctTab'],['disks','diskTab'],['vms','vmTab'],['files','filesTab']]){
     if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
-  const prefix=view==='deployments'?'Deployment logs · ':view==='docker'?'Docker install · ':view==='containers'?'Containers · ':view==='disks'?'Disks · ':view==='vms'?'Virtual machines · ':view==='files'?'Files · ':'';
+  const prefix=view==='docker'?'Docker install · ':view==='containers'?'Containers · ':view==='disks'?'Disks · ':view==='vms'?'Virtual machines · ':view==='files'?'Files · ':'';
   document.title=prefix+$('brand').textContent;
-  if(view==='deployments')getLogs();
-  else if(view==='overview')update();
+  if(view==='overview')update();
   else if(view==='vms')loadFrame('vmFrame','vms','the VM manager');
   else if(view==='files')loadFiles();
   else if(view==='docker')window.dockerView.open();
@@ -1039,8 +966,7 @@ function navigate(){
   else if(view==='containers')window.containersView.open(location.hash.slice(1).split('/').slice(1).filter(x=>x!=='terminal'));
   if(terminalRequested){openTerminal();history.replaceState(null,'','#'+view);}
 }
-$('logSearch').oninput=renderLogs;$('logFilter').onchange=renderLogs;
-$('reloadLogs').onclick=getLogs;window.addEventListener('hashchange',navigate);
-navigate();setInterval(()=>{if(!termPage)getLogs();},15000);setInterval(()=>{if(!$('overview').hidden&&!document.hidden)update();},3000);
+window.addEventListener('hashchange',navigate);
+navigate();setInterval(()=>{if(!$('overview').hidden&&!document.hidden)update();},3000);
 </script></body></html>
 

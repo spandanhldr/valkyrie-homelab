@@ -1,4 +1,4 @@
-"""Valkyrie HTTPS session gateway (behind nginx on port 443). Never installed by homepage CI/CD.
+"""Valkyrie HTTPS session gateway (behind nginx on port 443). Never part of a homepage release.
 
 Browser -> this gateway -> Django (pages, loopback port 80)
                         -> Backend API (FastAPI, /run/valkyrie-api/api.sock) -> system agent

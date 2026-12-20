@@ -161,7 +161,7 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 
 ## Security model
 
-- VMs are managed by the **system agent** (root), installed only by you over SSH, never by the homepage's CI/CD. The dashboard reaches it only through the signed-in session and the Backend API.
+- VMs are managed by the **system agent** (root), installed only by you over SSH, never by a homepage release. The dashboard reaches it only through the signed-in session and the Backend API.
 - **QEMU runs as the unprivileged `valvm` user** inside QEMU's seccomp sandbox (no spawning of programs, no privilege changes).
 - The VM control (QMP) and screen (VNC) sockets are Unix sockets in a root-only folder; **no TCP ports are opened** for consoles. The browser console is a websocket on the dashboard address: the gateway checks the session and its proof, the API passes it to the agent, and the agent connects it to the VM's VNC socket.
 - The overview gets names, state, sizes and forwarded ports only.

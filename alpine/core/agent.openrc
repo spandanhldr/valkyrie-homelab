@@ -1,8 +1,8 @@
 #!/sbin/openrc-run
 description="Valkyrie system agent (root): homepage, Docker, Compose, VMs, files, terminal, power"
 command=/etc/valkyrie-agent/agent
-# VALKYRIE_ADMIN and VALKYRIE_REPO come from /etc/conf.d/valkyrie-agent (core/setup.sh).
-command_args="-admin ${VALKYRIE_ADMIN} -repo ${VALKYRIE_REPO}"
+# VALKYRIE_ADMIN comes from /etc/conf.d/valkyrie-agent (core/setup.sh).
+command_args="-admin ${VALKYRIE_ADMIN}"
 command_background=yes
 pidfile=/run/valkyrie-agent.pid
 output_log=/var/log/valkyrie-agent.log
@@ -15,8 +15,8 @@ depend() {
     use dns
 }
 start_pre() {
-    if [ -z "${VALKYRIE_ADMIN:-}" ] || [ -z "${VALKYRIE_REPO:-}" ]; then
-        eerror "Set VALKYRIE_ADMIN and VALKYRIE_REPO in /etc/conf.d/valkyrie-agent (run the installer)"
+    if [ -z "${VALKYRIE_ADMIN:-}" ]; then
+        eerror "Set VALKYRIE_ADMIN in /etc/conf.d/valkyrie-agent (run the installer)"
         return 1
     fi
     checkpath --directory --mode 0750 --owner root:valapi /run/valkyrie-agent || return 1
