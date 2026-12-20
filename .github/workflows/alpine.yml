@@ -75,7 +75,7 @@ jobs:
           dev=$(sudo losetup -fP --show usb.img)
           sudo mkfs.vfat -F 32 -n ALPINE "${dev}p1"
           mkdir usb && sudo mount "${dev}p1" usb
-          sudo cp -a isoroot/. usb/
+          sudo cp -r isoroot/. usb/
           sudo umount usb && sudo losetup -d "$dev"
           truncate -s 20G data.img
       - name: Boot, set up, install, use, reboot
