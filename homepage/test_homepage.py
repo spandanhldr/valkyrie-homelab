@@ -166,6 +166,13 @@ class HomepageTests(unittest.TestCase):
         js=page.split(b'function renderTabs',1)[1].split(b'async function refreshSessions',1)[0]
         self.assertNotIn(b'innerHTML',js)
 
+    def test_terminal_right_click_menu(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        for item in (b'id="termMenu"',b'data-act="copy"',b'data-act="paste"',b'data-act="all"',
+                     b"scr.addEventListener('contextmenu'",b"if(e.button===2){e.stopPropagation();e.preventDefault();}",
+                     b"e.shiftKey&&e.code==='KeyC'",b'navigator.clipboard.writeText(text)',b'term.paste(text)'):
+            self.assertIn(item,page)
+
     def test_scan_and_uptime_in_top_bar(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         bar=page.split(b'<div class="hostbar"',1)[1].split(b'<aside',1)[0]

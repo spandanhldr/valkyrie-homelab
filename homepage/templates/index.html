@@ -96,6 +96,10 @@ body{padding-top:40px}
 .tinfo .note{color:var(--muted);margin-top:10px;line-height:1.4}.tinfo .tbtns{display:flex;gap:6px;margin-top:10px}
 .tinfo .tbtns button{min-height:28px;padding:3px 10px;font-size:12px}.tinfo .tbtns .danger{color:#ffb28b;border-color:#5a3328}
 .tdlg{max-width:420px}
+.tmenu{position:fixed;z-index:80;min-width:210px;max-width:260px;padding:4px;background:#111b28;border:1px solid #3d5873;border-radius:8px;box-shadow:0 10px 28px #000a}
+.tmenu button{display:flex;justify-content:space-between;gap:14px;width:100%;min-height:30px;padding:5px 10px;border:0;border-radius:5px;background:transparent;color:#e7edf7;font-size:12.5px;text-align:left}
+.tmenu button:hover:not(:disabled),.tmenu button:focus-visible{background:#203247;outline:none}.tmenu button:disabled{color:#66788c;cursor:default}
+.tmenu kbd{font:inherit;font-size:11px;color:var(--muted)}.tmenu p{margin:4px 6px 2px;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;line-height:1.35}
 :root.terminal-page .hostbar,:root.terminal-page aside,:root.terminal-page main,:root.terminal-page #sidebarToggle{display:none!important}
 :root.terminal-page{--terminal-height:100vh}:root.terminal-page body{padding:0!important}
 :root.terminal-page #terminalPanel{inset:0;border-top:0}
@@ -327,6 +331,12 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 </div></div>
 <div class="tinfo" id="termInfo" role="region" aria-label="Session details" hidden></div>
 <div id="terminalScreen" role="application" aria-label="Terminal"></div><p id="terminalStatus" role="status" hidden></p>
+<div class="tmenu" id="termMenu" role="menu" aria-label="Terminal" hidden>
+<button type="button" role="menuitem" data-act="copy">Copy<kbd>Ctrl+Shift+C</kbd></button>
+<button type="button" role="menuitem" data-act="paste">Paste<kbd>Ctrl+Shift+V</kbd></button>
+<button type="button" role="menuitem" data-act="all">Select all</button>
+<p>Shift + drag selects text while a program (such as tmux with mouse on) uses the mouse.</p>
+</div>
 </section>
 <dialog class="ed tdlg" id="termEndDlg" aria-labelledby="termEndTitle"><form method="dialog" id="termEndForm">
 <div class="edhead"><div><h2 id="termEndTitle">End session?</h2><p id="termEndText">Every program running in it is stopped. This cannot be undone.</p></div></div>
@@ -766,6 +776,33 @@ async function xtermReady(){
   await loadAsset('script',{src:'/__valkyrie/static/xterm/addon-fit.js'});
 }
 function terminalMessage(text){$('terminalStatus').textContent=text;$('terminalStatus').hidden=!text;}
+async function termCopy(){
+  const text=term&&term.getSelection();if(!text)return;
+  try{await navigator.clipboard.writeText(text);}
+  catch(e){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();
+    try{document.execCommand('copy');}catch(err){}t.remove();}
+  term.focus();
+}
+async function termPaste(){
+  try{const text=await navigator.clipboard.readText();if(text)term.paste(text);}
+  catch(e){terminalFlash('The browser did not allow reading the clipboard. Press Ctrl+Shift+V instead.');}
+  term.focus();
+}
+function hideTermMenu(){if(!$('termMenu').hidden){$('termMenu').hidden=true;}}
+function showTermMenu(x,y){
+  const m=$('termMenu');m.querySelector('[data-act=copy]').disabled=!(term&&term.hasSelection());
+  m.hidden=false;
+  const w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(4,Math.min(x,innerWidth-w-4))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-h-4))+'px';
+  (m.querySelector('button:not(:disabled)')||m).focus();
+}
+$('termMenu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;hideTermMenu();
+  if(b.dataset.act==='copy')termCopy();else if(b.dataset.act==='paste')termPaste();else{term.selectAll();term.focus();}});
+$('termMenu').addEventListener('keydown',e=>{const items=[...$('termMenu').querySelectorAll('button:not(:disabled)')],i=items.indexOf(document.activeElement);
+  if(e.key==='Escape'){e.preventDefault();hideTermMenu();term&&term.focus();}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length];n&&n.focus();}});
+document.addEventListener('mousedown',e=>{if(!$('termMenu').contains(e.target))hideTermMenu();},true);
+window.addEventListener('blur',hideTermMenu);window.addEventListener('resize',hideTermMenu);
 async function termApi(path,body){
   const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
   const r=await authFetch('api/v1/terminal/'+path,o);if(r.status===401){location.replace('/');throw Error('Signed out.');}
@@ -852,6 +889,10 @@ async function connectTerminal(){
     // Ctrl (or Cmd) with + / - / 0 changes the terminal's text size instead of zooming the page.
     term.attachCustomKeyEventHandler(e=>{
       if(!(e.ctrlKey||e.metaKey)||e.altKey)return true;
+      // Ctrl+Shift+C copies (Chrome would open the developer tools); Ctrl+Shift+V is left to
+      // the browser, which pastes into the terminal.
+      if(e.shiftKey&&e.code==='KeyC'){e.preventDefault();if(e.type==='keydown')termCopy();return false;}
+      if(e.shiftKey&&e.code==='KeyV')return false;
       const step={Equal:1,NumpadAdd:1,Minus:-1,NumpadSubtract:-1,Digit0:0,Numpad0:0}[e.code];
       if(step===undefined)return true;
       e.preventDefault();
@@ -864,6 +905,11 @@ async function connectTerminal(){
     term.onData(d=>{if(termSocket&&termSocket.readyState===1)termSocket.send(new TextEncoder().encode(d));});
     term.onResize(({cols,rows})=>{if(termSocket&&termSocket.readyState===1)termSocket.send(JSON.stringify({type:'resize',cols,rows}));});
     new ResizeObserver(()=>{if(terminalOpen&&!terminalMinimized)try{termFit.fit();}catch(e){}}).observe($('terminalScreen'));
+    // Right-click belongs to the terminal page: it never reaches the program inside (tmux would
+    // open its pane menu) and the browser menu is replaced by Copy / Paste / Select all.
+    const scr=$('terminalScreen');
+    for(const type of ['mousedown','mouseup','auxclick'])scr.addEventListener(type,e=>{if(e.button===2){e.stopPropagation();e.preventDefault();}},true);
+    scr.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();showTermMenu(e.clientX,e.clientY);},true);
   }
   else term.reset();
   try{termFit.fit();}catch(e){}

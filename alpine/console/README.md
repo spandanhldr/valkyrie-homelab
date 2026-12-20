@@ -90,6 +90,7 @@ Click the terminal button in the header. A panel opens with a shell as **bubun**
 
 - **Terminal button** (header): opens the panel, and hides it again on a second click. A hidden panel stays connected, so the next click shows the same screen at once. If the panel is minimized, the button restores it.
 - **Panel buttons**: **Minimize** shrinks it to its title bar, **Maximize** fills the window, **×** (far right) disconnects this browser; every session keeps running, and the next open reconnects.
+- **Copy and paste**: select text and press **Ctrl** + **Shift** + **C** to copy; **Ctrl** + **Shift** + **V** pastes. **Right-click** opens a small menu with **Copy**, **Paste** and **Select all** (the browser asks once whether the page may read the clipboard for *Paste*). Right-clicks are never passed to the program in the terminal, so tmux's own right-click menu does not appear. When tmux mouse mode is on (`set -g mouse on` in `~/.tmux.conf`), a plain drag selects inside tmux; hold **Shift** while dragging to select for copying. tmux's pane and window menus are still on the keyboard: **Ctrl** + **b**, then **>** or **<**.
 - **Text size**: with the cursor in the terminal, press **Ctrl** + **Shift** + **+** (or **Ctrl** + **=**) to enlarge, **Ctrl** + **-** to shrink, **Ctrl** + **0** to reset (8–32 px; **Cmd** on a Mac). Only the terminal changes, not the page zoom, and the size is remembered in this browser. The terminal re-fits its columns and rows, and tmux redraws.
 
 > [!NOTE]
