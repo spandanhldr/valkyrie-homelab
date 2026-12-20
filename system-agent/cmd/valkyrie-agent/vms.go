@@ -170,7 +170,7 @@ func (a *Agent) VMRoutes(s *rpc.Server) {
 			Action      string `json:"action"`
 			Name        string `json:"name"`
 			Description string `json:"description"`
-			Memory      bool   `json:"memory"`
+			Memory      bool   `json:"memory"` // accepted for older pages; running VMs always save memory
 		}
 		if err := rpc.ReadJSON(w, r, 4096, &body); err != nil {
 			vmError(w, err)
@@ -178,7 +178,7 @@ func (a *Agent) VMRoutes(s *rpc.Server) {
 		}
 		switch body.Action {
 		case "create":
-			ok(w, a.VMs.CreateSnapshot(n, body.Name, body.Description, body.Memory))
+			ok(w, a.VMs.CreateSnapshot(n, body.Name, body.Description))
 		case "revert":
 			ok(w, a.VMs.RevertSnapshot(n, body.Name))
 		case "delete":
@@ -293,7 +293,7 @@ func splice(w http.ResponseWriter, other io.ReadWriteCloser) {
 	done := make(chan struct{}, 2)
 	go func() {
 		if n := buf.Reader.Buffered(); n > 0 {
-			b, _ := buf.Reader.Peek(n)
+			b, _ := buf.Peek(n)
 			other.Write(b)
 		}
 		io.Copy(other, client)

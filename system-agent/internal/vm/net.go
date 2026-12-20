@@ -11,10 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 )
 
 // Networking
@@ -334,9 +334,22 @@ func (m *Manager) syncNetworks() {
 			update("delete", mac, ip, "")
 		}
 	}
-	for mac, ip := range want {
-		if have[mac] != ip {
-			update("add-last", mac, ip, names[mac])
+	// libvirt matches reservations by host name too, so a VM with several NAT cards gives
+	// its name to one card only (the lowest MAC, so it stays the same between runs).
+	macs := make([]string, 0, len(want))
+	for mac := range want {
+		macs = append(macs, mac)
+	}
+	sort.Strings(macs)
+	named := map[string]bool{}
+	for _, mac := range macs {
+		name := names[mac]
+		if named[name] {
+			name = ""
+		}
+		named[names[mac]] = true
+		if have[mac] != want[mac] {
+			update("add-last", mac, want[mac], name)
 		}
 	}
 }
@@ -526,16 +539,4 @@ func CleanupStale() {
 			}
 		}
 	}
-}
-
-// waitGone waits until a VM is off (for clone and snapshot steps).
-func waitGone(name string, d time.Duration) bool {
-	deadline := time.Now().Add(d)
-	for time.Now().Before(deadline) {
-		if s := domState(name); s == "shut off" || s == "" {
-			return true
-		}
-		time.Sleep(time.Second)
-	}
-	return false
 }

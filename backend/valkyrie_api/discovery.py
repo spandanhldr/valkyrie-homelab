@@ -9,7 +9,6 @@ import http.client
 import json
 import ssl
 import threading
-import time
 
 import psutil
 

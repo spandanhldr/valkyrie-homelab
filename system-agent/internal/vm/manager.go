@@ -235,6 +235,11 @@ func (m *Manager) Create(in CreateInput) error {
 	if in.OS != "windows" {
 		in.OS = "linux"
 	}
+	// Claim the name first, so two requests can't both create (or clone into) it.
+	if err := m.setBusy(in.Name, "being created"); err != nil {
+		return errors.New("A VM with this name is being created or changed.")
+	}
+	defer m.setBusy(in.Name, "")
 	if _, err := m.find(in.Name); err == nil || definedNames()[in.Name] {
 		return errors.New("A VM with this name already exists.")
 	}
@@ -384,7 +389,9 @@ func (m *Manager) SetHardware(name string, hw *Hardware) error {
 			errs = append(errs, err.Error())
 		}
 	}
-	m.defineFilter(name, readMeta(dom).Firewall)
+	if err := m.defineFilter(name, readMeta(dom).Firewall); err != nil {
+		errs = append(errs, "firewall: "+err.Error())
+	}
 	m.syncNetworks()
 	m.reconcileFirewall() // port forwards
 	if running {
@@ -465,7 +472,9 @@ func (m *Manager) SetXML(name, data string) error {
 	}
 	dom2, _, _ := m.load(name)
 	if dom2 != nil {
-		m.defineFilter(name, readMeta(dom2).Firewall)
+		if err := m.defineFilter(name, readMeta(dom2).Firewall); err != nil {
+			return errors.New("Saved, but the firewall could not be updated: " + err.Error())
+		}
 	}
 	m.syncNetworks()
 	m.reconcileFirewall()
@@ -479,6 +488,10 @@ func (m *Manager) SetXML(name, data string) error {
 
 // ChangeMedia swaps or ejects the ISO of a CD/DVD drive, also while the VM runs.
 func (m *Manager) ChangeMedia(name, target, iso string) error {
+	if err := m.setBusy(name, "changing media"); err != nil {
+		return err
+	}
+	defer m.setBusy(name, "")
 	dom, f, err := m.load(name)
 	if err != nil {
 		return err
@@ -528,9 +541,10 @@ func (m *Manager) Start(name string) error {
 	if stopping {
 		return errors.New("The server is shutting down.")
 	}
-	if b := m.busyWith(name); b != "" {
-		return fmt.Errorf("%s is busy: %s.", name, b)
+	if err := m.setBusy(name, "starting"); err != nil {
+		return err
 	}
+	defer m.setBusy(name, "")
 	dom, f, err := m.load(name)
 	if err != nil {
 		return err
@@ -812,11 +826,10 @@ type NetView struct {
 }
 
 type domStat struct {
-	state   int
-	cpuNS   float64
-	rss     int64
-	vcpus   int
-	started float64
+	state int
+	cpuNS float64
+	rss   int64
+	vcpus int
 }
 
 // stats reads state, CPU time and memory of every running domain in one call.
@@ -1024,7 +1037,11 @@ func (m *Manager) Prepare() {
 		if err != nil {
 			continue
 		}
-		m.defineFilter(name, readMeta(dom).Firewall)
+		if err := m.defineFilter(name, readMeta(dom).Firewall); err != nil {
+			m.mu.Lock()
+			m.errs[name] = "Firewall: " + err.Error()
+			m.mu.Unlock()
+		}
 		m.restoreSnapshots(name, f.path)
 		if !m.Running(name) {
 			m.netDown(name, dom)

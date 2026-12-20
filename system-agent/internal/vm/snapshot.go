@@ -118,32 +118,64 @@ func (m *Manager) Snapshots(name string) ([]Snapshot, error) {
 	return list, nil
 }
 
-// saveSnapshots copies libvirt's snapshot records (kept in RAM) to the VM's folder.
+// saveSnapshots copies libvirt's snapshot records (kept in RAM) to the VM's folder. When
+// libvirt can't be asked, the saved records are left alone rather than wiped.
 func (m *Manager) saveSnapshots(name, dir string) {
 	sdir := filepath.Join(dir, "snapshots")
-	os.MkdirAll(sdir, 0o711)
-	os.Chmod(sdir, 0o711)
-	names := snapshotNames(name)
-	keep := map[string]bool{"order": true, "current": true}
-	for _, s := range names {
-		out, err := virsh("snapshot-dumpxml", name, s, "--security-info")
-		if err != nil {
-			continue
-		}
-		os.WriteFile(filepath.Join(sdir, s+".xml"), []byte(out), 0o600)
-		keep[s+".xml"] = true
-		keep[s+".mem"] = true
+	if err := os.MkdirAll(sdir, 0o711); err != nil {
+		log.Printf("Snapshots of %s: %v", name, err)
+		return
 	}
-	os.WriteFile(filepath.Join(sdir, "order"), []byte(strings.Join(names, "\n")), 0o600)
+	os.Chmod(sdir, 0o711)
+	out, err := virsh("snapshot-list", name, "--name", "--topological")
+	if err != nil {
+		log.Printf("Snapshots of %s not saved: %v", name, err)
+		return
+	}
+	names := strings.Fields(out)
+	keep := map[string]bool{"order": true, "current": true}
+	saved := []string{}
+	for _, s := range names {
+		x, err := virsh("snapshot-dumpxml", name, s, "--security-info")
+		if err == nil {
+			err = writeAtomic(filepath.Join(sdir, s+".xml"), []byte(x))
+		}
+		if err != nil {
+			log.Printf("Snapshot %s of %s not saved: %v", s, name, err)
+			if _, e := os.Stat(filepath.Join(sdir, s+".xml")); e != nil {
+				continue // nothing to restore it from
+			}
+		}
+		saved = append(saved, s)
+		keep[s+".xml"] = true
+	}
+	if err := writeAtomic(filepath.Join(sdir, "order"), []byte(strings.Join(saved, "\n"))); err != nil {
+		log.Printf("Snapshots of %s not saved: %v", name, err)
+		return
+	}
 	cur, _ := virsh("snapshot-current", name, "--name")
-	os.WriteFile(filepath.Join(sdir, "current"), []byte(strings.TrimSpace(cur)), 0o600)
+	if err := writeAtomic(filepath.Join(sdir, "current"), []byte(strings.TrimSpace(cur))); err != nil {
+		log.Printf("Current snapshot of %s not saved: %v", name, err)
+	}
 	entries, _ := os.ReadDir(sdir)
 	for _, e := range entries {
 		if !keep[e.Name()] && strings.HasSuffix(e.Name(), ".xml") {
 			os.Remove(filepath.Join(sdir, e.Name()))
 		}
 	}
-	m.saveCopy(name, dir)
+	if err := m.saveCopy(name, dir); err != nil {
+		log.Printf("Copy of %s's settings not saved: %v", name, err)
+	}
+}
+
+// writeAtomic replaces a file in one step, so a crash or full disk never leaves half of it.
+func writeAtomic(path string, data []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // restoreSnapshots gives libvirt its snapshot records back after a reboot.
@@ -168,7 +200,7 @@ func (m *Manager) restoreSnapshots(name, dir string) {
 
 // CreateSnapshot takes an external snapshot: disks get a new overlay file, the old image
 // stays as it was. A running VM's memory is saved too: reverting resumes it where it was.
-func (m *Manager) CreateSnapshot(name, snap, desc string, memory bool) error {
+func (m *Manager) CreateSnapshot(name, snap, desc string) error {
 	if !snapRE.MatchString(snap) {
 		return errors.New("Snapshot name: letters, digits, dot, dash and underscore, up to 40.")
 	}
@@ -187,7 +219,7 @@ func (m *Manager) CreateSnapshot(name, snap, desc string, memory bool) error {
 	// libvirt can only revert a running VM's snapshot that includes its memory, so a
 	// running VM is always saved with its memory and a stopped one disk-only.
 	running := m.Running(name)
-	memory = running
+	memory := running // a running VM always saves memory: a disk-only snapshot of it could not be reverted
 	if running {
 		// The running VM's disks (saved changes may add disks that exist after a restart only).
 		if live, err := dumpXML(name, false); err == nil {
@@ -387,6 +419,15 @@ func (m *Manager) Clone(src, dst, storage string) error {
 	if m.Running(src) {
 		return errors.New("Shut the VM down before cloning it.")
 	}
+	if err := m.setBusy(dst, "being created"); err != nil {
+		return errors.New("A VM with this name is being created or changed.")
+	}
+	claimed := true
+	defer func() {
+		if claimed {
+			m.setBusy(dst, "")
+		}
+	}()
 	if _, err := m.find(dst); err == nil || definedNames()[dst] {
 		return errors.New("A VM with this name already exists.")
 	}
@@ -420,7 +461,8 @@ func (m *Manager) Clone(src, dst, storage string) error {
 		return err
 	}
 	os.Chmod(dir, 0o711)
-	return m.runJob("clone", src, func() error {
+	err = m.runJob("clone", src, func() error {
+		defer m.setBusy(dst, "") // the name stays claimed until the copy is done
 		fail := func(e error) error { os.RemoveAll(dir); return e }
 		nd := dom.Clone()
 		nd.Ensure("name").Text = dst
@@ -487,4 +529,10 @@ func (m *Manager) Clone(src, dst, storage string) error {
 		log.Printf("Cloned VM %s to %s on %s", src, dst, storage)
 		return nil
 	})
+	if err != nil {
+		os.RemoveAll(dir) // the job never started: don't leave an empty folder behind
+		return err
+	}
+	claimed = false // released by the job
+	return nil
 }

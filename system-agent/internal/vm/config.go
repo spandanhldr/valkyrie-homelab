@@ -271,15 +271,6 @@ func (m *Manager) StoreRoot(kind string) (string, error) {
 	return "", errors.New("Unknown storage")
 }
 
-func slicesContains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
 func (m *Manager) disks() storage.Finder {
 	f := m.Paths.Disks
 	f.Owner, f.Mounts = m.Paths.Owner, m.Paths.Mounts

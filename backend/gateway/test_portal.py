@@ -1,6 +1,5 @@
 """Gateway tests: sessions, proofs, origins, streaming and websockets (no real PAM)."""
 import os
-import tempfile
 import unittest
 from unittest.mock import patch
 

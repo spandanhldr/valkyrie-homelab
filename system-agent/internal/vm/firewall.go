@@ -175,6 +175,10 @@ func (m *Manager) SetFirewall(name string, fw Firewall, cards map[string]bool) e
 	if err := CheckFirewall(&fw); err != nil {
 		return err
 	}
+	if err := m.setBusy(name, "saving the firewall"); err != nil {
+		return err
+	}
+	defer m.setBusy(name, "")
 	dom, f, err := m.load(name)
 	if err != nil {
 		return err
