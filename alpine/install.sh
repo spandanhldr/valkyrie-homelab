@@ -661,9 +661,12 @@ fi
 summary() {
     is_installed console && say "  Dashboard     https://$V_HOST.local/   (sign in as $V_ADMIN with the Alpine password)"
     is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
+    is_installed console && say "  Containers    https://$V_HOST.local/#containers"
+    is_installed console && say "  Disks         https://$V_HOST.local/#disks"
     is_installed console && say "  Files         https://$V_HOST.local/#files"
     is_installed console && say "  Terminal      https://$V_HOST.local/#terminal"
     is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
+    is_installed shares && say "  Shares        https://$V_HOST.local/#shares"
     if [ -s /etc/valkyrie-install/cert.pem ]; then
         say
         say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'

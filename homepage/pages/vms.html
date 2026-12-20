@@ -212,7 +212,10 @@ async function api(method,path,body){
  if(!r.ok)throw Error(d.error||'The request failed ('+r.status+').');
  return d;
 }
-function open_(){refresh();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},3000);}
+// The page lives in a dashboard frame: a hidden frame still reports document.hidden=false,
+// so also check the frame itself is shown before asking the server again.
+function onScreen(){try{return !document.hidden&&(!window.frameElement||window.frameElement.offsetParent!==null);}catch(e){return !document.hidden;}}
+function open_(){refresh();clearInterval(timer);timer=setInterval(()=>{if(onScreen())refresh()},3000);}
 async function refresh(){
  try{data=await api('GET','vms');caps=data.caps;showJob(data.job);render();if(current)renderHead();}catch(e){toast(e.message);}
 }

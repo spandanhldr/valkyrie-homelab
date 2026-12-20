@@ -346,7 +346,11 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) bool {
 	saved := filepath.Join(folder, "compose.yaml")
 	marker := filepath.Join(folder, ".restore")
 	tmp := filepath.Join(folder, "upload.tmp.yaml")
+	newFolder := false
 	if yaml != nil {
+		if _, err := os.Lstat(folder); os.IsNotExist(err) {
+			newFolder = true
+		}
 		for _, dir := range []string{base, folder} {
 			if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
 				return fail(err)
@@ -414,6 +418,10 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) bool {
 		}
 		if code := m.run(folder, append([]string{"compose", "--ansi", "never", "--progress", "plain", "-p", project, "-f", file}, step.args...)); code != 0 {
 			m.log(fmt.Sprintf("\n%s exited with code %d.\n", step.phase, code))
+			if i == 0 && newFolder {
+				os.Remove(tmp)
+				os.Remove(folder) // a new project that never validated leaves no empty folder
+			}
 			m.set(func(s *Status) { s.Phase = step.phase + " failed" })
 			return false
 		}

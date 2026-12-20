@@ -12,6 +12,7 @@ It needs the **core** component from the same revision or newer. On an older cor
 - **Places**: *Home* and its folders, *File system* (`/`), every folder under `/mnt` (your data disks), and *Boot USB* (`/media/usb`). Pin any other folder with the star.
 - **Path bar**: click the pencil (or press Ctrl+L) and type `/etc/ssh`, `~/Documents` (in your home) or a path relative to the current folder (`..`, `sub/folder`).
 - The address in the browser follows the folder (`#files/%2Fetc%2Fssh`), so reloads and bookmarks return to it. Older bookmarks from the home-only version still open the same folder in your home.
+- **Downloading a folder** gives a `.zip` (stored, not compressed). Symbolic links, special files, anything you may not read and folders nested more than 64 deep are left out; when anything was, the zip ends with `NOT-INCLUDED.txt` listing each item and why. Use **Open as root** to include files only root may read.
 
 ## Who you are, and what you may change
 

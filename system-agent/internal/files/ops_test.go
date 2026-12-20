@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -143,8 +144,17 @@ func TestUploadAndZip(t *testing.T) {
 		names = append(names, f.Name)
 	}
 	sort.Strings(names)
-	want := "home/docs/a.txt home/docs/sub/b.bin home/photos/2024/a.jpg"
+	want := "home/NOT-INCLUDED.txt home/docs/a.txt home/docs/sub/b.bin home/photos/2024/a.jpg"
 	if strings.Join(names, " ") != want {
 		t.Fatalf("zip has %v", names)
+	}
+	for _, f := range z.File {
+		if f.Name == "home/NOT-INCLUDED.txt" {
+			r, _ := f.Open()
+			b, _ := io.ReadAll(r)
+			if !strings.Contains(string(b), "home/etc  (symbolic link)") {
+				t.Fatalf("list: %q", b)
+			}
+		}
 	}
 }

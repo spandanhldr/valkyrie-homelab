@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -609,6 +610,8 @@ func (h *Home) Read(rel string) (*os.File, int64, error) {
 }
 
 // Zip streams a folder as an uncompressed zip, skipping symbolic links and special files.
+// Whatever is left out (unreadable, links, special files, nesting deeper than 64) is listed
+// in NOT-INCLUDED.txt at the end of the zip, so an incomplete download is never silent.
 func (h *Home) Zip(rel string, w io.Writer) error {
 	dir, err := h.Dir(rel)
 	if err != nil {
@@ -620,24 +623,35 @@ func (h *Home) Zip(rel string, w io.Writer) error {
 		base = "home"
 	}
 	z := zip.NewWriter(w)
+	var skipped []string
+	skip := func(name, why string) {
+		if len(skipped) < 10000 {
+			skipped = append(skipped, name+"  ("+why+")")
+		}
+	}
 	var walk func(d *os.File, prefix string, depth int) error
 	walk = func(d *os.File, prefix string, depth int) error {
 		if depth > 64 {
+			skip(prefix, "folders nested too deep")
 			return nil
 		}
 		names, err := d.Readdirnames(-1)
 		if err != nil {
+			skip(prefix, "folder could not be read")
 			return nil
 		}
+		sort.Strings(names)
 		for _, n := range names {
 			st, err := fstatat(d, n, false)
 			if err != nil {
+				skip(prefix+n, "could not be read")
 				continue
 			}
 			switch st.Mode & syscall.S_IFMT {
 			case syscall.S_IFDIR:
 				sub, err := openChild(d, n, syscall.O_RDONLY|syscall.O_DIRECTORY, 0)
 				if err != nil {
+					skip(prefix+n+"/", "no permission")
 					continue
 				}
 				err = walk(sub, prefix+n+"/", depth+1)
@@ -648,6 +662,7 @@ func (h *Home) Zip(rel string, w io.Writer) error {
 			case syscall.S_IFREG:
 				f, err := openChild(d, n, syscall.O_RDONLY|syscall.O_NONBLOCK, 0)
 				if err != nil {
+					skip(prefix+n, "no permission")
 					continue
 				}
 				hdr := &zip.FileHeader{Name: prefix + n, Method: zip.Store, Modified: time.Unix(st.Mtim.Sec, 0)}
@@ -660,12 +675,25 @@ func (h *Home) Zip(rel string, w io.Writer) error {
 				if err != nil {
 					return err // the client went away
 				}
+			case syscall.S_IFLNK:
+				skip(prefix+n, "symbolic link")
+			default:
+				skip(prefix+n, "special file")
 			}
 		}
 		return nil
 	}
 	if err := walk(dir, base+"/", 0); err != nil {
 		return err
+	}
+	if len(skipped) > 0 {
+		out, err := z.Create(base + "/NOT-INCLUDED.txt")
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(out, "These were not included in the download:\n\n"+strings.Join(skipped, "\n")+"\n"); err != nil {
+			return err
+		}
 	}
 	return z.Close()
 }

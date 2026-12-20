@@ -130,6 +130,15 @@ func TestFailedValidationKeepsOldFile(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(folder, "compose.yaml")); string(b) != "old" {
 		t.Fatal("invalid upload replaced the saved file")
+
+	}
+	// A new project that never validated leaves no empty folder behind.
+	if err := m.Start(Request{Project: "fresh", Storage: "ram", YAML: []byte("new")}); err != nil {
+		t.Fatal(err)
+	}
+	wait(m)
+	if _, err := os.Stat(filepath.Join(d, "ram", "fresh")); !os.IsNotExist(err) {
+		t.Fatalf("empty folder left: %v", err)
 	}
 }
 

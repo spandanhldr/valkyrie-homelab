@@ -643,12 +643,6 @@ func (m *Manager) prepareFolder(dir string, dom *Node) {
 	}
 }
 
-func (m *Manager) busyWith(name string) string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.busy[name]
-}
-
 // Power runs shutdown, reboot, force-off, reset, pause and resume.
 func (m *Manager) Power(name, action string) error {
 	if _, err := m.find(name); err != nil {
