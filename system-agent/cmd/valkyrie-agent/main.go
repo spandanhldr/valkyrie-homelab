@@ -509,8 +509,11 @@ func main() {
 	defer a.Root.Lock("agent stopping")
 	// Disks kept mounted at boot first: VM disks and Compose projects may live on them.
 	disks.MountPersisted(ctx, log.Printf)
-	a.VMs.Prepare()
-	go a.VMs.Autostart()
+	// VM setup waits for libvirtd (up to 90 s at boot): never let it delay sign-in or the dashboard.
+	go func() {
+		a.VMs.Prepare()
+		a.VMs.Autostart()
+	}()
 	// Runs the release saved on the boot USB, and new ones the installer leaves there.
 	l := launcher.New()
 	homepageDone := make(chan struct{})

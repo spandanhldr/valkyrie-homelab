@@ -579,7 +579,8 @@ function renderShares(info){
 let showStopped=false,showOffline=false;
 function shortImage(image){const name=(image||'').split('@')[0].split('/').pop();return name.length>32?name.slice(0,31)+'…':name;}
 function renderContainers(info){
-  const panel=$('ctPanel');panel.hidden=!info;if(!info)return;
+  // Like VMs and shares: the panel appears only when there are containers.
+  const panel=$('ctPanel');panel.hidden=!info||!info.available||!info.containers.length;if(panel.hidden)return;
   const note=$('ctNote'),grid=$('ctGrid'),more=$('ctMore');
   if(!info.available){grid.replaceChildren();more.hidden=true;note.hidden=false;$('ctCount').textContent='';
     note.textContent='Docker is not answering. Check `doas rc-service docker status` on the server.';return;}
