@@ -11,7 +11,12 @@ apk add --no-cache -q $pkgs
 getent group kvm >/dev/null || addgroup -S kvm
 getent group qemu >/dev/null || addgroup -S qemu
 id qemu >/dev/null 2>&1 || adduser -S -D -H -h /var/lib/qemu -s /sbin/nologin -G qemu qemu
-printf 'user = "qemu"\ngroup = "qemu"\nswtpm_user = "qemu"\nswtpm_group = "qemu"\n' >> /etc/libvirt/qemu.conf
+ls -ld /var/lib/swtpm-localca 2>/dev/null || echo 'no /var/lib/swtpm-localca'
+id tss 2>/dev/null || echo 'no tss user'
+# Same choice as vm/setup.sh.
+tpm_user=qemu
+id tss >/dev/null 2>&1 && tpm_user=tss
+printf 'user = "qemu"\ngroup = "qemu"\nswtpm_user = "%s"\nswtpm_group = "%s"\n' "$tpm_user" "$(id -gn "$tpm_user")" >> /etc/libvirt/qemu.conf
 mkdir -p /run/libvirt
 virtlogd -d
 libvirtd -d
