@@ -15,6 +15,8 @@ ls -ld /var/lib/swtpm-localca 2>/dev/null || echo 'no /var/lib/swtpm-localca'
 id tss 2>/dev/null || echo 'no tss user'
 # Same as vm/setup.sh and the agent (fixLocalCA in internal/vm/manager.go).
 printf 'user = "qemu"\ngroup = "qemu"\nswtpm_user = "qemu"\nswtpm_group = "qemu"\n' >> /etc/libvirt/qemu.conf
+# Container only: libvirt cannot create cgroups inside Docker.
+echo 'cgroup_controllers = [ ]' >> /etc/libvirt/qemu.conf
 mkdir -p /var/lib/swtpm-localca
 chown -R qemu:qemu /var/lib/swtpm-localca
 chmod 750 /var/lib/swtpm-localca
