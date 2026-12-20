@@ -216,6 +216,7 @@ function render(){
   c.libvirt?cap('libvirt'):cap(c.libvirt_error||'libvirt is not available','warn'),
   c.kvm?cap('KVM hardware acceleration'):cap(c.cpu_virt?'KVM unavailable: load kvm module (re-run installer)':'No VT-x/AMD-V: enable it in the BIOS · VMs run slowly','warn'),
   cap('IOMMU '+(c.iommu?'on · PCI passthrough possible':'off'),c.iommu?'':'off'),
+  ...(c.kvm?[cap('Nested virtualization '+(c.nested?'on':'off'),c.nested?'':'off')]:[]),
   cap(c.cpus+' CPUs · '+bytes(c.mem_available)+' RAM free'),
   (()=>{const n=storeList(c).filter(x=>x.id!=='ram'&&x.available).length;return cap(n?n+' disk'+(n>1?'s':'')+' for VMs':'No disk for VMs',n?'':'off');})(),
   cap(c.bridge?'Bridge br0 ready':'No bridge (Ethernet only)',c.bridge?'':'off'),
@@ -371,7 +372,10 @@ async function hardwareTab(body){
   const mode=selIn(hw.cpu,'mode',modeOpts,()=>{model.disabled=hw.cpu.mode!=='custom';});
   if(!d.caps.kvm)for(const o of mode.options)o.disabled=o.value.startsWith('host');
   const f2=el('div','f');f2.append(fld('CPU type',mode),fld('Model',model),fld('Memory (MiB)',numIn(hw,'memory',{min:128,step:128})));
-  g.append(sec('Processor and memory',f1,total,f2));
+  const nested=chkIn(hw.cpu,'nested','Nested virtualization (VMs, Hyper-V, WSL 2 or Docker Desktop inside this VM)');nested.querySelector('input').disabled=!d.caps.kvm;
+  const f2b=el('div','f');f2b.append(nested);
+  const nestedNote=el('p','note',!d.caps.kvm?'Needs KVM (VT-x/AMD-V enabled in the BIOS).':!d.caps.nested?'The server\'s KVM module has nesting turned off: re-run the installer with the vm component, then shut down all VMs or reboot.':'Gives the guest the CPU\'s VT-x/AMD-V. Applies at the next start; nested VMs run slower than VMs on the server itself.');
+  g.append(sec('Processor and memory',f1,total,f2,f2b,nestedNote));
   // Firmware
   const f3=el('div','f');
   f3.append(fld('Machine',selIn(hw,'machine',[['q35','q35 (PCIe, modern)'],['pc','i440fx (legacy)']])),

@@ -546,10 +546,17 @@ func (m *Manager) Start(name string) error {
 	kvm := kvmUsable()
 	if want := map[bool]string{true: "kvm", false: "qemu"}[kvm]; dom.Attr("type") != want {
 		dom.SetAttr("type", want)
-		if c := dom.Find("cpu"); c != nil && !kvm && (c.Attr("mode") == "host-passthrough" || c.Attr("mode") == "host-model") {
-			c.Attrs = nil
-			c.SetAttr("mode", "maximum")
-			c.RemoveAll("model")
+		if c := dom.Find("cpu"); c != nil && !kvm {
+			if c.Attr("mode") == "host-passthrough" || c.Attr("mode") == "host-model" {
+				c.Attrs = nil
+				c.SetAttr("mode", "maximum")
+				c.RemoveAll("model")
+			}
+			for _, f := range c.All("feature") {
+				if n := f.Attr("name"); n == "vmx" || n == "svm" {
+					c.Remove(f) // nested virtualization needs KVM
+				}
+			}
 		}
 		if err := m.define(dom, f.path, false); err != nil {
 			return err

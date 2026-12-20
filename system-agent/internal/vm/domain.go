@@ -37,8 +37,9 @@ type CPU struct {
 	Sockets int    `json:"sockets"`
 	Cores   int    `json:"cores"`
 	Threads int    `json:"threads"`
-	Mode    string `json:"mode"`  // host-passthrough, host-model, maximum, custom
-	Model   string `json:"model"` // custom only
+	Mode    string `json:"mode"`   // host-passthrough, host-model, maximum, custom
+	Model   string `json:"model"`  // custom only
+	Nested  bool   `json:"nested"` // expose VT-x/AMD-V so the guest can run its own VMs
 }
 
 type Disk struct {
@@ -333,6 +334,12 @@ func (m *Manager) hardware(dom *Node) *Hardware {
 			hw.CPU.Threads, _ = strconv.Atoi(t.Attr("threads"))
 		}
 		hw.CPU.Model = text(c, "model")
+		hw.CPU.Nested = hw.CPU.Mode == "host-passthrough" && NestedHost() // implicit with passthrough
+		for _, f := range c.All("feature") {
+			if n := f.Attr("name"); n == "vmx" || n == "svm" {
+				hw.CPU.Nested = f.Attr("policy") == "require" || f.Attr("policy") == "force"
+			}
+		}
 	}
 	if c := dom.Find("clock"); c != nil && c.Attr("offset") == "localtime" {
 		hw.Clock = "localtime"
@@ -519,6 +526,9 @@ func (m *Manager) checkHardware(hw *Hardware, caps Caps, running bool) error {
 	}
 	if !caps.KVM && (c.Mode == "host-passthrough" || c.Mode == "host-model") {
 		return errors.New("This CPU type needs KVM, which is not available: choose Maximum or a named model.")
+	}
+	if c.Nested && !caps.KVM {
+		return errors.New("Nested virtualization needs KVM on this server (VT-x/AMD-V enabled in the BIOS).")
 	}
 	if c.Mode == "custom" {
 		if !cpuModelRE.MatchString(c.Model) {
@@ -767,6 +777,17 @@ func (m *Manager) apply(dom *Node, hw *Hardware, dir string, meta *Meta, caps Ca
 	vcpu.Text = strconv.Itoa(hw.CPU.Sockets * hw.CPU.Cores * hw.CPU.Threads)
 	vcpu.DelAttr("current")
 	cpu := dom.Ensure("cpu")
+	// Keep what the XML editor added (other features, NUMA, cache…); rebuild the rest.
+	keep := []*Node{}
+	for _, c := range cpu.Children {
+		if c.Name == "model" || c.Name == "topology" || c.Name == "vendor" {
+			continue
+		}
+		if c.Name == "feature" && (c.Attr("name") == "vmx" || c.Attr("name") == "svm") {
+			continue
+		}
+		keep = append(keep, c)
+	}
 	cpu.Attrs, cpu.Children = nil, nil
 	cpu.SetAttr("mode", hw.CPU.Mode)
 	switch hw.CPU.Mode {
@@ -777,6 +798,14 @@ func (m *Manager) apply(dom *Node, hw *Hardware, dir string, meta *Meta, caps Ca
 		cpu.Add(El("model", "fallback", "allow").WithText(hw.CPU.Model))
 	}
 	cpu.Add(El("topology", "sockets", strconv.Itoa(hw.CPU.Sockets), "dies", "1", "cores", strconv.Itoa(hw.CPU.Cores), "threads", strconv.Itoa(hw.CPU.Threads)))
+	cpu.Children = append(cpu.Children, keep...)
+	if flag := virtFlag(); flag != "" && caps.KVM {
+		policy := "disable"
+		if hw.CPU.Nested {
+			policy = "require"
+		}
+		cpu.Add(El("feature", "policy", policy, "name", flag))
+	}
 
 	osn := dom.Ensure("os")
 	typ := osn.Ensure("type")
@@ -1198,3 +1227,30 @@ func sortStrings(s []string) {
 }
 
 func nowUnix() int64 { return time.Now().Unix() }
+
+// virtFlag is the CPU feature that gives a guest hardware virtualization: vmx (Intel) or
+// svm (AMD); "" on other CPUs.
+func virtFlag() string {
+	data, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return ""
+	}
+	switch {
+	case strings.Contains(string(data), "GenuineIntel"):
+		return "vmx"
+	case strings.Contains(string(data), "AuthenticAMD"):
+		return "svm"
+	}
+	return ""
+}
+
+// NestedHost reports whether the KVM module lets guests run their own VMs.
+func NestedHost() bool {
+	for _, p := range []string{"/sys/module/kvm_intel/parameters/nested", "/sys/module/kvm_amd/parameters/nested"} {
+		if b, err := os.ReadFile(p); err == nil {
+			v := strings.TrimSpace(string(b))
+			return v == "Y" || v == "1"
+		}
+	}
+	return false
+}

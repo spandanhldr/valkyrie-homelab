@@ -161,12 +161,20 @@ Switching the Windows disk from SATA to VirtIO later needs the virtio-win driver
 | Section | Settings |
 | --- | --- |
 | General | Guest type (Linux/Windows: hints and defaults), description, *Start when the server boots* (not for RAM VMs) |
-| Processor and memory | Sockets × cores × threads; CPU type: **Host (passthrough)** (fastest, needs KVM), **Host model**, **Maximum** (emulation), or a **named model** from the list libvirt reports as usable on this server; memory in MiB |
+| Processor and memory | Sockets × cores × threads; CPU type: **Host (passthrough)** (fastest, needs KVM), **Host model**, **Maximum** (emulation), or a **named model** from the list libvirt reports as usable on this server; **Nested virtualization**; memory in MiB |
 | Firmware and machine | Machine **q35** (PCIe, default) or **i440fx**; **BIOS** or **UEFI**, Secure Boot (q35 only), TPM 2.0, boot menu; clock UTC or local time (Windows); Hyper-V enlightenments (Windows) |
 | Drives | Any number of disks and CD/DVD drives. Per drive: bus (VirtIO, SATA, SCSI via virtio-scsi, IDE on i440fx, USB), size (disks grow only; a running VM sees the new size at once), cache, I/O mode, discard (TRIM), read-only, serial, boot order, order (up/down). **Add disk** creates a new qcow2 file in the VM's folder; **Remove** asks whether to delete the image file too |
 | Network cards | Any number. Per card: connection (see [Networking](#networking)), model (VirtIO, Intel e1000e/e1000, Realtek 8139, vmxnet3), firewall on/off, cable connected, PXE boot order, port forwards (NAT). The MAC address is chosen when a card is saved |
 | Host devices | PCI and USB passthrough; see [below](#pci-and-usb-passthrough) |
 | Display and devices | Video (VirtIO GPU, QXL, VGA, Bochs, ramfb, none), browser console on/off, sound (Intel HDA, AC97, USB audio), USB controller (USB 3/2/none), USB tablet (accurate mouse), QEMU guest agent channel |
+
+**Nested virtualization** lets the guest run its own VMs: Hyper-V, WSL 2 and Docker Desktop in Windows, or KVM/Proxmox inside a Linux VM. It passes the CPU's VT-x (Intel `vmx`) or AMD-V (`svm`) to the guest, so it needs KVM. The installer's **vm** component also turns nesting on in the server's KVM module (`/etc/modprobe.d/valkyrie-kvm.conf`, `options kvm_intel nested=1` or `kvm_amd`); if VMs were running it takes effect after the next reboot. The VM page's top row shows *Nested virtualization on/off*. Check on the server:
+
+```sh
+cat /sys/module/kvm_intel/parameters/nested 2>/dev/null || cat /sys/module/kvm_amd/parameters/nested   # Y or 1
+```
+
+The setting applies at the VM's next start. Nested VMs work but are slower than VMs on the server itself.
 
 **Boot order:** every drive, card and PCI device has a number; lower boots first, `0` means never. Each number may be used once.
 

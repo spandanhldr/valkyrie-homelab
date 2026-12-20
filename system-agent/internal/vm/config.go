@@ -369,6 +369,7 @@ type Caps struct {
 	TPM          bool            `json:"tpm"`
 	QEMU         bool            `json:"qemu"`
 	Libvirt      bool            `json:"libvirt"`
+	Nested       bool            `json:"nested"` // kvm module allows nested virtualization
 	LibvirtError string          `json:"libvirt_error,omitempty"`
 	Net          NetInfo         `json:"net"`
 }
@@ -411,6 +412,7 @@ func (m *Manager) Capabilities() Caps {
 	c.UEFI, c.SecureBoot = code != "", sb != ""
 	c.Console = isFile(filepath.Join(m.Paths.NoVNC, "core", "rfb.js"))
 	c.TPM, c.QEMU = isFile(SWTPM), isFile(QEMU)
+	c.Nested = c.KVM && NestedHost()
 	if err := m.libvirtUp(); err != nil {
 		c.LibvirtError = err.Error()
 	} else {

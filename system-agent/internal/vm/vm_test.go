@@ -270,3 +270,38 @@ func TestISOPaths(t *testing.T) {
 		t.Error("unknown file")
 	}
 }
+
+func TestNestedAndKeptCPUFeatures(t *testing.T) {
+	flag := virtFlag()
+	if flag == "" {
+		t.Skip("neither Intel nor AMD")
+	}
+	m := testManager(t)
+	dom := skeleton("n", true)
+	hw := preset(CreateInput{Name: "n", CPUs: 2, Memory: 1024, DiskGB: 5, Storage: "ram"}, testCaps)
+	hw.CPU.Nested = true
+	meta := &Meta{Storage: "ram", NICs: map[string]*NICMeta{}}
+	if _, err := m.apply(dom, hw, t.TempDir(), meta, testCaps, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(dom.String(), `<feature policy="require" name="`+flag+`"/>`) || !m.hardware(dom).CPU.Nested {
+		t.Fatal(dom.Find("cpu").String())
+	}
+	// A feature added in the XML editor survives; nested off disables the flag.
+	dom.Find("cpu").Add(El("feature", "policy", "require", "name", "pdpe1gb"))
+	hw = m.hardware(dom)
+	hw.CPU.Nested = false
+	if _, err := m.apply(dom, hw, t.TempDir(), readMeta(dom), testCaps, false); err != nil {
+		t.Fatal(err)
+	}
+	x := dom.Find("cpu").String()
+	if !strings.Contains(x, `name="pdpe1gb"`) || !strings.Contains(x, `<feature policy="disable" name="`+flag+`"/>`) || strings.Count(x, `name="`+flag+`"`) != 1 {
+		t.Fatal(x)
+	}
+	noKVM := testCaps
+	noKVM.KVM = false
+	hw.CPU.Nested, hw.CPU.Mode = true, "maximum"
+	if m.checkHardware(hw, noKVM, false) == nil {
+		t.Fatal("nested without KVM accepted")
+	}
+}

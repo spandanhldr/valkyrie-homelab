@@ -40,6 +40,17 @@ if grep -Eqw 'vmx|svm' /proc/cpuinfo && [ -n "$kmod" ]; then
         grep -qx vhost_net /etc/modules 2>/dev/null || { modprobe vhost_net 2>/dev/null && echo vhost_net >> /etc/modules; } || true
         grep -qx tun /etc/modules 2>/dev/null || { modprobe tun 2>/dev/null && echo tun >> /etc/modules; } || true
         say "  ✓ KVM ready ($kmod loaded and set to load at boot)"
+        # Nested virtualization: guests may run their own VMs (Hyper-V, WSL 2, nested KVM).
+        mkdir -p /etc/modprobe.d
+        echo "options $kmod nested=1" > /etc/modprobe.d/valkyrie-kvm.conf
+        case "$(cat "/sys/module/$kmod/parameters/nested" 2>/dev/null)" in
+            Y|1) say '  ✓ Nested virtualization on' ;;
+            *)   if [ -z "$(virsh -q -c qemu:///system list --name 2>/dev/null)" ] && modprobe -r "$kmod" 2>/dev/null && modprobe "$kmod"; then
+                     say '  ✓ Nested virtualization on'
+                 else
+                     say '  Nested virtualization turns on after the next reboot (VMs are running now).'
+                 fi ;;
+        esac
     elif dmesg 2>/dev/null | grep -qi 'disabled by bios'; then
         warn "The CPU supports virtualization but the BIOS/UEFI has it switched off."
     else
@@ -183,7 +194,7 @@ for old in /mnt/*/valkyrie-vms/*/vm.json; do
 done
 
 # -------------------------------------------------------------------- save ---
-for path in /etc/modules /etc/passwd /etc/group /etc/shadow /etc/libvirt; do
+for path in /etc/modules /etc/modprobe.d /etc/passwd /etc/group /etc/shadow /etc/libvirt; do
     [ -e "$path" ] && lbu include "$path"
 done
 apk cache sync || warn 'apk cache sync failed'
