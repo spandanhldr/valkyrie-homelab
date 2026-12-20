@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -323,5 +324,49 @@ func TestProjects(t *testing.T) {
 	}
 	if _, err := os.Stat(folder); err == nil {
 		t.Fatal("folder kept")
+	}
+}
+
+func TestDeleteManyWithPurge(t *testing.T) {
+	m, d, calls := manager(t)
+	for _, n := range []string{"one", "two"} {
+		if err := m.Start(Request{Project: n, Storage: "usb", YAML: []byte("services: {}")}); err != nil {
+			t.Fatal(err)
+		}
+		wait(m)
+	}
+	*calls = nil
+	m.Command = func(ctx context.Context, dir string, args ...string) *exec.Cmd {
+		*calls = append(*calls, args)
+		script := "true"
+		if len(args) > 2 && args[len(args)-2] == "config" {
+			script = "echo img/" + filepath.Base(dir) + ":1"
+		}
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
+		cmd.Dir = dir
+		return cmd
+	}
+	if m.Delete([]Ref{{"one", "usb"}, {"one", "usb"}}, true) == nil {
+		t.Fatal("duplicate accepted")
+	}
+	if m.Delete([]Ref{{"one", "usb"}, {"../x", "usb"}}, true) == nil {
+		t.Fatal("bad name accepted")
+	}
+	if err := m.Delete([]Ref{{"one", "usb"}, {"two", "usb"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait(m); s.Phase != "Deleted" || s.Done != 2 {
+		t.Fatalf("%+v", s)
+	}
+	joined := fmt.Sprint(*calls)
+	for _, want := range []string{"down --remove-orphans --volumes", "image rm img/one:1", "image rm img/two:1"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in %s", want, joined)
+		}
+	}
+	for _, n := range []string{"one", "two"} {
+		if _, err := os.Stat(filepath.Join(d, "usb", "valkyrie-stacks", n)); !os.IsNotExist(err) {
+			t.Errorf("%s folder kept: %v", n, err)
+		}
 	}
 }

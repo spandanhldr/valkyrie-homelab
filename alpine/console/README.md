@@ -135,8 +135,8 @@ This downloads a lightweight Nginx container and maps server TCP 8088 to contain
 | Compose file | Select demo-web.yaml |
 | Trust checkbox | Check after reviewing the YAML |
 
-1. Expand Preview file locally if you want to inspect the contents.
-2. Click **Install project**.
+1. Choosing the file opens **Set up demo-web** (see [5.3](#53-the-setup-window-change-ports-folders-and-variables)). Check the host port and click **Use these settings**. *Review settings…* under the file opens it again.
+2. Expand Preview file if you want to inspect the exact file that will be installed. Click **Install project**.
 3. The confirmation dialog shows your project name, storage and file. Enter the current password of Alpine user **admin**. Click **Install** in that dialog.
 4. Watch the live output through Validate, Pull images and Start services.
 5. Wait for **Installed**, with 3 / 3 stages complete.
@@ -158,6 +158,23 @@ doas docker compose -p demo-web -f /run/valkyrie-stacks/demo-web/compose.yaml do
 ```
 
 The Compose file remains in RAM until reboot or manual cleanup. No volume-removal option is used. RAM projects are deliberately temporary.
+
+### 5.3 The setup window: change ports, folders and variables
+
+Choosing a Compose file on **Docker install** opens a setup window, like an Unraid template, before anything is installed. Nothing reaches the server until you click **Install project**.
+
+**Simple** shows one card per service:
+
+| Setting | What you can change |
+| --- | --- |
+| Image, Container name, Restart | The image tag (for example `nginx:1.27`), a fixed container name, the restart policy |
+| Ports | **Host port** (the port on the server, what you open in the browser), container port and protocol; add or remove ports. Empty host port: Docker picks a free one |
+| Folders and volumes | **On the server**: the host folder (suggestions list your mounted disks); `./data` is shown resolved to the project folder. **In the container**, **Read-only**. Docker named volumes are shown by name |
+| Variables | `environment:` names and values (values whose names contain *pass*, *secret*, *token* or *key* are hidden while typing) |
+
+Checks while you edit: a host port already used on the server is marked **Already in use by …** (another container, a VM port forward or a service on the server). Ports 80 and 443 (the dashboard), the same port twice, and invalid ports or paths must be fixed before *Use these settings*. A port already in use is a warning: the install fails while the other service holds it.
+
+**Advanced (YAML)** shows the whole file for anything the simple view does not cover (`build`, `networks`, `devices`, healthchecks, port ranges). Changes in either view carry over to the other. Your edits are written into the file with its comments and layout kept; an unchanged file is installed byte for byte. **Preview the file** shows the result.
 
 ## 6. Choose and prepare storage
 
@@ -336,7 +353,9 @@ Below the install form, **Saved projects** lists every project folder Valkyrie f
 | Start / Restart / update | Runs the saved `compose.yaml`: validate, pull missing images, `up -d` | Yes |
 | Stop | `docker compose stop` (containers stay) | No |
 | Remove containers | `docker compose down`: containers and networks go; files, named volumes and images stay | Yes |
-| Delete | `docker compose down`, then deletes the whole project folder (compose.yaml and bind-mounted data such as `./data`). Named volumes and images stay. Cannot be undone | Yes |
+| Delete | `docker compose down`, then deletes the whole project folder (compose.yaml and bind-mounted data such as `./data`). Cannot be undone. Tick **Also delete their Docker volumes and images** to free the most space: `down --volumes`, then each of the project's images is removed (an image another container still uses is kept and named in the output) | Yes |
+
+**Delete several at once:** tick the boxes in the first column (the header box selects all), then **Delete selected (n)…**. One password; the projects are deleted one after another and the output panel shows each. A project whose `docker compose down` fails is kept and named at the end.
 
 The output of Start, Stop, Remove containers and Delete shows in the output panel above.
 
@@ -373,7 +392,7 @@ Enable restore again with the *Start again* box in **Saved projects** (or by upl
 
 Open **Containers** in the sidebar, or click a container on the Overview. The list on the left shows every container (running first); the right side has three tabs.
 
-**Saved projects · not started** (below the containers, with *All* or *Stopped*): Compose projects saved on the boot USB or a data disk for which Docker has no containers. This is normal right after a reboot: Docker keeps images and containers in RAM, so they are gone, while the project folder and its `compose.yaml` stay on the drive. Choose one to see where it is kept, tick *Start this project again after a reboot*, or press **Start** (password): it pulls the images and creates the containers, and they then appear in the list above.
+**Saved projects · not started** (below the containers, with *All* or *Stopped*): Compose projects saved on the boot USB or a data disk for which Docker has no containers. This is normal right after a reboot: Docker keeps images and containers in RAM, so they are gone, while the project folder and its `compose.yaml` stay on the drive. Choose one to see where it is kept, tick *Start this project again after a reboot*, press **Start** (password): it pulls the images and creates the containers, and they then appear in the list above, or **Delete…** (password; same as Delete in [8.0](#80-saved-projects-on-the-docker-install-page)). Saved projects have checkboxes too: **Select all** includes them, and the selection bar offers **Delete projects… (n)**, with the option to delete their Docker volumes and images.
 
 **Overview** shows the status, health, image, start time, restart policy, command, limits, published ports (with an *Open* link), volumes, networks, environment and labels. Values of variables whose names contain *pass*, *secret*, *token* or *key* are hidden until you click **Show secret values**.
 

@@ -139,6 +139,9 @@ func (m *Manager) Act(name, kind, action string) error {
 		}
 		return nil
 	}
+	if action == "delete" {
+		return m.Delete([]Ref{{Project: name, Storage: kind}}, false)
+	}
 	if m.Blocked != nil {
 		if why := m.Blocked(); why != "" {
 			return errors.New(why)
@@ -149,7 +152,7 @@ func (m *Manager) Act(name, kind, action string) error {
 		m.mu.Unlock()
 		return errors.New("Another installation or restore is running.")
 	}
-	m.status = Status{Project: name, Phase: map[string]string{"start": "Starting", "stop": "Stopping", "down": "Removing containers", "delete": "Deleting"}[action], Running: true}
+	m.status = Status{Project: name, Phase: map[string]string{"start": "Starting", "stop": "Stopping", "down": "Removing containers"}[action], Running: true}
 	m.mu.Unlock()
 	compose := []string{"compose", "--ansi", "never", "--progress", "plain", "-p", name, "-f", "compose.yaml"}
 	switch action {
@@ -168,25 +171,105 @@ func (m *Manager) Act(name, kind, action string) error {
 			}
 			m.set(func(s *Status) { s.Phase = map[string]string{"stop": "Stopped", "down": "Containers removed"}[action] })
 		}()
-	case "delete":
-		// Removes the containers and networks first, then the project folder (compose.yaml,
-		// bind-mounted data such as ./data). Named volumes and images are kept.
-		go func() {
-			defer m.set(func(s *Status) { s.Running = false })
-			m.log("Project directory: " + folder + "\n")
-			if code := m.run(folder, append(compose, "down", "--remove-orphans")); code != 0 {
-				m.log(fmt.Sprintf("\ndocker compose down exited with code %d; nothing was deleted.\n", code))
-				m.set(func(s *Status) { s.Phase = "Delete failed" })
-				return
-			}
-			if err := os.RemoveAll(folder); err != nil {
-				m.log("\nCould not delete the folder: " + err.Error() + "\n")
-				m.set(func(s *Status) { s.Phase = "Delete failed" })
-				return
-			}
-			m.log("\nDeleted " + folder + "\n")
-			m.set(func(s *Status) { s.Phase = "Deleted" })
-		}()
 	}
 	return nil
+}
+
+// Ref names a saved project on a storage.
+type Ref struct {
+	Project string `json:"project"`
+	Storage string `json:"storage"`
+}
+
+// Delete removes saved projects one after another in one background job: their containers
+// and networks ("docker compose down"), then their folders (compose.yaml and bind-mounted
+// data such as ./data). With purge, the project's named volumes and its images go too,
+// which frees the most space; an image another container still uses is kept.
+func (m *Manager) Delete(refs []Ref, purge bool) error {
+	if len(refs) == 0 || len(refs) > 50 {
+		return errors.New("Choose between 1 and 50 projects.")
+	}
+	folders := make([]string, len(refs))
+	seen := map[string]bool{}
+	for i, r := range refs {
+		folder, err := m.project(r.Project, r.Storage)
+		if err != nil {
+			return err
+		}
+		if seen[folder] {
+			return errors.New("A project is listed twice.")
+		}
+		seen[folder], folders[i] = true, folder
+	}
+	if m.Blocked != nil {
+		if why := m.Blocked(); why != "" {
+			return errors.New(why)
+		}
+	}
+	m.mu.Lock()
+	if m.status.Running {
+		m.mu.Unlock()
+		return errors.New("Another installation or restore is running.")
+	}
+	title := refs[0].Project
+	if len(refs) > 1 {
+		title = fmt.Sprintf("%d projects", len(refs))
+	}
+	m.status = Status{Project: title, Phase: "Deleting", Running: true}
+	m.mu.Unlock()
+	go func() {
+		defer m.set(func(s *Status) { s.Running = false })
+		var failed []string
+		for i, r := range refs {
+			folder := folders[i]
+			m.set(func(s *Status) { s.Phase = fmt.Sprintf("Deleting %s (%d of %d)", r.Project, i+1, len(refs)) })
+			m.log(fmt.Sprintf("== %s: %s\n", r.Project, folder))
+			compose := []string{"compose", "--ansi", "never", "--progress", "plain", "-p", r.Project, "-f", "compose.yaml"}
+			var images []string
+			if purge {
+				out, _ := m.output(folder, append(compose, "config", "--images"))
+				images = strings.Fields(out)
+			}
+			down := append(compose, "down", "--remove-orphans")
+			if purge {
+				down = append(down, "--volumes")
+			}
+			if code := m.run(folder, down); code != 0 {
+				m.log(fmt.Sprintf("docker compose down exited with code %d; %s was not deleted.\n\n", code, r.Project))
+				failed = append(failed, r.Project)
+				continue
+			}
+			for _, img := range images {
+				if m.run(folder, []string{"image", "rm", img}) != 0 {
+					m.log("Kept image " + img + " (another container uses it, or it is already gone).\n")
+				}
+			}
+			if err := os.RemoveAll(folder); err != nil {
+				m.log("Could not delete the folder: " + err.Error() + "\n\n")
+				failed = append(failed, r.Project)
+				continue
+			}
+			m.log("Deleted " + folder + "\n\n")
+		}
+		m.set(func(s *Status) {
+			s.Done = len(refs) - len(failed)
+			if len(failed) > 0 {
+				s.Phase = "Delete failed for " + strings.Join(failed, ", ")
+			} else {
+				s.Phase = "Deleted"
+			}
+		})
+	}()
+	return nil
+}
+
+// output runs a docker command and returns what it printed (stdout only).
+func (m *Manager) output(dir string, args []string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := m.Command(ctx, dir, args...)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, nil
+	err := cmd.Run()
+	return out.String(), err
 }

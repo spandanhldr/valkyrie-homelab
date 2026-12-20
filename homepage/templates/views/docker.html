@@ -33,6 +33,28 @@
 #dockerView td .check{margin:0;font-size:12px}#dockerView .tablewrap{overflow-x:auto}
 #dkActDlg{width:min(440px,96vw)}#dkActDlg .edbody p{margin:0;font-size:13px;line-height:1.5}#dkActDlg .warnbox{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:9px 12px;font-size:12px}
 #dkActDlg label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+#dockerView td.sel,#dockerView th.sel{width:28px;padding-right:0}#dockerView td.sel input,#dockerView th.sel input{width:15px;height:15px;min-height:0;margin:0;accent-color:var(--accent)}
+#dockerView .shead .bulkdel{margin-left:0;color:#ffb28b;border-color:#5a3328}
+#dkActDlg ul{margin:0;padding-left:18px;font-size:12.5px;max-height:160px;overflow:auto}#dkActDlg .check{flex-direction:row;align-items:flex-start;gap:8px;color:#d6e2f0;font-size:13px}
+#dkActDlg .check input{width:15px;height:15px;margin:2px 0 0;flex:none;accent-color:var(--accent)}#dkActDlg .check small{display:block;color:var(--muted);font-size:11.5px}
+#dkFileRow{display:flex;gap:8px;align-items:center;margin:-4px 0 12px}#dkFileRow button{min-height:30px;padding:4px 12px;font-size:12.5px}#dkFileRow span{font-size:12px;color:var(--muted)}
+dialog#dkSetup{width:min(1040px,calc(100vw - 24px))}
+#dkSetup .tabs{display:flex;gap:4px;margin-left:auto}#dkSetup .tabs button{min-height:30px;padding:4px 12px;font-size:12.5px;background:transparent}#dkSetup .tabs button[aria-pressed=true]{background:#1f4f73;border-color:#2c6a98}
+#dkSetup .edbody{gap:12px;min-height:300px;max-height:calc(100vh - 190px)}
+#dkSetup .svc{border:1px solid var(--line);border-radius:12px;background:#0e1621;padding:12px 14px;display:grid;gap:10px}
+#dkSetup .svc>h3{margin:0;font-size:14px;display:flex;gap:8px;align-items:baseline}#dkSetup .svc>h3 small{color:var(--muted);font-weight:500;font-size:11.5px}
+#dkSetup .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+#dkSetup label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted);margin:0}
+#dkSetup input,#dkSetup select{width:100%;min-width:0;min-height:30px;font-size:12.5px;color:#e7edf7}
+#dkSetup h4{margin:4px 0 0;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;display:flex;align-items:center;gap:8px}
+#dkSetup h4 button{margin-left:auto;text-transform:none;letter-spacing:0;min-height:26px;padding:2px 9px;font-size:12px}
+#dkSetup table{width:100%;border-collapse:collapse;font-size:12.5px}#dkSetup td,#dkSetup th{padding:4px 6px 4px 0;text-align:left;vertical-align:top;border:0}#dkSetup td.ro{padding-top:10px}#dkSetup th{font-size:11px;color:var(--muted);font-weight:600}
+#dkSetup td.x{width:34px}#dkSetup td.x button{min-height:28px;width:30px;padding:0;color:#ffb28b;border-color:#5a3328}
+#dkSetup td.ro{width:60px;text-align:center}#dkSetup td.ro input{width:15px;height:15px;min-height:0;accent-color:var(--accent)}
+#dkSetup .warn{color:#f4c775;font-size:11.5px}#dkSetup .bad{color:#ffb28b;font-size:11.5px}#dkSetup .hint{color:var(--muted);font-size:11.5px}
+#dkSetup .fixed{font:12px ui-monospace,monospace;color:#b8c7d8}
+#dkSetup textarea{width:100%;min-height:calc(100vh - 290px);resize:vertical;background:#080e17;color:#c5e5da;border:1px solid var(--line);border-radius:10px;padding:10px;font:12.5px/1.5 ui-monospace,monospace;tab-size:2}
+#dkSetup input.badin{border-color:#985663}#dkSetup .summary{font-size:12.5px;border-radius:9px;padding:8px 12px;border:1px solid #5a4a28;background:#2a2314;color:#f4dca8}
 @media(max-width:900px){#dockerView .dk{grid-template-columns:1fr}#dkOutput{height:260px}}
 </style>
 <header><div><h2 id="dockerTitle">Docker install</h2><p class="muted">Deploy a Compose project. Installing needs your server password every time.</p></div></header>
@@ -45,6 +67,7 @@
 <label class="check" id="dkRestoreRow" hidden><input type="checkbox" id="dkRestore" checked>Start this project again after a reboot</label>
 <p class="hint" id="dkRestoreNote" hidden>Docker itself runs from RAM: after a reboot its images and containers are gone, and Valkyrie pulls the images and starts the project again from this drive. Untick to keep only the files.</p>
 <label class="drop" id="dkDrop"><input type="file" id="dkFile" accept=".yaml,.yml"><span id="dkFileName"><b>Choose compose.yaml</b> or drop it here · up to 256 KB</span></label>
+<div id="dkFileRow" hidden><button type="button" id="dkSetupOpen">Review settings…</button><span id="dkSetupNote"></span></div>
 <details id="dkPreviewBox"><summary>Preview the file</summary><pre id="dkPreview">No file selected.</pre></details>
 <label class="check"><input type="checkbox" id="dkTrust">I trust this file with full control of the server.</label>
 <label>Server password<input id="dkPassword" type="password" maxlength="512" autocomplete="current-password"></label>
@@ -59,9 +82,16 @@
 <p class="note">Storage holds the Compose file and relative bind mounts such as <code>./data</code>. Images and named volumes use Docker's own storage. Output may contain secrets.</p>
 </section></div>
 <section class="card saved" aria-labelledby="dkSavedTitle">
-<div class="shead"><h3 id="dkSavedTitle">Saved projects</h3><span class="muted" id="dkSavedNote"></span><button type="button" id="dkSavedRefresh">Refresh</button></div>
+<div class="shead"><h3 id="dkSavedTitle">Saved projects</h3><span class="muted" id="dkSavedNote"></span><button type="button" id="dkSavedRefresh">Refresh</button><button type="button" class="bulkdel" id="dkBulkDel" hidden>Delete selected…</button></div>
 <div class="tablewrap" id="dkSaved"><p class="muted">Reading saved projects…</p></div>
 </section>
+<dialog class="ed" id="dkSetup" aria-labelledby="dkSetupTitle"><form id="dkSetupForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="dkSetupTitle">Set up the project</h2><p id="dkSetupSub"></p></div>
+<div class="tabs" role="group" aria-label="View"><button type="button" id="dkSimpleTab" aria-pressed="true">Simple</button><button type="button" id="dkAdvTab" aria-pressed="false">Advanced (YAML)</button></div></div>
+<div class="edbody" id="dkSetupBody"></div>
+<datalist id="dkPathList"></datalist>
+<div class="edfoot"><span class="err" id="dkSetupErr" role="status"></span><button type="button" id="dkSetupCancel">Cancel</button><button type="submit" class="save" id="dkSetupGo">Use these settings</button></div>
+</form></dialog>
 <dialog class="ed" id="dkActDlg" aria-labelledby="dkActTitle"><form id="dkActForm" autocomplete="off" novalidate>
 <div class="edhead"><div><h2 id="dkActTitle"></h2></div></div>
 <div class="edbody" id="dkActBody"></div>
@@ -69,8 +99,9 @@
 </form></dialog>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let yaml='',timer=0,storage={},wasRunning=false;
+const $=id=>document.getElementById(id);let yaml='',original='',timer=0,storage={},wasRunning=false;
 let storageList=[];
+const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 function gb(n){return n>=1e12?(n/1e12).toFixed(1)+' TB':Math.round(n/1e9)+' GB';}
 function describe(){const v=$('dkStorage').value,x=storageList.find(o=>o.id===v);
   const note=v==='ram'?'Temporary: the project disappears after a reboot.':v==='usb'?'Boot USB · valkyrie-stacks. Avoid secrets: FAT has no file permissions.':
@@ -93,13 +124,14 @@ async function loadStorage(){
   }catch(e){$('dkStorageNote').textContent=e.message||'Could not check drives.';}
 }
 async function readFile(f){
-  $('dkErr').textContent='';yaml='';$('dkTrust').checked=false;
+  $('dkErr').textContent='';yaml='';original='';$('dkTrust').checked=false;$('dkFileRow').hidden=true;
   if(!f)return;
   if(!/\.ya?ml$/i.test(f.name)||f.size>262144||!f.size){$('dkErr').textContent='Choose a .yaml or .yml file up to 256 KB.';return;}
-  yaml=await f.text();$('dkPreview').textContent=yaml;$('dkFileName').replaceChildren(Object.assign(document.createElement('b'),{textContent:f.name}),' · '+Math.ceil(f.size/1024)+' KB');
+  yaml=await f.text();original=yaml;$('dkPreview').textContent=yaml;$('dkFileName').replaceChildren(Object.assign(document.createElement('b'),{textContent:f.name}),' · '+Math.ceil(f.size/1024)+' KB');
   if(!$('dkProject').value){$('dkProject').value=f.name.replace(/\.ya?ml$/i,'').replace(/^(docker-)?compose$/i,'').toLowerCase().replace(/[^a-z0-9_-]/g,'-').replace(/^[-_]+/,'').slice(0,63);}
+  $('dkFileRow').hidden=false;$('dkSetupNote').textContent='';openSetup();
 }
-$('dkFile').onchange=e=>readFile(e.target.files[0]);
+$('dkFile').onchange=e=>{const f=e.target.files[0];e.target.value='';readFile(f);}; // cleared, so choosing the same file again works
 const drop=$('dkDrop');
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');readFile(e.dataTransfer.files[0]);};
@@ -132,19 +164,180 @@ $('dkForm').onsubmit=async e=>{
     $('dkErr').textContent='';$('dkTrust').checked=false;poll();
   }catch(err){$('dkErr').textContent=err.message;$('dkGo').disabled=false;}
 };
+/* ---- setup dialog: edit the Compose file before installing (simple form or YAML) ---- */
+// The yaml library keeps the file's comments and layout; only edited values change.
+let Y=null,doc=null,dirty=false,mode='simple',used=[];
+function loadYAML(){
+  if(window.YAML)return Promise.resolve(window.YAML);
+  return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='/__valkyrie/static/yaml/yaml.min.js';
+    sc.onload=()=>window.YAML?ok(window.YAML):no(Error('The YAML editor did not load.'));sc.onerror=()=>no(Error('The YAML editor did not load. Update the homepage.'));document.head.append(sc);});}
+function projectFolder(){
+  const v=$('dkStorage').value,x=storageList.find(o=>o.id===v),name=$('dkProject').value.trim()||'<project>';
+  const base=v==='ram'?'/run/valkyrie-stacks':v==='usb'?'/media/usb/valkyrie-stacks':x&&/\((\/[^)]*)\)$/.test(x.label)?x.label.match(/\((\/[^)]*)\)$/)[1]+'/valkyrie-stacks':'';
+  return base?base+'/'+name:'';}
+async function openSetup(){
+  $('dkSetupErr').textContent='';
+  try{Y=await loadYAML();}catch(e){$('dkSetupNote').textContent=e.message;return;}
+  doc=Y.parseDocument(yaml,{keepSourceTokens:false});dirty=false;
+  try{const r=await authFetch('api/v1/compose/ports');const d=await r.json();used=r.ok&&Array.isArray(d.ports)?d.ports:[];}catch(e){used=[];}
+  const paths=new Set(['./data']);storageList.filter(o=>o.available&&/\((\/mnt\/[^)]*)\)$/.test(o.label)).forEach(o=>paths.add(o.label.match(/\((\/mnt\/[^)]*)\)$/)[1]+'/'));
+  $('dkPathList').replaceChildren(...[...paths].map(v=>{const o=document.createElement('option');o.value=v;return o;}));
+  $('dkSetupTitle').textContent='Set up '+($('dkProject').value.trim()||'the project');
+  $('dkSetupSub').textContent='Change ports, folders and settings before installing. Project folder: '+(projectFolder()||'—');
+  setMode(doc.errors.length?'advanced':'simple');
+  if(doc.errors.length)$('dkSetupErr').textContent='The file is not valid YAML: '+doc.errors[0].message.split('\n')[0];
+  $('dkSetup').showModal();}
+$('dkSetupOpen').onclick=openSetup;
+function currentText(){return mode==='advanced'?$('dkYamlText').value:(dirty?doc.toString():yaml);}
+function setMode(m){
+  if(m==='simple'&&mode==='advanced'&&$('dkYamlText')){const text=$('dkYamlText').value,d=Y.parseDocument(text);
+    if(d.errors.length){$('dkSetupErr').textContent='Fix the YAML first: '+d.errors[0].message.split('\n')[0];return;}
+    if(text!==(dirty?doc.toString():yaml)){doc=d;dirty=true;}}
+  const text=mode==='advanced'&&$('dkYamlText')?$('dkYamlText').value:null;
+  mode=m;$('dkSimpleTab').setAttribute('aria-pressed',m==='simple');$('dkAdvTab').setAttribute('aria-pressed',m==='advanced');$('dkSetupErr').textContent='';
+  if(m==='advanced'){const t=mk('textarea');t.id='dkYamlText';t.spellcheck=false;t.value=text??(dirty?doc.toString():yaml);t.setAttribute('aria-label','Compose file');
+    $('dkSetupBody').replaceChildren(mk('p','hint','The whole Compose file. Everything Docker Compose supports can be set here; the Simple view shows the common settings.'),t);t.focus();}
+  else renderSimple();}
+$('dkSimpleTab').onclick=()=>setMode('simple');$('dkAdvTab').onclick=()=>setMode('advanced');
+$('dkSetupCancel').onclick=()=>$('dkSetup').close();
+$('dkSetupForm').onsubmit=e=>{e.preventDefault();
+  const text=currentText(),d=Y.parseDocument(text);
+  if(d.errors.length){$('dkSetupErr').textContent='The YAML has an error: '+d.errors[0].message.split('\n')[0];return;}
+  const svcs=d.get('services');if(!Y.isMap(svcs)||!svcs.items.length){$('dkSetupErr').textContent='The file needs a services: section.';return;}
+  const bad=document.querySelector('#dkSetupBody .bad');if(mode==='simple'&&bad){$('dkSetupErr').textContent='Fix the marked fields first.';bad.scrollIntoView({block:'center'});return;}
+  const changed=text!==original;yaml=text;$('dkPreview').textContent=yaml;$('dkTrust').checked=false;
+  $('dkSetupNote').textContent=changed?'Your changes are in the file that will be installed (see Preview).':'No changes.';$('dkSetup').close();};
+/* simple view */
+const scal=n=>Y.isScalar(n)?n.value:n;
+function setVal(map,key,v){const n=map.get(key,true);if(v===''||v==null){map.delete(key);}else if(Y.isScalar(n)){n.value=v;}else{map.set(key,v);}dirty=true;}
+function seqOf(svc,key){let q=svc.get(key,true);if(!Y.isSeq(q)&&!(key==='environment'&&Y.isMap(q))){q=doc.createNode([]);svc.set(key,q);}return q;}
+function field(label,input,note){const l=mk('label',null,label);l.append(input);if(note)l.append(note);return l;}
+function textIn(v,ph,on,list){const i=document.createElement('input');i.value=v??'';if(ph)i.placeholder=ph;if(list)i.setAttribute('list',list);i.spellcheck=false;i.oninput=()=>on(i.value.trim(),i);return i;}
+function parsePort(v){
+  if(typeof v==='number')return {ctr:String(v),host:'',ip:'',proto:''};
+  let s=String(v),proto='',ip='';const sl=s.lastIndexOf('/');if(sl>0){proto=s.slice(sl+1);s=s.slice(0,sl);}
+  if(s.startsWith('[')){const e=s.indexOf(']:');ip=s.slice(0,e+1);s=s.slice(e+2);}
+  const parts=s.split(':');if(parts.length===3){ip=parts[0];parts.shift();}
+  return parts.length===2?{ip,host:parts[0],ctr:parts[1],proto}:{ip,host:'',ctr:parts[0],proto};}
+function portStr(p){return (p.ip?p.ip+':':'')+(p.host?p.host+':':'')+p.ctr+(p.proto?'/'+p.proto:'');}
+function rowsPorts(name,svc){
+  const box=mk('div'),head=mk('h4',null,'Ports'),add=mk('button',null,'+ Add port');add.type='button';head.append(add);box.append(head);
+  const nm=scal(svc.get('network_mode'));
+  if(nm==='host'){box.append(mk('p','hint','This service uses the server\'s network directly (network_mode: host): it opens its own ports, nothing to map.'));return box;}
+  const q=svc.get('ports',true),t=mk('table'),hr=mk('tr');['Host port (on the server)','Container port','Protocol',''].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+  const items=Y.isSeq(q)?q.items:[];
+  items.forEach((it,i)=>{const tr=mk('tr');
+    if(Y.isMap(it)){const p={host:String(scal(it.get('published'))??''),ctr:String(scal(it.get('target'))??''),proto:scal(it.get('protocol'))||'tcp'};
+      tr.append(cellPort(p,v=>{setVal(it,'published',/^\d+$/.test(v)?Number(v):v);}),mk('td','fixed',p.ctr),mk('td','fixed',p.proto),cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));}
+    else{const p=parsePort(scal(it));
+      if(/-/.test(p.host+p.ctr)){tr.append(mk('td','fixed',portStr(p)),mk('td','hint','A range: edit it in Advanced.'),mk('td'),cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));}
+      else{const ctr=textIn(p.ctr,'80',v=>{p.ctr=v;it.value=portStr(p);dirty=true;check();});
+        const proto=document.createElement('select');['tcp','udp'].forEach(x=>{const o=mk('option',null,x);o.value=x;proto.append(o);});proto.value=p.proto||'tcp';
+        proto.onchange=()=>{p.proto=proto.value==='tcp'?'':proto.value;it.value=portStr(p);dirty=true;check();};
+        const tdc=mk('td');tdc.append(ctr);const tdp=mk('td');tdp.append(proto);
+        tr.append(cellPort(p,v=>{p.host=v;it.value=portStr(p);dirty=true;}),tdc,tdp,cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));}}
+    t.append(tr);});
+  if(!items.length)box.append(mk('p','hint','No ports published: the service is reachable only from other containers.'));else box.append(t);
+  add.onclick=()=>{const s=seqOf(svc,'ports');s.items.push(doc.createNode('8080:80'));dirty=true;renderSimple();};
+  return box;}
+function cellPort(p,on){const td=mk('td'),i=textIn(p.host,'random',v=>{on(v);check();});i.dataset.port='1';i.dataset.proto=p.proto||'tcp';i.dataset.ctr=p.ctr;td.append(i,mk('div','msg'));return td;}
+function cellDel(fn){const td=mk('td','x'),b=mk('button',null,'×');b.type='button';b.title='Remove';b.setAttribute('aria-label','Remove');b.onclick=fn;td.append(b);return td;}
+function rowsVolumes(name,svc){
+  const box=mk('div'),head=mk('h4',null,'Folders and volumes'),add=mk('button',null,'+ Add folder');add.type='button';head.append(add);box.append(head);
+  const q=svc.get('volumes',true),items=Y.isSeq(q)?q.items:[],t=mk('table'),hr=mk('tr');['On the server','In the container','Read-only',''].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+  items.forEach((it,i)=>{const tr=mk('tr'),del=cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();});
+    if(Y.isMap(it)){const type=scal(it.get('type'))||'volume',src=String(scal(it.get('source'))??''),dst=String(scal(it.get('target'))??'');
+      const td1=mk('td');if(type==='bind'){const i1=textIn(src,'./data',v=>{setVal(it,'source',v);hintPath(td1,v);check();},'dkPathList');i1.dataset.path='1';td1.append(i1);hintPath(td1,src);}else td1.append(mk('span','fixed',type==='volume'?'Docker volume '+src:type));
+      const td2=mk('td');const i2=textIn(dst,'/data',v=>{setVal(it,'target',v);check();});i2.dataset.cpath='1';td2.append(i2);
+      const td3=mk('td','ro'),cb=document.createElement('input');cb.type='checkbox';cb.checked=scal(it.get('read_only'))===true;cb.onchange=()=>{setVal(it,'read_only',cb.checked?true:'');};td3.append(cb);
+      tr.append(td1,td2,td3,del);}
+    else{const raw=String(scal(it)),parts=raw.split(':');
+      if(parts.length<2){tr.append(mk('td','hint','Anonymous volume'),mk('td','fixed',raw),mk('td'),del);}
+      else{const v={src:parts[0],dst:parts[1],mode:parts.slice(2).join(':')};const bind=/^[.~/$]/.test(v.src),save=()=>{it.value=v.src+':'+v.dst+(v.mode?':'+v.mode:'');dirty=true;};
+        const td1=mk('td');if(bind){const i1=textIn(v.src,'./data',x=>{v.src=x;save();hintPath(td1,x);check();},'dkPathList');i1.dataset.path='1';td1.append(i1);hintPath(td1,v.src);}else td1.append(mk('span','fixed','Docker volume '+v.src));
+        const td2=mk('td');const i2=textIn(v.dst,'/data',x=>{v.dst=x;save();check();});i2.dataset.cpath='1';td2.append(i2);
+        const td3=mk('td','ro'),cb=document.createElement('input');cb.type='checkbox';cb.checked=/(^|,)ro(,|$)/.test(v.mode);
+        cb.onchange=()=>{const m=v.mode.split(',').filter(x=>x&&x!=='ro'&&x!=='rw');if(cb.checked)m.unshift('ro');v.mode=m.join(',');save();};td3.append(cb);
+        tr.append(td1,td2,td3,del);}}
+    t.append(tr);});
+  if(!items.length)box.append(mk('p','hint','No folders: data stays inside the container and is lost when it is recreated.'));else box.append(t);
+  add.onclick=()=>{seqOf(svc,'volumes').items.push(doc.createNode('./'+name+'-data:/data'));dirty=true;renderSimple();};
+  return box;}
+function hintPath(td,v){let h=td.querySelector('.hint');if(!h){h=mk('div','hint');td.append(h);}
+  const base=projectFolder();h.textContent=v.startsWith('./')&&base?'→ '+base+v.slice(1):v.startsWith('/run/')||v.startsWith('/tmp/')?'In RAM: gone after a reboot.':'';}
+function rowsEnv(name,svc){
+  const box=mk('div'),head=mk('h4',null,'Variables'),add=mk('button',null,'+ Add variable');add.type='button';head.append(add);box.append(head);
+  const q=svc.get('environment',true),t=mk('table'),hr=mk('tr');['Name','Value',''].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+  let n=0;
+  if(Y.isMap(q))q.items.forEach((pair,i)=>{n++;const tr=mk('tr'),k=String(scal(pair.key)),v=pair.value==null?'':String(scal(pair.value)??'');
+    const ki=textIn(k,'NAME',x=>{if(Y.isScalar(pair.key))pair.key.value=x;else pair.key=doc.createNode(x);dirty=true;check();});ki.dataset.env='1';
+    const vi=textIn(v,'',x=>{if(Y.isScalar(pair.value))pair.value.value=x;else pair.value=doc.createNode(x);dirty=true;});
+    if(/pass|secret|token|key/i.test(k))vi.type='password',vi.autocomplete='off';
+    const a=mk('td'),b=mk('td');a.append(ki);b.append(vi);tr.append(a,b,cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));t.append(tr);});
+  else if(Y.isSeq(q))q.items.forEach((it,i)=>{n++;const tr=mk('tr'),raw=String(scal(it)),eq=raw.indexOf('='),kv={k:eq<0?raw:raw.slice(0,eq),v:eq<0?'':raw.slice(eq+1)};
+    const save=()=>{it.value=kv.k+'='+kv.v;dirty=true;};
+    const ki=textIn(kv.k,'NAME',x=>{kv.k=x;save();check();});ki.dataset.env='1';const vi=textIn(kv.v,'',x=>{kv.v=x;save();});
+    if(/pass|secret|token|key/i.test(kv.k))vi.type='password',vi.autocomplete='off';
+    const a=mk('td'),b=mk('td');a.append(ki);b.append(vi);tr.append(a,b,cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));t.append(tr);});
+  if(n)box.append(t);else box.append(mk('p','hint','No variables.'));
+  if(svc.get('env_file'))box.append(mk('p','hint','More variables come from env_file, which must exist in the project folder.'));
+  add.onclick=()=>{const cur=svc.get('environment',true);if(Y.isSeq(cur))cur.items.push(doc.createNode('NAME=value'));else{const m=Y.isMap(cur)?cur:doc.createNode({});if(!Y.isMap(cur))svc.set('environment',m);m.set('NAME','value');}dirty=true;renderSimple();};
+  return box;}
+function renderSimple(){
+  const svcs=doc.get('services'),body=[];
+  if(!Y.isMap(svcs)||!svcs.items.length){$('dkSetupBody').replaceChildren(mk('p','bad','This file has no services: section. Use the Advanced view to check it.'));return;}
+  body.push(mk('div','summary'));
+  for(const pair of svcs.items){const name=String(scal(pair.key)),svc=pair.value;if(!Y.isMap(svc))continue;
+    const card=mk('section','svc'),h=mk('h3',null,name);h.append(mk('small',null,'service'));card.append(h);
+    const g=mk('div','grid2');
+    g.append(field('Image',textIn(String(scal(svc.get('image'))??''),'e.g. nginx:latest',v=>setVal(svc,'image',v))));
+    g.append(field('Container name',textIn(String(scal(svc.get('container_name'))??''),'automatic',v=>setVal(svc,'container_name',v))));
+    const rs=document.createElement('select');[['','Not set (no)'],['unless-stopped','Unless stopped'],['always','Always'],['on-failure','On failure'],['no','No']].forEach(([v,l])=>{const o=mk('option',null,l);o.value=v;rs.append(o);});
+    rs.value=String(scal(svc.get('restart'))??'');if(rs.value!==String(scal(svc.get('restart'))??''))rs.value='';rs.onchange=()=>setVal(svc,'restart',rs.value);
+    g.append(field('Restart',rs));
+    if(svc.get('build'))card.append(mk('p','warn','This service builds an image from source (build:). The files it needs must be in the project folder.'));
+    card.append(g,rowsPorts(name,svc),rowsVolumes(name,svc),rowsEnv(name,svc));body.push(card);}
+  $('dkSetupBody').replaceChildren(...body);check();}
+function check(){
+  const project=$('dkProject').value.trim(),seen={},inputs=[...document.querySelectorAll('#dkSetupBody input[data-port]')];let problems=0,warns=0;
+  for(const i of inputs){const v=i.value.trim(),msg=i.parentElement.querySelector('.msg');msg.className='msg';msg.textContent='';
+    if(!v)continue;
+    if(!/^\d+$/.test(v)||+v<1||+v>65535){msg.className='msg bad';msg.textContent='1-65535, or empty for a random port';problems++;continue;}
+    const key=v+'/'+i.dataset.proto;
+    if(seen[key]){msg.className='msg bad';msg.textContent='Used twice in this file';problems++;continue;}seen[key]=1;
+    if((+v===443||+v===80)&&i.dataset.proto==='tcp'){msg.className='msg bad';msg.textContent='Used by the Valkyrie dashboard';problems++;continue;}
+    const u=used.find(x=>x.port===+v&&x.proto===i.dataset.proto&&!(x.project&&x.project===project));
+    if(u){msg.className='msg warn';msg.textContent='Already in use'+(u.by?' by '+u.by:' on the server');warns++;}}
+  for(const i of document.querySelectorAll('#dkSetupBody input[data-cpath]')){const ok=/^\/./.test(i.value.trim());i.classList.toggle('badin',!ok);
+    let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Absolute path, e.g. /data');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
+  for(const i of document.querySelectorAll('#dkSetupBody input[data-env]')){const ok=/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(i.value.trim());
+    let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Letters, digits and _');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
+  const sum=document.querySelector('#dkSetupBody .summary');
+  if(sum){sum.hidden=!problems&&!warns;sum.textContent=problems?problems+' field'+(problems>1?'s need':' needs')+' fixing.':warns?warns+' port'+(warns>1?'s are':' is')+' already in use: the install fails unless the other service stops first. Change the host port to install both.':'';}}
 /* ---- saved projects (USB, data disks, RAM) ---- */
-const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 async function call(path,body){
   const r=await authFetch('api/v1/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
   if(r.status===401){location.replace('/');throw Error('Signed out.');}
   const d=await r.json().catch(()=>({}));
   if(r.status===404&&!d.error)throw Error('Saved projects need the latest core update on the server (see the console guide).');
   if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+let savedList=[],picked=new Set();
+const key=p=>p.storage+'/'+p.name;
+function renderPicked(){
+  for(const k of [...picked])if(!savedList.some(p=>key(p)===k))picked.delete(k);
+  $('dkBulkDel').hidden=!picked.size;$('dkBulkDel').textContent='Delete selected ('+picked.size+')…';
+  const all=$('dkPickAll');if(all){all.checked=savedList.length>0&&picked.size===savedList.length;all.indeterminate=picked.size>0&&picked.size<savedList.length;}
+  document.querySelectorAll('#dkSaved td.sel input').forEach(c=>{c.checked=picked.has(c.dataset.key);});}
+$('dkBulkDel').onclick=()=>{const list=savedList.filter(p=>picked.has(key(p)));if(list.length)act(list,'delete');};
 async function loadSaved(){
   let d;try{d=await call('compose/projects');}catch(e){$('dkSaved').replaceChildren(mk('p','muted',e.message));return;}
+  savedList=d.projects||[];
   $('dkSavedNote').textContent=d.docker?'':'Docker is not answering: container counts are unknown.';
-  if(!d.projects.length){$('dkSaved').replaceChildren(mk('p','muted','No saved projects. Projects you install appear here, with the drive they are kept on.'));return;}
-  const t=mk('table'),hr=mk('tr');for(const h of ['Project','Drive','Folder','Containers','After a reboot',''])hr.append(mk('th',null,h));
+  if(!d.projects.length){$('dkSaved').replaceChildren(mk('p','muted','No saved projects. Projects you install appear here, with the drive they are kept on.'));renderPicked();return;}
+  const t=mk('table'),hr=mk('tr'),thp=mk('th','sel'),all=document.createElement('input');all.type='checkbox';all.id='dkPickAll';all.setAttribute('aria-label','Select all projects');
+  all.onchange=()=>{savedList.forEach(p=>all.checked?picked.add(key(p)):picked.delete(key(p)));renderPicked();};thp.append(all);hr.append(thp);
+  for(const h of ['Project','Drive','Folder','Containers','After a reboot',''])hr.append(mk('th',null,h));
   const head=mk('thead');head.append(hr);const tb=mk('tbody');
   for(const p of d.projects){
     const tr=mk('tr'),state=p.containers?(p.running===p.containers?'on':p.running?'part':''):'';
@@ -157,28 +350,37 @@ async function loadSaved(){
     if(p.running)b('Stop',()=>act(p,'stop'));
     if(p.containers)b('Remove containers',()=>act(p,'down'));
     b('Delete',()=>act(p,'delete'),'danger');
-    tr.append(mk('td',null,p.name),mk('td',null,p.label||p.storage),mk('td','path',p.path),(()=>{const c=mk('td');c.append(st);return c;})(),rc,acts);tb.append(tr);}
-  t.append(head,tb);$('dkSaved').replaceChildren(t);
+    const sel=mk('td','sel'),pk=document.createElement('input');pk.type='checkbox';pk.dataset.key=key(p);pk.setAttribute('aria-label','Select '+p.name);
+    pk.onchange=()=>{pk.checked?picked.add(key(p)):picked.delete(key(p));renderPicked();};sel.append(pk);
+    tr.append(sel,mk('td',null,p.name),mk('td',null,p.label||p.storage),mk('td','path',p.path),(()=>{const c=mk('td');c.append(st);return c;})(),rc,acts);tb.append(tr);}
+  t.append(head,tb);$('dkSaved').replaceChildren(t);renderPicked();
 }
 let pending=null;
 const ACT={start:['Start','Runs its saved compose.yaml: pulls missing images and starts the services. Output shows above.'],
   stop:['Stop','Stops its containers. They stay, and start again with Start.'],
   down:['Remove containers','Stops and removes its containers and networks. Files, named volumes and images are kept; Start creates them again.'],
-  delete:['Delete','Removes its containers and networks, then deletes the project folder with compose.yaml and everything in it (for example ./data). Named volumes and images are kept. This cannot be undone.']};
-function act(p,action){
-  const [verb,text]=ACT[action],needPw=action!=='stop';pending={p,action,needPw};
-  $('dkActTitle').textContent=verb+' '+p.name+'?';
-  const body=[action==='delete'?mk('div','warnbox',text+' Folder: '+p.path):mk('p',null,text)];
+  delete:['Delete','Removes its containers and networks, then deletes the project folder with compose.yaml and everything in it (for example ./data). This cannot be undone.']};
+function act(target,action){
+  const many=Array.isArray(target),p=many?null:target,list=many?target:[target];
+  const [verb,text]=ACT[action],needPw=action!=='stop';pending={list,action,needPw};
+  $('dkActTitle').textContent=verb+' '+(many?list.length+' project'+(list.length>1?'s':''):p.name)+'?';
+  const body=[action==='delete'?mk('div','warnbox',many?'Removes their containers and networks, then deletes each project folder with compose.yaml and everything in it (for example ./data). This cannot be undone.':text+' Folder: '+p.path):mk('p',null,text)];
+  if(many){const ul=mk('ul');list.forEach(x=>ul.append(mk('li',null,x.name+' · '+x.path)));body.push(ul);}
+  if(action==='delete'){const l=mk('label','check'),cb=document.createElement('input');cb.type='checkbox';cb.id='dkActPurge';
+    const t=mk('span',null,'Also delete their Docker volumes and images');t.append(mk('small',null,'Frees the most space. Images another container still uses are kept. Without this, named volumes and images stay in Docker until the next reboot (Docker runs from RAM).'));
+    l.append(cb,t);body.push(l);}
   if(needPw){const l=mk('label',null,'Server password'),i=document.createElement('input');i.type='password';i.id='dkActPw';i.autocomplete='current-password';l.append(i);body.push(l);}
   $('dkActBody').replaceChildren(...body);$('dkActErr').textContent='';$('dkActGo').textContent=verb;$('dkActGo').disabled=false;
   $('dkActGo').className='save'+(action==='delete'?' danger':'');$('dkActDlg').showModal();($('dkActPw')||$('dkActGo')).focus();
 }
 $('dkActCancel').onclick=()=>$('dkActDlg').close();
 $('dkActForm').onsubmit=async e=>{e.preventDefault();if(!pending)return;
-  const {p,action,needPw}=pending,body={project:p.name,storage:p.storage,action};
+  const {list,action,needPw}=pending,p=list[0];
+  const body=list.length>1?{action,projects:list.map(x=>({project:x.name,storage:x.storage}))}:{project:p.name,storage:p.storage,action};
+  if(action==='delete')body.purge=!!($('dkActPurge')&&$('dkActPurge').checked);
   if(needPw){const i=$('dkActPw');if(!i.value){$('dkActErr').textContent='Enter your server password.';return;}body.password=i.value;i.value='';}
   $('dkActGo').disabled=true;$('dkActErr').textContent='Working…';
-  try{await call('compose/projects/action',body);$('dkActDlg').close();poll();loadSaved();}
+  try{await call('compose/projects/action',body);$('dkActDlg').close();if(action==='delete')list.forEach(x=>picked.delete(key(x)));poll();loadSaved();}
   catch(err){$('dkActErr').textContent=err.message;$('dkActGo').disabled=false;}};
 $('dkSavedRefresh').onclick=loadSaved;
 window.dockerView={open(){loadStorage();poll();loadSaved();}};

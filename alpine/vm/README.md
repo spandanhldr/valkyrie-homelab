@@ -285,7 +285,7 @@ Passthrough was tested here for the configuration it writes; a real device on yo
 | **Reboot** | ACPI reboot request. |
 | **Pause / Resume** | Freezes the VM in memory and continues it. |
 | **Force off** | Ends the VM immediately, like pulling the plug. |
-| **Delete** | Removes the VM, its disks, snapshots and TPM state after you type its name. |
+| **Delete** | Shut the VM down, then type its name. Everything the VM owns goes and its space is freed: the libvirt definition, UEFI variables, the VM folder (every disk image and snapshot overlay in it, saved snapshot memory, TPM state, the settings copy), its firewall filter, its fixed NAT addresses, its port forwards, routed-network taps, the TPM link of older libvirt and its QEMU logs. Shared ISOs stay. A disk you attached from outside the VM's folder (XML editor) is never deleted: the message after Delete names it. |
 | **Autostart** | VMs on a disk marked *Start when the server boots* start after the agent has mounted the disks. |
 | **Agent restart or update** | VMs keep running: they belong to libvirt. |
 | **Server reboot / power-off** | Running VMs get an ACPI shutdown and up to 60 seconds before they are forced off. |
@@ -314,7 +314,7 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 
 Back up a VM by shutting it down and copying its folder from `/mnt/<folder>/valkyrie-vms/`.
 
-Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt engine was tested end to end against a real libvirtd (QEMU in emulation, no KVM): create, start, console, hardware edits, firewall rules, port forwards, snapshots with and without memory, clone, XML editing, delete, and restoring VMs, TPM links and snapshots after libvirt lost its state. KVM speed, Windows setup itself and real passthrough still need a check on real hardware.
+Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt engine was tested end to end against a real libvirtd (QEMU in emulation, no KVM): create, start, console, hardware edits, firewall rules, port forwards, snapshots with and without memory, clone, XML editing, delete (checked to leave no definition, filter, address reservation, port forward, folder, TPM link or log behind, with the disk space returned), and restoring VMs, TPM links and snapshots after libvirt lost its state. KVM speed, Windows setup itself and real passthrough still need a check on real hardware.
 
 ## Troubleshooting
 

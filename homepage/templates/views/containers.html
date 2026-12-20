@@ -101,7 +101,7 @@ const ICONS={start:'<path d="M7 4v16l13-8z"/>',stop:'<rect x="6" y="6" width="12
   pause:'<path d="M8 5v14M16 5v14"/>',unpause:'<path d="M7 4v16l13-8z"/>',kill:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',remove:'<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',download:'<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',add:'<path d="M12 5v14M5 12h14"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>'};
 const btn=(label,ic,cls)=>{const b=el('button',cls);b.type='button';if(ic)b.append(icon(ICONS[ic]));b.append(label);return b;};
-let selected=new Set(),shown=[];
+let selected=new Set(),shown=[],selProj=new Set(),shownProj=[];
 let projects=[],list=[],name='',tab='overview',detail=null,options={networks:[],images:[]},logTimer=0,logLines=[],lastTs='',jobTimer=0,dlg=null;
 async function api(path,opts={}){
   const o={...opts,headers:{...(opts.headers||{})}};
@@ -137,37 +137,71 @@ function renderList(){
     row.append(pick,a);return row;}));
   renderBulk();
   if(!items.length&&list.length)$('ctItems').replaceChildren(el('p','note','No containers match.'));
+  shownProj=[];
   const saved=show==='running'?[]:idle().filter(p=>!q||(p.name+' '+p.path).toLowerCase().includes(q));
   if(saved.length){
     if(!items.length&&list.length)$('ctItems').replaceChildren();
-    $('ctItems').append(el('p','group','Saved projects · not started'),...saved.map(p=>{const row=el('div','irow');
+    $('ctItems').append(el('p','group','Saved projects · not started'),...saved.map(p=>{const row=el('div','irow'),k=p.storage+'/'+p.name;
+      const pick=el('input','pick');pick.type='checkbox';pick.checked=selProj.has(k);pick.setAttribute('aria-label','Select project '+p.name);
+      pick.onchange=()=>{pick.checked?selProj.add(k):selProj.delete(k);renderBulk();};
       const a=el('a','item proj');a.href='#containers/'+enc(PROJ+p.name);if(PROJ+p.name===name)a.setAttribute('aria-current','page');
       const box=el('div');box.append(el('b',null,p.name),el('small',null,'Compose project · '+(p.label||p.storage)));a.append(el('span','dot'),box);
-      a.title='No containers: start it to create them ('+p.path+')';row.append(a);return row;}));}
-  if(!list.length&&!saved.length&&!$('ctListNote').textContent)$('ctListNote').textContent='No containers yet. Install one from Docker install.';}
+      a.title='No containers: start it to create them ('+p.path+')';row.append(pick,a);return row;}));}
+  shownProj=saved.map(p=>p.storage+'/'+p.name);
+  for(const k of [...selProj])if(!idle().some(p=>p.storage+'/'+p.name===k))selProj.delete(k);
+  renderBulk();
+  if(!list.length&&!saved.length&&!$('ctListNote').textContent)$('ctListNote').textContent='No containers yet. Install one from Docker install.';
+  if(!saved.length)renderBulk();}
 $('ctSearch').oninput=renderList;$('ctShow').onchange=renderList;
 // Keep states fresh while the page is open (changes made elsewhere show within 10 s).
 setInterval(()=>{if($('ctView').offsetParent&&!$('ctDialog').open&&!document.hidden)loadList();},10000);
-$('ctAll').onchange=()=>{shown.forEach(n=>$('ctAll').checked?selected.add(n):selected.delete(n));renderList();};
+$('ctAll').onchange=()=>{const on=$('ctAll').checked;shown.forEach(n=>on?selected.add(n):selected.delete(n));shownProj.forEach(k=>on?selProj.add(k):selProj.delete(k));renderList();};
 function bulkGroups(){
   const cs=list.filter(c=>selected.has(c.name)),paused=c=>c.state==='paused'||/paused/i.test(c.status||''),run=c=>c.state==='running'&&!paused(c);
   return {start:cs.filter(c=>!run(c)&&!paused(c)),stop:cs.filter(c=>run(c)||paused(c)),restart:cs.filter(run),pause:cs.filter(run),
     unpause:cs.filter(paused),kill:cs.filter(c=>run(c)||paused(c)),remove:cs};}
 function renderBulk(){
-  const n=selected.size,inView=shown.filter(x=>selected.has(x)).length;
-  $('ctAll').checked=shown.length>0&&inView===shown.length;$('ctAll').indeterminate=inView>0&&inView<shown.length;
+  const nc=selected.size,np=selProj.size,n=nc+np,total=shown.length+shownProj.length,inView=shown.filter(x=>selected.has(x)).length+shownProj.filter(x=>selProj.has(x)).length;
+  $('ctAll').checked=total>0&&inView===total;$('ctAll').indeterminate=inView>0&&inView<total;
   $('ctSelCount').textContent=n?n+' selected':'';
   const bar=$('ctBulk');bar.hidden=!n;if(!n){bar.replaceChildren();return;}
+  const projBtn=btn('Delete project'+(np>1?'s':'')+'… ('+np+')','remove','danger');projBtn.title='Delete the saved project folders';
+  projBtn.onclick=()=>openProjDelete(idle().filter(p=>selProj.has(p.storage+'/'+p.name)));
+  if(!nc){const clear=btn('Clear',null);clear.onclick=()=>{selProj.clear();renderList();};
+    bar.replaceChildren(el('b',null,np+' saved project'+(np>1?'s':'')+' selected'),projBtn,clear);return;}
   const groups=bulkGroups();
   const label={start:'Start',stop:'Stop',restart:'Restart',pause:'Pause',unpause:'Resume',kill:'Kill',remove:'Remove…'};
   const ic={start:'start',stop:'stop',restart:'restart',pause:'pause',unpause:'unpause',kill:'kill',remove:'remove'};
-  const btns=Object.keys(label).map(k=>{const b=btn(label[k]+(groups[k].length&&groups[k].length<n?' ('+groups[k].length+')':''),ic[k],k==='remove'?'danger':'');
+  const btns=Object.keys(label).map(k=>{const b=btn(label[k]+(groups[k].length&&groups[k].length<nc?' ('+groups[k].length+')':''),ic[k],k==='remove'?'danger':'');
     b.disabled=!groups[k].length;b.title=groups[k].length?groups[k].map(c=>c.name).join(', '):'Nothing selected can do this';b.onclick=async()=>{
       // The list may be stale (changed elsewhere): reload, then act on what each container can do now.
       try{await loadList();}catch(e){}
       const now=bulkGroups()[k];if(now.length)openBulk(k,now.map(c=>c.name));};return b;});
-  const clear=btn('Clear',null);clear.onclick=()=>{selected.clear();renderList();};
-  bar.replaceChildren(el('b',null,n+' container'+(n>1?'s':'')+' selected'),...btns,clear);}
+  const clear=btn('Clear',null);clear.onclick=()=>{selected.clear();selProj.clear();renderList();};
+  bar.replaceChildren(el('b',null,nc+' container'+(nc>1?'s':'')+(np?' and '+np+' saved project'+(np>1?'s':''):'')+' selected'),...btns,...(np?[projBtn]:[]),clear);}
+function openProjDelete(ps){
+  if(!ps.length)return;
+  dlg={kind:'projdel',projects:ps};
+  $('ctDlgTitle').textContent='Delete '+(ps.length>1?ps.length+' saved projects':ps[0].name)+'?';
+  $('ctDlgText').textContent='Deletes each project folder with compose.yaml and everything in it (for example ./data). This cannot be undone.';
+  $('ctDlgNames').replaceChildren(...ps.map(p=>el('li',null,p.name+' · '+p.path)));$('ctDlgNames').hidden=false;
+  $('ctDlgOptText').replaceChildren('Also delete their Docker volumes and images',el('small',null,'Frees the most space. Images another container still uses are kept.'));
+  $('ctDlgOpt').checked=false;$('ctDlgOptRow').hidden=false;$('ctDlgPassword').closest('.row').hidden=false;$('ctDlgPassword').value='';
+  $('ctDlgErr').textContent='';$('ctDlgSteps').hidden=true;$('ctDlgSteps').replaceChildren();
+  $('ctDlgGo').textContent='Delete';$('ctDlgGo').className='save danger';$('ctDlgGo').disabled=false;$('ctDlgGo').hidden=false;$('ctDlgCancel').textContent='Cancel';
+  $('ctDialog').showModal();$('ctDlgPassword').focus();}
+async function runProjDelete(password){
+  const ps=dlg.projects;
+  await api('compose/projects/action',{method:'POST',body:{action:'delete',projects:ps.map(p=>({project:p.name,storage:p.storage})),purge:$('ctDlgOpt').checked,password}});
+  $('ctDlgErr').textContent='';$('ctDlgPassword').closest('.row').hidden=true;$('ctDlgOptRow').hidden=true;$('ctDlgNames').hidden=true;$('ctDlgSteps').hidden=false;$('ctDlgCancel').textContent='Close';
+  const poll=async()=>{let st;try{st=await api('compose/status');}catch(e){jobTimer=setTimeout(poll,1500);return;}
+    $('ctDlgSteps').replaceChildren(el('li',st.running?'now':/fail/i.test(st.phase)?'fail':'',st.phase));
+    if(st.running){jobTimer=setTimeout(poll,800);return;}
+    $('ctDlgGo').hidden=true;$('ctDlgErr').textContent=/fail/i.test(st.phase)?st.phase+'. Docker install shows the output.':'Deleted.';
+    ps.forEach(p=>selProj.delete(p.storage+'/'+p.name));await loadList();
+    if(name.startsWith(PROJ)&&ps.some(p=>PROJ+p.name===name))location.hash='#containers';
+    if(!/fail/i.test(st.phase))setTimeout(()=>{if($('ctDialog').open)$('ctDialog').close();},1200);};
+  poll();}
 
 /* ---------------------------------------------------------------- detail --- */
 function when(s){if(!s||s.startsWith('0001'))return '—';const t=new Date(s);return isNaN(t)?'—':t.toLocaleString();}
@@ -208,7 +242,7 @@ function renderProject(pname){
   const p=projects.find(x=>x.name===pname),box=$('ctDetail');
   if(!p){box.replaceChildren(el('p','empty',list.some(c=>c.project===pname)?'Its containers are running now: choose one on the left.':'This project is not saved on any mounted drive.'));return;}
   const head=el('div','dhead'),title=el('div');title.append(el('h3',null,p.name),el('p',null,'Compose project · '+(p.label||p.storage)+' · '+p.path));
-  const acts=el('div','acts'),start=btn('Start','start');acts.append(start);
+  const acts=el('div','acts'),start=btn('Start','start'),del=btn('Delete…','remove','danger');del.onclick=()=>openProjDelete([p]);acts.append(start,del);
   head.append(title,el('span','pill','not started'),acts);
   const err=el('p','err');err.id='ctActErr';err.setAttribute('role','status');
   const restore=el('label','switch'),cb=el('input');cb.type='checkbox';cb.checked=p.restore;cb.disabled=p.storage==='ram';
@@ -216,7 +250,7 @@ function renderProject(pname){
   cb.onchange=async()=>{try{await api('compose/projects/action',{method:'POST',body:{project:p.name,storage:p.storage,action:cb.checked?'restore-on':'restore-off'}});p.restore=cb.checked;}
     catch(e){cb.checked=!cb.checked;err.textContent=e.message;}};
   const note=el('p','pnote');note.append('Docker has no containers for this project: its images and containers are kept in RAM and are gone after a reboot, while its folder and ',
-    el('code',null,'compose.yaml'),' are still on the drive. Start pulls the images and creates the containers again. Stop, delete and other project actions are on ');
+    el('code',null,'compose.yaml'),' are still on the drive. Start pulls the images and creates the containers again. Other project actions are on ');
   const link=el('a',null,'Docker install → Saved projects');link.href='#docker';note.append(link,'.');
   const out=el('pre','pout');out.hidden=true;
   start.onclick=()=>openProjectStart(p,start,out,err);
@@ -433,6 +467,7 @@ $('ctDlgForm').onsubmit=async e=>{
     return;}
   const password=$('ctDlgPassword').value;if(!password){$('ctDlgErr').textContent='Enter your server password.';return;}
   $('ctDlgPassword').value='';$('ctDlgGo').disabled=true;$('ctDlgErr').textContent='Checking password…';
+  if(dlg.kind==='projdel'){try{await runProjDelete(password);}catch(err){$('ctDlgErr').textContent=err.message;$('ctDlgGo').disabled=false;}return;}
   if(dlg.kind==='project'){try{await dlg.run(password);}catch(err){$('ctDlgErr').textContent=err.message;$('ctDlgGo').disabled=false;}return;}
   try{
     const body=dlg.kind==='remove'?{password,volumes:$('ctDlgOpt').checked}:{password,pull:$('ctDlgOpt').checked,spec:dlg.spec};

@@ -691,38 +691,88 @@ func (m *Manager) afterStop(name string) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) Delete(name, confirm string) error {
+func (m *Manager) Delete(name, confirm string) ([]string, error) {
 	if confirm != name {
-		return errors.New("Type the VM name to confirm deletion.")
+		return nil, errors.New("Type the VM name to confirm deletion.")
 	}
 	f, err := m.find(name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if m.Running(name) {
-		return errors.New("Shut the VM down before deleting it.")
+		return nil, errors.New("Shut the VM down before deleting it.")
 	}
 	if err := m.setBusy(name, "deleting"); err != nil {
-		return err
+		return nil, err
 	}
 	defer m.setBusy(name, "")
+	dom, _, _ := m.load(name)
+	uuid := ""
+	var kept []string // disks the VM used that live outside its folder (never deleted)
+	if dom != nil {
+		uuid = text(dom, "uuid")
+		for _, d := range m.hardware(dom).Disks {
+			if d.Device == "disk" && d.File != "" && !strings.HasPrefix(d.File, f.path+"/") {
+				kept = append(kept, d.File)
+			}
+		}
+		m.netDown(name, dom) // routed taps and their DHCP helper, if any were left
+	}
 	if definedNames()[name] {
 		// Snapshot metadata goes too; their files are in the folder removed below.
 		if _, err := virsh("undefine", name, "--nvram", "--snapshots-metadata", "--checkpoints-metadata"); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	virsh("nwfilter-undefine", FilterName(name))
 	if err := os.RemoveAll(f.path); err != nil {
-		return err
+		return nil, err
 	}
+	// Older libvirt keeps TPM state through a link in /var/lib/libvirt/swtpm; its logs stay too.
+	if uuid != "" && uuidRE.MatchString(uuid) {
+		m.removeTPMLink(filepath.Join(m.Paths.SWTPM, uuid))
+	}
+	os.Remove(filepath.Join("/var/log/libvirt/qemu", name+".log"))
+	os.Remove(filepath.Join("/var/log/swtpm/libvirt/qemu", name+"-swtpm.log"))
 	m.mu.Lock()
 	delete(m.errs, name)
+	delete(m.cpu, name)
 	m.mu.Unlock()
 	m.syncNetworks()
 	m.reconcileFirewall()
-	log.Printf("Deleted VM %s", name)
-	return nil
+	log.Printf("Deleted VM %s (kept outside its folder: %v)", name, kept)
+	return kept, nil
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// removeTPMLink removes a TPM state link that points into a Valkyrie VM folder.
+func (m *Manager) removeTPMLink(link string) {
+	target, err := os.Readlink(link)
+	if err != nil || !strings.Contains(target, "/valkyrie-vms/") {
+		return
+	}
+	os.Remove(link)
+}
+
+// cleanTPMLinks removes TPM state links of VMs that no longer exist (deleted by an older
+// version). A link whose disk is not mounted right now is kept.
+func (m *Manager) cleanTPMLinks() {
+	entries, _ := os.ReadDir(m.Paths.SWTPM)
+	for _, e := range entries {
+		link := filepath.Join(m.Paths.SWTPM, e.Name())
+		target, err := os.Readlink(link)
+		if err != nil || !uuidRE.MatchString(e.Name()) {
+			continue
+		}
+		vmdir := filepath.Dir(target) // <store>/valkyrie-vms/<vm>
+		if _, err := os.Stat(filepath.Dir(vmdir)); err != nil {
+			continue // its disk is not mounted now: keep the link
+		}
+		if _, err := os.Stat(vmdir); os.IsNotExist(err) {
+			m.removeTPMLink(link)
+		}
+	}
 }
 
 // -------------------------------------------------------------------- ISOs ---
@@ -1013,6 +1063,7 @@ func (m *Manager) Prepare() {
 	if _, err := os.Stat(Virsh); err != nil {
 		return // vm component not installed
 	}
+	m.cleanTPMLinks()
 	if err := LibvirtReady(90 * time.Second); err != nil {
 		log.Printf("VMs: %v", err)
 		return

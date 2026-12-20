@@ -89,11 +89,11 @@ def listeners(config, excluded):
     return result
 
 
-def container_ports(docker):
+def container_ports(docker, running_only=True):
     """Host TCP port -> container name, for ports published on the LAN."""
     names = {}
     for c in (docker or {}).get('containers', []):
-        if c.get('state') != 'running':
+        if running_only and c.get('state') != 'running':
             continue
         for p in c.get('ports', []):
             if p.get('proto') == 'tcp' and not p.get('local'):
@@ -172,6 +172,17 @@ def scan_once(discovered, docker, vms):
     with ThreadPoolExecutor(max_workers=12) as pool:
         results = dict(zip(ports, pool.map(lambda p: detect(p, ports[p], known), ports)))
     discovered = {p: item for p, item in discovered.items() if p not in excluded and p not in known}
+    # Forget a found app once it is offline and nothing owns its port any more (its container
+    # or VM port forward was removed). Without an answer from Docker or libvirt, keep them.
+    def owned(port, item):
+        if port in ports:
+            return True  # something still listens: status decides, not ownership
+        if item.get('category') == 'Virtual machines':
+            return vms is None or port in vm_names
+        if (docker or {}).get('available') is not True:
+            return True
+        return port in container_ports(docker, running_only=False) or port in vm_names
+    discovered = {p: item for p, item in discovered.items() if owned(p, item)}
     for port, scheme in results.items():
         if not scheme or port in known or port in excluded:
             continue

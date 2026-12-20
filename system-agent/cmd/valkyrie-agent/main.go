@@ -358,12 +358,15 @@ func (a *Agent) ComposeRoutes(s *rpc.Server) {
 	// need the password like an install; stop and the restore flag do not.
 	s.Handle("POST /v1/compose/projects/action", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Project  string `json:"project"`
-			Storage  string `json:"storage"`
-			Action   string `json:"action"`
-			Password string `json:"password"`
+			Project  string        `json:"project"`
+			Storage  string        `json:"storage"`
+			Action   string        `json:"action"`
+			Password string        `json:"password"`
+			Projects []compose.Ref `json:"projects"` // delete only: several at once
+			Purge    bool          `json:"purge"`    // delete only: volumes and images too
 		}
-		if err := rpc.ReadJSON(w, r, 4096, &body); err != nil || !compose.ProjectActions[body.Action] {
+		if err := rpc.ReadJSON(w, r, 16384, &body); err != nil || !compose.ProjectActions[body.Action] ||
+			(len(body.Projects) > 0 && body.Action != "delete") {
 			rpc.JSON(w, 400, rpc.Error("Invalid request."))
 			return
 		}
@@ -374,7 +377,17 @@ func (a *Agent) ComposeRoutes(s *rpc.Server) {
 			rpc.JSON(w, 403, rpc.Error("Incorrect password, or too many attempts. Wait a minute and try again."))
 			return
 		}
-		if err := a.Compose.Act(body.Project, body.Storage, body.Action); err != nil {
+		var err error
+		if body.Action == "delete" {
+			refs := body.Projects
+			if len(refs) == 0 {
+				refs = []compose.Ref{{Project: body.Project, Storage: body.Storage}}
+			}
+			err = a.Compose.Delete(refs, body.Purge)
+		} else {
+			err = a.Compose.Act(body.Project, body.Storage, body.Action)
+		}
+		if err != nil {
 			rpc.JSON(w, 409, rpc.Error(err.Error()))
 			return
 		}

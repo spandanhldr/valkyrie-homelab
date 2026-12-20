@@ -361,6 +361,46 @@ def compose_storage():
     return agent.require("GET", "/v1/compose/storage")
 
 
+def used_ports():
+    """Ports already taken on this server, for the install dialog's conflict warnings:
+    listening sockets, ports Docker publishes (by container) and VM port forwards."""
+    import psutil
+    seen = {}
+    try:
+        conns = psutil.net_connections(kind='inet')
+    except (OSError, psutil.Error):
+        conns = []
+    for c in conns:
+        if not c.laddr:
+            continue
+        if c.type == socket.SOCK_STREAM:
+            if c.status != psutil.CONN_LISTEN:
+                continue
+            proto = 'tcp'
+        else:
+            if c.raddr or c.laddr.port >= 32768:  # client sockets, ephemeral ports
+                continue
+            proto = 'udp'
+        seen.setdefault((c.laddr.port, proto), {'port': c.laddr.port, 'proto': proto, 'by': '', 'project': ''})
+    for ct in (INVENTORY.get('docker') or {}).get('containers', []):
+        for p in ct.get('ports', []):
+            if isinstance(p.get('host'), int) and p.get('host') > 0:
+                proto = p.get('proto') if p.get('proto') in ('tcp', 'udp') else 'tcp'
+                seen[(p['host'], proto)] = {'port': p['host'], 'proto': proto, 'by': str(ct.get('name', '')),
+                                            'project': str(ct.get('project') or '')}
+    for vm in (INVENTORY.get('vms') or {}).get('vms', []):
+        for f in (vm.get('network') or {}).get('forwards', []):
+            if isinstance(f.get('host'), int):
+                proto = f.get('proto') if f.get('proto') in ('tcp', 'udp') else 'tcp'
+                seen[(f['host'], proto)] = {'port': f['host'], 'proto': proto, 'by': 'VM ' + str(vm.get('name', '')), 'project': ''}
+    return sorted(seen.values(), key=lambda x: (x['port'], x['proto']))
+
+
+@app.get("/v1/compose/ports")
+def compose_ports():
+    return {'ports': used_ports()}
+
+
 @app.get("/v1/compose/status")
 def compose_status():
     return agent.require("GET", "/v1/compose/status")
@@ -391,15 +431,28 @@ COMPOSE_ACTIONS = ("start", "stop", "down", "restore-on", "restore-off", "delete
 
 @app.post("/v1/compose/projects/action")
 async def compose_project_action(request: Request):
-    """start, down and delete need the password (checked by the agent)."""
+    """start, down and delete need the password (checked by the agent). delete also takes
+    a list of projects ("projects") and "purge" (remove their volumes and images too)."""
     try:
-        data = await read_json(request, 4096)
+        data = await read_json(request, 16384)
     except ValueError as exc:
         return fail(400, str(exc))
-    body = {"project": data.get("project"), "storage": data.get("storage"), "action": data.get("action")}
-    if not all(isinstance(v, str) for v in body.values()) or body["action"] not in COMPOSE_ACTIONS:
+    action = data.get("action")
+    if action not in COMPOSE_ACTIONS:
         return fail(400, "Invalid request.")
-    if body["action"] in ("start", "down", "delete"):
+    many = data.get("projects")
+    if many is not None:
+        if action != "delete" or not isinstance(many, list) or not 1 <= len(many) <= 50 or not all(
+                isinstance(x, dict) and isinstance(x.get("project"), str) and isinstance(x.get("storage"), str) for x in many):
+            return fail(400, "Invalid request.")
+        body = {"action": action, "projects": [{"project": x["project"], "storage": x["storage"]} for x in many]}
+    else:
+        body = {"project": data.get("project"), "storage": data.get("storage"), "action": action}
+        if not all(isinstance(v, str) for v in body.values()):
+            return fail(400, "Invalid request.")
+    if action == "delete":
+        body["purge"] = data.get("purge") is True
+    if action in ("start", "down", "delete"):
         if not isinstance(data.get("password"), str) or not data["password"]:
             return fail(400, "Enter your password.")
         body["password"] = data["password"]

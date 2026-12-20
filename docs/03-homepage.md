@@ -68,6 +68,8 @@ Expected: `Healthy homepage <fingerprint>` and `Saved on USB <fingerprint>`; `cu
 
 Apps are detected, not configured: start a container that publishes a web port and its card appears within about 30 seconds, with the Compose project as its category and a logo matched from the image name (for example `lscr.io/linuxserver/jellyfin` gets the Jellyfin logo). Logos come from the open-source [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) collection (Apache-2.0); the **server** downloads them from `cdn.jsdelivr.net` and caches them, so your browser never contacts the CDN. Without Internet access, cards show initials.
 
+A found app stays listed while it is stopped (it shows as stopped, under *All*) as long as its container or VM port forward still exists. Once the container is removed, or the project deleted, the card disappears at the next scan. While Docker is not answering, nothing is forgotten. Apps you added yourself in `config.json` (`links`) always stay.
+
 Hover a card (on a phone, tap the ✎ button) to edit:
 
 | Setting | What it does |

@@ -64,7 +64,12 @@ func (a *Agent) VMRoutes(s *rpc.Server) {
 				vmError(w, err)
 				return
 			}
-			ok(w, a.VMs.Delete(n, body.Confirm))
+			kept, err := a.VMs.Delete(n, body.Confirm)
+			if err != nil {
+				vmError(w, err)
+				return
+			}
+			rpc.JSON(w, 200, map[string]any{"ok": true, "kept": kept})
 		default:
 			rpc.JSON(w, 404, rpc.Error("Unknown action"))
 		}

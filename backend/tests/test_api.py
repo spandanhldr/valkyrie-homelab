@@ -128,6 +128,12 @@ class ApiTests(unittest.TestCase):
             for bad in ({**target, 'action': 'start'}, {**target, 'action': 'exec'}, {'project': 1, 'storage': 'usb', 'action': 'stop'}):
                 self.assertEqual(c.post('/v1/compose/projects/action', json=bad).status_code, 400, bad)
             self.assertEqual(len(sent), 2)
+            many = [target, {'project': 'kafka', 'storage': 'usb'}]
+            self.assertEqual(c.post('/v1/compose/projects/action', json={'action': 'delete', 'projects': many, 'purge': True, 'password': 'pw'}).status_code, 200)
+            self.assertEqual(sent[-1], {'action': 'delete', 'projects': many, 'purge': True, 'password': 'pw'})
+            for bad in ({'action': 'stop', 'projects': many}, {'action': 'delete', 'projects': [], 'password': 'pw'},
+                        {'action': 'delete', 'projects': [{'project': 1}], 'password': 'pw'}):
+                self.assertEqual(c.post('/v1/compose/projects/action', json=bad).status_code, 400, bad)
 
     def test_shares(self):
         sent = []

@@ -345,7 +345,7 @@ async function summaryTab(body){
  acts.append(smallBtn('Clone…','copy',()=>openClone(v)),smallBtn('Delete…','trash',async()=>{
   if(isOn(v)){toast('Shut the VM down before deleting it.');return;}
   const n=prompt(`Delete ${v.name}, its disks, snapshots and TPM state permanently? Type the name to confirm.`);if(!n)return;
-  try{await api('POST',`vms/${v.name}/delete`,{confirm:n});toast('Deleted '+v.name);$('back').onclick();}catch(e){toast(e.message);}},'danger'));
+  try{const r=await api('POST',`vms/${v.name}/delete`,{confirm:n});toast('Deleted '+v.name+(r&&r.kept&&r.kept.length?'. Kept disks outside its folder: '+r.kept.join(', '):'. Its disks, snapshots and settings are gone.'));$('back').onclick();}catch(e){toast(e.message);}},'danger'));
  body.append(acts);
 }
 

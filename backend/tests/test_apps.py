@@ -141,6 +141,22 @@ class DiscoveryTests(unittest.TestCase):
             self.assertTrue((Path(t) / 'discovered.json').is_file())
             self.assertEqual(interval, 30)
 
+    def test_removed_containers_are_forgotten(self):
+        cached = {7000: {'name': 'gone', 'port': 7000, 'scheme': 'http', 'category': 'Discovered', 'icon': 'WEB'},
+                  7001: {'name': 'stopped', 'port': 7001, 'scheme': 'http', 'category': 'Discovered', 'icon': 'WEB'},
+                  2300: {'name': 'old vm', 'port': 2300, 'scheme': 'http', 'category': 'Virtual machines', 'icon': 'VM'}}
+        docker = {'available': True, 'containers': DOCKER['containers'] + [
+            {'name': 'stopped', 'state': 'exited', 'ports': [{'host': 7001, 'guest': 80, 'proto': 'tcp'}]}]}
+        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
+             patch.object(settings, 'CONFIG_FILES', []), \
+             patch.object(discovery, 'listeners', return_value={}), \
+             patch.object(discovery, 'detect', side_effect=lambda p, targets, known: None):
+            found, _ = discovery.scan_once(dict(cached), docker, VMS)
+            self.assertEqual(set(found), {7001})  # removed container and VM forward forgotten
+            # Docker not answering: nothing is forgotten.
+            found, _ = discovery.scan_once(dict(cached), {'available': False, 'containers': []}, None)
+            self.assertEqual(set(found), {7000, 7001, 2300})
+
 
 if __name__ == '__main__':
     unittest.main()
