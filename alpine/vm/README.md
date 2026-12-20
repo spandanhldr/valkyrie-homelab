@@ -299,7 +299,8 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 | `/mnt/<folder>/valkyrie-vms/iso/` | Installer ISOs | Yes (disk) |
 | `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
 | `/etc/libvirt/qemu.conf` | Valkyrie's lines between `# valkyrie: begin` and `# valkyrie: end` | Yes (boot USB) |
-| `/var/lib/libvirt/` | libvirt's runtime state, VNC sockets, TPM links into the VM folders | No (rebuilt by the agent) |
+| `/var/lib/libvirt/` | libvirt's runtime state and VNC sockets (with libvirt older than 10.10 also links to each VM's `tpm/` folder) | No (rebuilt by the agent) |
+| `/var/lib/swtpm-localca/` | swtpm's local certificate authority that signs each virtual TPM; owned by `qemu` | No (recreated at boot; TPM state itself is in the VM folders) |
 | `/var/log/libvirt/qemu/<vm>.log` | QEMU's log for each VM | No (RAM) |
 | `/var/log/valkyrie-agent.log` | Agent log, including VM events | No (RAM) |
 
@@ -322,7 +323,7 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | Bridge option greyed out | `br0` does not exist; create it on Ethernet with `bridge.sh`. |
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |
 | UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with **vm**. |
-| TPM errors when starting | `doas apk add swtpm`, re-run the installer with **vm**; details in `/var/log/swtpm/libvirt/qemu/<vm>-swtpm.log`. |
+| TPM errors when starting | The start error includes the last lines of `/var/log/swtpm/libvirt/qemu/<vm>-swtpm.log`. *Need read/write rights on statedir /var/lib/swtpm-localca*: update **core** (the agent hands that folder to the `qemu` user before each TPM VM starts). swtpm missing: `doas apk add swtpm`, re-run the installer with **vm**. |
 | Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or create the VM as **Windows 10 / 11**. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
