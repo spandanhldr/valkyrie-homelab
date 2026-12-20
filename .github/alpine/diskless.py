@@ -74,7 +74,7 @@ def login(boot):
 
 def run(cmd, timeout=900, check=True, answers=None):
     """Run a shell command; answer known questions; return its exit code."""
-    vm.sendline(cmd + '; echo "CI-RC=$?"')
+    vm.sendline(cmd + '\necho "CI-RC=$?"')  # own line: a heredoc's EOF must stand alone
     patterns = [r"CI-RC=(\d+)"] + [a[0] for a in (answers or [])]
     while True:
         i = vm.expect(patterns, timeout=timeout)
