@@ -59,6 +59,7 @@ test "$(id -u valhome)" != 0
 say '--- Password check helper (PAM, used only by the agent)'
 install -d -m 0700 -o root -g root /etc/valkyrie-install
 install -m 0600 -o root -g root "$SRC/backend/authentication/auth.py" /etc/valkyrie-install/auth.py
+install -d -m 0755 /etc/pam.d   # missing on a fresh Alpine until something else adds a PAM service
 printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' > /etc/pam.d/valkyrie-install
 # The server's LAN address: VM port forwards and routed VMs use it.
 echo "$IP" > /etc/valkyrie-install/ip
