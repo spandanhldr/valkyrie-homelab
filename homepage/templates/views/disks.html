@@ -69,7 +69,7 @@ const btn=(label,ic,cls)=>{const b=el('button','b'+(cls?' '+cls:''));b.type='but
 const COLORS={ext4:'#4a8fd6',ext3:'#4a8fd6',ext2:'#4a8fd6',xfs:'#b06ad6',btrfs:'#d6a14a',vfat:'#5fc48a',exfat:'#49b7b0',ntfs:'#d6634a',swap:'#c45f8f'};
 const FSNAME={ext4:'ext4',xfs:'XFS',btrfs:'Btrfs',vfat:'FAT32',exfat:'exFAT',ntfs:'NTFS',swap:'swap',ext3:'ext3',ext2:'ext2'};
 const MiB=1048576;
-let disks=[],sel={},dlg=null,jobTimer=0;
+let disks=[],partTypes=[],sel={},dlg=null,jobTimer=0;
 function size(b){if(!(b>0))return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<u.length-1){b/=1000;i++;}return (b>=100||i===0?Math.round(b):b.toFixed(1))+' '+u[i];}
 async function api(path,opts={}){
   const o={...opts,headers:{...(opts.headers||{})}};
@@ -78,7 +78,7 @@ async function api(path,opts={}){
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
 
 async function load(){
-  try{const d=await api('disks');disks=d.disks||[];render();}
+  try{const d=await api('disks');disks=d.disks||[];partTypes=d.part_types||[];render();}
   catch(e){$('dkList').replaceChildren(el('p','empty',e.message));}}
 $('dkRefresh').onclick=load;
 
@@ -88,10 +88,15 @@ function render(){
 function items(d){
   const out=[];
   if(d.whole)out.push({kind:'part',p:d.whole,start:0,size:d.size});
-  for(const p of d.parts)out.push({kind:'part',p,start:p.start,size:p.size});
+  for(const p of d.parts)out.push({kind:p.role==='extended'?'ext':'part',p,start:p.start,size:p.size});
   for(const g of d.free)out.push({kind:'free',g,start:g.start,size:g.size});
+  // the extended partition is listed before its logical partitions (same start or earlier)
   if(!d.whole&&!d.parts.length&&!d.free.length)out.push({kind:'none',start:0,size:d.size});
-  return out.sort((a,b)=>a.start-b.start);}
+  return out.sort((a,b)=>a.start-b.start||(a.kind==='ext'?-1:b.kind==='ext'?1:0));}
+const keyOf=it=>it.kind==='part'||it.kind==='ext'?it.p.name:it.kind==='free'?'free:'+it.start:'none';
+function flagsOf(p,d){const f=[];if(p.boot)f.push('boot');if(p.role==='logical'||p.role==='extended')f.push(p.role);
+  const names={RequiredPartition:'required',NoBlockIOProtocol:'no block IO',LegacyBIOSBootable:'legacy boot','GUID:60':'read-only','GUID:62':'hidden','GUID:63':'no automount'};
+  (p.attrs||'').split(/\s+/).filter(Boolean).forEach(a=>f.push(names[a]||a));return f.join(', ');}
 function renderDisk(d){
   const box=el('article','disk');box.setAttribute('aria-label',d.name);
   const head=el('div','dhead'),ic=el('div','ico');ic.append(icon(I.disk));
@@ -110,34 +115,42 @@ function renderDisk(d){
   const map=el('div','map');map.setAttribute('role','listbox');map.setAttribute('aria-label','Partitions of '+d.name);
   const tb=el('tbody');
   list.forEach(it=>{
-    const key=it.kind==='part'?it.p.name:it.kind==='free'?'free:'+it.start:'none';
+    const key=keyOf(it);
     const selected=sel[d.name]===key;
+    const pick=()=>{sel[d.name]=key;render();};
+    if(it.kind==='ext'){const p=it.p;const tr=el('tr');tr.setAttribute('aria-selected',selected);tr.onclick=pick;const n=el('td');const sw=el('span','sw');sw.style.setProperty('--c','#3b4a5e');n.append(sw,p.name);
+      tr.append(n,el('td',null,'—'),el('td',null,'—'),el('td',null,size(p.size)),el('td',null,'—'),el('td',null,'Extended'),el('td',null,flagsOf(p,d)||'—'),el('td',null,'holds the logical partitions'));tb.append(tr);return;}
     const seg=el('div','seg'+(it.kind!=='part'?' free':''));seg.setAttribute('role','option');seg.setAttribute('aria-selected',selected);seg.tabIndex=0;
     seg.style.flex=Math.max(it.size/total,0.06)+' 1 0';
     const c=it.kind==='part'?(COLORS[it.p.fstype]||'#6b7a8c'):'transparent';seg.style.setProperty('--c',c);
     if(it.kind==='part'){seg.append(el('i','bar'));if(it.p.fs_size){const u=el('i','use');u.style.width=Math.min(100,it.p.fs_used/it.p.fs_size*100)+'%';seg.append(u);}
       seg.append(el('b',null,it.p.name+(it.p.label?' · '+it.p.label:'')),el('span',null,(FSNAME[it.p.fstype]||it.p.fstype||'no filesystem')+' · '+size(it.size)));}
-    else seg.append(el('b',null,it.kind==='free'?'Unallocated':(d.table?'Empty':'No partition table')),el('span',null,size(it.size)));
+    else seg.append(el('b',null,it.kind==='free'?(it.g.logical?'Unallocated (logical)':'Unallocated'):(d.table?'Empty':'No partition table')),el('span',null,size(it.size)));
     seg.title=seg.textContent;
-    const pick=()=>{sel[d.name]=key;render();};seg.onclick=pick;seg.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
+    seg.onclick=pick;seg.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
     map.append(seg);
     const tr=el('tr');tr.setAttribute('aria-selected',selected);tr.onclick=pick;
-    if(it.kind==='part'){const p=it.p;const name=el('td');const sw=el('span','sw');sw.style.setProperty('--c',c);name.append(sw,p.name);
+    if(it.kind==='part'){const p=it.p;const name=el('td');const sw=el('span','sw');sw.style.setProperty('--c',c);name.append(sw,(p.role==='logical'?'↳ ':'')+p.name);
       const where=p.swap?'swap (active)':p.mounts.join(', ')||(p.persisted?'not mounted (kept at boot: '+p.persisted+')':'—');
-      tr.append(name,el('td',null,FSNAME[p.fstype]||p.fstype||'—'),el('td','wrap',p.label||p.partlabel||'—'),el('td',null,size(p.size)),
-        el('td',null,p.fs_size?size(p.fs_used)+' ('+Math.round(p.fs_used/p.fs_size*100)+'%)':'—'),el('td','wrap',where+(p.persisted&&p.mounts.length?' · at boot':'')));}
-    else{const n=el('td');const sw=el('span','sw');sw.style.setProperty('--c','#2a3647');n.append(sw,it.kind==='free'?'unallocated':'—');tr.append(n,el('td',null,'—'),el('td',null,''),el('td',null,size(it.size)),el('td',null,''),el('td',null,''));}
+      const lab=[p.label,p.partlabel&&p.partlabel!==p.label?'name: '+p.partlabel:''].filter(Boolean).join(' · ');
+      tr.append(name,el('td',null,FSNAME[p.fstype]||p.fstype||'—'),el('td','wrap',lab||'—'),el('td',null,size(p.size)),
+        el('td',null,p.fs_size?size(p.fs_used)+' ('+Math.round(p.fs_used/p.fs_size*100)+'%)':'—'),el('td','wrap',p.type_name||'—'),el('td','wrap',flagsOf(p,d)||'—'),el('td','wrap',where+(p.persisted&&p.mounts.length?' · at boot':'')));}
+    else{const n=el('td');const sw=el('span','sw');sw.style.setProperty('--c','#2a3647');n.append(sw,it.kind==='free'?(it.g.logical?'↳ unallocated':'unallocated'):'—');tr.append(n,el('td',null,'—'),el('td',null,''),el('td',null,size(it.size)),el('td',null,''),el('td',null,''),el('td',null,''),el('td',null,''));}
     tb.append(tr);});
-  const t=el('table'),th=el('thead'),hr=el('tr');['Partition','Filesystem','Label','Size','Used','Mounted at'].forEach(x=>hr.append(el('th',null,x)));th.append(hr);t.append(th,tb);
+  const t=el('table'),th=el('thead'),hr=el('tr');['Partition','Filesystem','Label / name','Size','Used','Type','Flags','Mounted at'].forEach(x=>hr.append(el('th',null,x)));th.append(hr);t.append(th,tb);
   const wrap=el('div','tablewrap');wrap.append(t);
   box.append(map,wrap,actions(d,list));
   return box;}
 function actions(d,list){
   const bar=el('div','acts');const key=sel[d.name];
-  const it=list.find(x=>(x.kind==='part'?x.p.name:x.kind==='free'?'free:'+x.start:'none')===key);
+  const it=list.find(x=>keyOf(x)===key);
   if(d.protected){bar.append(el('span','what','Read-only: this disk is protected.'));return bar;}
   if(!it){bar.append(el('span','what','Select a partition or unallocated space above.'));return bar;}
   if(it.kind==='free'){bar.append(el('span','what','Unallocated '+size(it.size)+':'));const b=btn('New partition…','add');b.onclick=()=>openOp('create',d,null,it.g);bar.append(b);return bar;}
+  if(it.kind==='ext'){const p=it.p;bar.append(el('span','what',p.name+' (extended):'));
+    const hasLogical=d.parts.some(q=>q.role==='logical');
+    const del=btn('Delete…','del','danger');del.disabled=hasLogical;del.title=hasLogical?'Delete the logical partitions inside it first':'';del.onclick=()=>openOp('delete',d,p);
+    const pr=btn('Boot flag…','label');pr.onclick=()=>openOp('props',d,p);bar.append(pr,del);return bar;}
   if(it.kind==='none'){bar.append(el('span','what',d.table?'':'Create a partition table to add partitions.'));return bar;}
   const p=it.p,busy=p.mounts.length>0||p.swap||p.holders.length>0,whole=p===d.whole;
   bar.append(el('span','what',p.name+':'));
@@ -148,6 +161,7 @@ function actions(d,list){
   add('Format…','fmt','format',!busy,unm,'danger');
   if(!whole){add('Resize…','resize','resize',!busy&&!['vfat','exfat','swap'].includes(p.fstype),busy?unm:'Not supported for '+(FSNAME[p.fstype]||p.fstype),'danger');add('Delete…','del','delete',!busy,unm,'danger');}
   add('Label…','label','label',!!p.fstype&&(!busy||p.fstype==='btrfs'),p.fstype?unm:'No filesystem');
+  if(!whole)add('Type and flags…','table','props',!busy,unm);
   add('Check…','check','check',!!p.fstype&&p.fstype!=='swap'&&!busy,p.fstype?unm:'No filesystem');
   return bar;}
 
@@ -166,12 +180,33 @@ function openOp(kind,d,p,gap){
   const what=p?p.name+(p.label?' ('+p.label+')':''):d.name;
   let title='',text='',warn='',info='';
   switch(kind){
-    case 'table':title=`New partition table on ${d.name}`;warn=`Every partition and all data on ${d.name} (${size(d.size)}) will be lost.`;
+    case 'table':title=`New partition table on ${d.name}`;warn=`Every partition and all data on ${d.name} (${d.model||'disk'}, ${size(d.size)}) will be lost`+(d.parts.length?': '+d.parts.filter(q=>q.role!=='extended').map(q=>q.name+' ('+[FSNAME[q.fstype]||q.fstype||'no filesystem',q.label,size(q.size)].filter(Boolean).join(', ')+')').join('; ')+'.':'.')+' The new table is empty: create partitions afterwards.';
       F.table=el('select');[['gpt','GPT (recommended)'],['dos','MBR (old computers, max 4 partitions, 2 TB)']].forEach(([v,l])=>{const o=el('option',null,l);o.value=v;F.table.append(o);});fields.push(field('Type',F.table));break;
     case 'wipe':title=`Wipe ${d.name}`;warn=`The partition table and every filesystem signature on ${d.name} are erased. The data becomes unreadable for normal tools.`;break;
-    case 'create':title=`New partition on ${d.name}`;info=`Free space: ${size(gap.size)}. The partition starts at the beginning of the free space.`;
-      F.size=sizeInput(gap.size);F.fs=fsSelect('ext4');const none=el('option',null,'No filesystem (leave unformatted)');none.value='';F.fs.append(none);F.label=inp({maxLength:32,placeholder:'e.g. data'});
-      fields.push(field('Size',F.size,'At most '+Math.floor(gap.size/MiB)+' MiB.'),field('Filesystem',F.fs),field('Label (optional)',F.label));break;
+    case 'create':{title=`New partition on ${d.name}`;
+      const avail=Math.floor(gap.size/MiB);info=`Free space: ${avail} MiB${gap.logical?' (inside the extended partition)':''}. Partitions are aligned to 1 MiB.`;
+      F.before=inp({type:'number',min:0,max:avail-1,value:0});F.mib=inp({type:'number',min:1,max:avail,value:avail});F.after=inp({type:'number',min:0,max:avail-1,value:0});
+      const sync=src=>{let b=Math.max(0,Math.floor(+F.before.value||0)),m=Math.max(1,Math.floor(+F.mib.value||0)),a=Math.max(0,Math.floor(+F.after.value||0));
+        if(src==='after'){a=Math.min(a,avail-1);m=Math.min(m,avail-a);b=avail-m-a;if(b<0){b=0;m=avail-a;}}
+        else if(src==='before'){b=Math.min(b,avail-1);m=Math.min(m,avail-b);a=avail-b-m;}
+        else{m=Math.min(m,avail-b);a=avail-b-m;}
+        F.before.value=b;F.mib.value=m;F.after.value=a;};
+      F.before.oninput=()=>sync('before');F.mib.oninput=()=>sync('mib');F.after.oninput=()=>sync('after');
+      const row=el('div');row.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:8px';row.append(field('Free space before (MiB)',F.before),field('New size (MiB)',F.mib),field('Free space after (MiB)',F.after));
+      fields.push(row);
+      if(d.table==='dos'){const primaries=d.parts.filter(q=>q.role!=='logical').length,hasExt=d.parts.some(q=>q.role==='extended');
+        F.role=el('select');const opts=gap.logical?[['logical','Logical partition']]:[['primary','Primary partition'],...(hasExt?[]:[['extended','Extended partition (holds logical partitions)']])];
+        opts.forEach(([v,l])=>{const o=el('option',null,l);o.value=v;F.role.append(o);});
+        if(!gap.logical&&primaries>=4){warn='This MBR disk already has 4 primary partitions. Use GPT, or delete one.';}
+        fields.push(field('Create as',F.role));}
+      F.type=el('select');const auto=el('option',null,'Automatic (from the filesystem)');auto.value='';F.type.append(auto);
+      partTypes.filter(t=>(d.table==='gpt'?t.gpt:t.mbr)&&t.name!=='Extended').forEach(t=>{const o=el('option',null,t.name);o.value=d.table==='gpt'?t.gpt:t.mbr;F.type.append(o);});
+      F.fs=fsSelect('ext4');const none=el('option',null,'No filesystem (leave unformatted)');none.value='';F.fs.append(none);F.label=inp({maxLength:32,placeholder:'e.g. data'});
+      const fsField=field('Filesystem',F.fs),labField=field('Filesystem label (optional)',F.label),typeField=field('Partition type',F.type);
+      fields.push(fsField,labField,typeField);
+      if(d.table==='gpt'){F.name=inp({maxLength:36,placeholder:'Optional; shown by other operating systems'});fields.push(field('Partition name (GPT)',F.name));}
+      if(F.role)F.role.onchange=()=>{const ext=F.role.value==='extended';fsField.hidden=labField.hidden=typeField.hidden=ext;};
+      break;}
     case 'delete':title=`Delete ${what}`;warn=`The partition and all data on it are deleted.`;break;
     case 'format':title=`Format ${what}`;warn=`All data on ${p.name} (${size(p.size)}) will be erased.`;F.fs=fsSelect(p.fstype==='vfat'||COLORS[p.fstype]?p.fstype:'ext4');F.label=inp({maxLength:32,value:p.label||''});
       fields.push(field('Filesystem',F.fs),field('Label (optional)',F.label));break;
@@ -179,6 +214,17 @@ function openOp(kind,d,p,gap){
       title=`Resize ${what}`;warn='Back up important data first. Shrinking stops before anything is changed if the data does not fit.';
       info=`Now ${Math.round(p.size/MiB)} MiB. At most ${Math.floor(max/MiB)} MiB (up to the next partition or the end of the disk).`+(p.fstype==='xfs'?' XFS can only grow.':'')+(p.fs_used?` ${size(p.fs_used)} used.`:'');
       F.size=sizeInput(p.size);fields.push(field('New size',F.size));break;}
+    case 'props':{title=`Type and flags of ${p.name}`;
+      if(p.role!=='extended'){F.type=el('select');partTypes.filter(t=>(d.table==='gpt'?t.gpt:t.mbr)&&t.name!=='Extended').forEach(t=>{const o=el('option',null,t.name);o.value=d.table==='gpt'?t.gpt:t.mbr;F.type.append(o);});
+        const cur=p.type||'';if(![...F.type.options].some(o=>o.value.toLowerCase()===cur.toLowerCase())){const o=el('option',null,p.type_name||cur);o.value=cur;F.type.append(o);}
+        F.type.value=[...F.type.options].find(o=>o.value.toLowerCase()===cur.toLowerCase())?.value??'';
+        fields.push(field('Partition type',F.type,'Tells operating systems what is on it; the data is not changed.'));}
+      if(d.table==='gpt'){F.name=inp({maxLength:36,value:p.partlabel||''});fields.push(field('Partition name',F.name));
+        const have=(p.attrs||'').split(/\s+/);F.attrs=[];
+        for(const [v,l] of [['LegacyBIOSBootable','Legacy BIOS bootable (old BIOS computers boot from it)'],['RequiredPartition','Required (system partition; tools should not delete it)'],['NoBlockIOProtocol','No block IO protocol (UEFI firmware ignores it)'],['GUID:62','Hidden (Windows)'],['GUID:60','Read-only (Windows)'],['GUID:63','No drive letter / no automount (Windows)']]){
+          const [lb,c]=chk(l,have.includes(v));c.value=v;F.attrs.push(c);fields.push(lb);}}
+      else{const [lb,c]=chk('Bootable (active): old BIOS computers boot from this partition',p.boot);F.boot=c;fields.push(lb);info='Only one partition can be bootable; marking this one clears the others.';}
+      break;}
     case 'label':title=`Label of ${what}`;F.label=inp({maxLength:32,value:p.label||''});fields.push(field('Label',F.label,p.fstype==='vfat'?'FAT32 labels are uppercase, at most 11 characters.':''));break;
     case 'check':{title=`Check ${what}`;info='A read-only check reports problems without changing anything. A repair fixes them.';const [l,c]=chk('Repair problems that are found',false);F.repair=c;if(p.fstype!=='btrfs')fields.push(l);else info+=' Btrfs repair is only offered over SSH.';break;}
     case 'mount':{title=`Mount ${what}`;const base=(p.label||'disk-'+p.name).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32)||'disk';
@@ -195,7 +241,7 @@ function openOp(kind,d,p,gap){
   $('dkDialog').classList.remove('wide');
   $('dkDlgTitle').textContent=title;$('dkDlgText').textContent=text;$('dkDlgFields').replaceChildren(...fields);$('dkDlgFields').hidden=false;
   $('dkDlgSteps').hidden=true;$('dkDlgOut').hidden=true;$('dkDlgErr').textContent='';$('dkDlgErr').className='err';
-  $('dkDlgGo').hidden=false;$('dkDlgGo').disabled=false;$('dkDlgGo').textContent={table:'Create table',wipe:'Wipe',create:'Create',delete:'Delete',format:'Format',resize:'Resize',label:'Save',check:'Check',mount:'Mount',unmount:'Unmount'}[kind];
+  $('dkDlgGo').hidden=false;$('dkDlgGo').disabled=false;$('dkDlgGo').textContent={props:'Save',table:'Create table',wipe:'Wipe',create:'Create',delete:'Delete',format:'Format',resize:'Resize',label:'Save',check:'Check',mount:'Mount',unmount:'Unmount'}[kind];
   $('dkDlgGo').className='save'+(destroys?' danger':'');$('dkDlgCancel').textContent='Cancel';
   $('dkDialog').showModal();(F.confirm&&!F.table&&!F.fs&&!F.size?F.confirm:$('dkDlgFields').querySelector('input,select'))?.focus();}
 $('dkDlgCancel').onclick=()=>$('dkDialog').close();
@@ -207,7 +253,13 @@ $('dkDlgForm').onsubmit=async e=>{
   if(F.confirm)body.confirm=F.confirm.value.trim();
   if(F.confirm&&body.confirm!==d.name){$('dkDlgErr').textContent=`Type ${d.name} to confirm.`;return;}
   if(kind==='table')body.table=F.table.value;
-  if(kind==='create'){body.device=d.name;body.start=gap.start;body.size=Math.min(F.size.bytes(),Math.floor(gap.size/MiB)*MiB);body.fstype=F.fs.value;body.label=F.label.value.trim();}
+  if(kind==='create'){body.device=d.name;const b=Math.max(0,Math.floor(+F.before.value||0)),m=Math.floor(+F.mib.value||0);
+    if(m<1||b+m>Math.floor(gap.size/MiB)){$('dkDlgErr').textContent='The partition does not fit in the free space.';return;}
+    body.start=gap.start+b*MiB;body.size=m*MiB;
+    if(F.role)body.role=F.role.value;
+    if(body.role!=='extended'){body.fstype=F.fs.value;body.label=F.label.value.trim();body.part_type=F.type.value;}
+    if(F.name)body.name=F.name.value.trim();}
+  if(kind==='props'){if(F.type)body.part_type=F.type.value;if(F.name)body.name=F.name.value.trim();if(F.attrs)body.attrs=F.attrs.filter(c=>c.checked).map(c=>c.value);if(F.boot)body.boot=F.boot.checked;}
   if(kind==='format'){body.fstype=F.fs.value;body.label=F.label.value.trim();}
   if(kind==='resize')body.size=F.size.bytes();
   if(kind==='label')body.label=F.label.value.trim();

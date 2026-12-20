@@ -259,7 +259,8 @@ def container_networks():
 # ----------------------------------------------------------------- disks ---
 DISK_NAME = _re.compile(r"^(sd[a-z]{1,3}|vd[a-z]{1,3}|xvd[a-z]{1,3}|hd[a-z]|nvme[0-9]{1,3}n[0-9]{1,3}|mmcblk[0-9]{1,3}|loop[0-9]{1,3})$")
 DISK_FIELDS = {"kind": str, "device": str, "table": str, "start": int, "size": int, "fstype": str, "label": str,
-               "dir": str, "persist": bool, "read_only": bool, "repair": bool, "forget": bool, "confirm": str, "password": str}
+               "dir": str, "persist": bool, "read_only": bool, "repair": bool, "forget": bool, "confirm": str, "password": str,
+               "part_type": str, "name": str, "role": str, "boot": bool, "attrs": list}
 
 
 @app.get("/v1/disks")
@@ -293,6 +294,8 @@ async def disk_op(request: Request):
             if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
                 return fail(400, "Invalid " + key + ".")
             if kind is not int and not isinstance(value, kind):
+                return fail(400, "Invalid " + key + ".")
+            if kind is list and (len(value) > 8 or not all(isinstance(x, str) and len(x) <= 40 for x in value)):
                 return fail(400, "Invalid " + key + ".")
             body[key] = value
     if not isinstance(body.get("password"), str):

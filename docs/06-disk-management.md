@@ -20,21 +20,24 @@ It needs the **core** component from the same revision or newer, which installs 
 | Safe shrinking | Shrinking always shrinks the filesystem first. If the data does not fit, the operation stops and nothing is changed. |
 | Checked twice | The server re-reads the disks and re-checks every rule when you press Apply, whatever the page showed. One disk operation runs at a time. |
 
-The page never moves partitions or copies them; for that, use GParted from a live USB.
+The page never moves partitions or copies them, and never changes alignment (always 1 MiB, right for every current disk); for that, use GParted from a live USB.
+
+**MBR limits:** an MBR disk has at most 4 primary partitions. For more, make the fourth an **extended** partition and create **logical** partitions inside it (each needs 1 MiB before it, which the page leaves automatically). GPT has no such limits.
 
 ## Using the page
 
-Each disk shows a map of its partitions and unallocated space (the coloured bar is the filesystem type, the shaded part the space used), and a table with filesystem, label, size, usage and mount point. **Select** a partition or unallocated space in the map or table to see what you can do with it.
+Each disk shows a map of its partitions and unallocated space (the coloured bar is the filesystem type, the shaded part the space used), and a table with filesystem, label and GPT name, size, usage, partition type, flags and mount point. On MBR disks the extended partition is listed with its logical partitions (↳) and the free space inside it. **Select** a partition or unallocated space in the map or table to see what you can do with it.
 
 | Action | Where | Notes |
 | --- | --- | --- |
 | **Health** | Every disk | SMART status, temperature, hours powered on, NVMe wear, and the ATA attribute table (failing attributes in red). Many USB adapters hide SMART data. |
-| **New partition table…** | Disk | GPT (recommended) or MBR (old computers; at most 4 partitions and 2 TB). Erases everything on the disk. |
+| **New partition table…** | Disk | GPT (recommended) or MBR (old computers; disks up to 2 TB). The dialog lists every partition that will be lost. Erases everything on the disk. |
 | **Wipe…** | Disk | Erases the partition table and every filesystem signature (`wipefs`). The data blocks are not overwritten, but normal tools no longer find anything. |
-| **New partition…** | Unallocated space | Size in MiB or GiB, optional filesystem and label. Starts at the beginning of the free space, aligned to 1 MiB. |
+| **New partition…** | Unallocated space | **Free space before**, **new size** and **free space after** in MiB (change one, the others follow), always aligned to 1 MiB. **Create as** primary, extended or logical (MBR only). **Partition type** (automatic from the filesystem, or Linux filesystem/swap/LVM/RAID/home/root, EFI System, BIOS boot, Microsoft basic data/reserved, Windows recovery, Apple, FreeBSD…), **partition name** (GPT), filesystem (or none) and filesystem label. |
+| **Type and flags…** | Partition | Change the partition type and GPT name, and the flags: on GPT *Legacy BIOS bootable*, *Required*, *No block IO protocol*, and Windows' *Hidden*, *Read-only*, *No automount*; on MBR the *Bootable* (active) flag, which only one partition can have. The data is not changed. |
 | **Format…** | Partition | ext4 (recommended for Linux, Docker and VMs), XFS, Btrfs, exFAT (Windows/macOS), NTFS (Windows), FAT32 (anything; max 4 GB per file), swap. Sets the matching partition type. |
 | **Resize…** | Partition | Grow into the free space directly after it, or shrink. ext4, NTFS and Btrfs grow and shrink; XFS only grows; FAT32 and exFAT cannot be resized here. |
-| **Delete…** | Partition | Deletes the partition and its filesystem signature. |
+| **Delete…** | Partition | Deletes the partition and its filesystem signature. An extended partition can be deleted once its logical partitions are gone. |
 | **Label…** | Partition | The filesystem label (FAT32 labels are uppercase, at most 11 characters). |
 | **Check…** | Partition | Read-only check, or check and repair (`e2fsck`, `fsck.vfat`, `fsck.exfat`, `xfs_repair`, `ntfsfix`). Btrfs is checked read-only; repair it over SSH only after a backup. The command output is shown. |
 | **Mount…** | Partition | Mounts at `/mnt/<folder>`. **Mount it again at every boot** adds a line to `/etc/fstab` (marked `# valkyrie-disks`) and saves it to the boot USB. NTFS uses the kernel's `ntfs3` driver. |
@@ -82,4 +85,4 @@ Logs: `/var/log/valkyrie-agent.log`. The previous `/etc/fstab` is kept as `/etc/
 
 ## What was tested
 
-Every operation (tables, all seven filesystems, create, delete, grow and shrink for ext4/NTFS/Btrfs, XFS grow, a shrink that does not fit, labels, checks and repairs, mount at boot, unmount, wipe) runs automatically on throw-away loop devices in the [System Agent workflow](../.github/workflows/system-agent.yml), and was tested through the dashboard on loop devices. Real USB/SATA/NVMe hardware, SMART on real disks and a reboot with a kept mount still need a check on your server.
+Every operation (GPT and MBR tables, all seven filesystems, create with partition types and names, primary/extended/logical partitions including gaps in the numbering, boot and GPT flags, delete, grow and shrink for ext4/NTFS/Btrfs, XFS grow, a shrink that does not fit, labels, checks and repairs, mount at boot, unmount, wipe) runs automatically on throw-away loop devices in the [System Agent workflow](../.github/workflows/system-agent.yml), and was tested through the dashboard on loop devices. Real USB/SATA/NVMe hardware, SMART on real disks and a reboot with a kept mount still need a check on your server.

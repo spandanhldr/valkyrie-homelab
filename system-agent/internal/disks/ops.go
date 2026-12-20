@@ -30,6 +30,12 @@ type Op struct {
 	Repair   bool   `json:"repair"`
 	Forget   bool   `json:"forget"`
 	Confirm  string `json:"confirm"`
+	// Partition table details (create, props).
+	PartType string   `json:"part_type"` // GPT GUID or MBR code; "" = chosen from the filesystem
+	Name     string   `json:"name"`      // GPT partition name
+	Role     string   `json:"role"`      // MBR: primary, extended or logical
+	Attrs    []string `json:"attrs"`     // GPT attributes (props)
+	Boot     bool     `json:"boot"`      // MBR active flag (props)
 }
 
 var (
@@ -37,6 +43,10 @@ var (
 	destroys  = map[string]bool{"table": true, "delete": true, "resize": true, "format": true, "wipe": true}
 	dirRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	labelRE   = regexp.MustCompile(`^[A-Za-z0-9 _.-]{0,32}$`)
+	nameRE    = regexp.MustCompile(`^[A-Za-z0-9 _.()+-]{0,36}$`)
+	guidRE    = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
+	mbrRE     = regexp.MustCompile(`^[0-9A-Fa-f]{1,2}$`)
+	gptAttrs  = map[string]bool{"RequiredPartition": true, "NoBlockIOProtocol": true, "LegacyBIOSBootable": true, "GUID:60": true, "GUID:62": true, "GUID:63": true}
 	errFriend = func(msg string) error { return &Refused{msg} }
 )
 
@@ -145,6 +155,13 @@ func find(disks []Disk, name string) (target, bool) {
 	return target{}, false
 }
 
+func validType(t, table string) bool {
+	if table == "gpt" {
+		return guidRE.MatchString(t)
+	}
+	return mbrRE.MatchString(t) && !IsExtended(t) && strings.Trim(t, "0") != ""
+}
+
 // Check validates an operation against the current state of the disks.
 func Check(disks []Disk, op *Op) (target, error) {
 	if !ValidDevice(op.Device) {
@@ -162,6 +179,9 @@ func Check(disks []Disk, op *Op) (target, error) {
 		return t, errFriend(fmt.Sprintf("Type the disk name %q to confirm.", d.Name))
 	}
 	mounted := func(p *Part) bool { return p != nil && (len(p.Mounts) > 0 || p.Swap || len(p.Holders) > 0) }
+	if t.part != nil && t.part.Role == "extended" && op.Kind != "delete" && op.Kind != "props" {
+		return t, errFriend(t.part.Name + " is an extended partition: a container for logical partitions.")
+	}
 	needPart := func() error {
 		if t.part == nil {
 			return errFriend("Choose a partition.")
@@ -186,27 +206,75 @@ func Check(disks []Disk, op *Op) (target, error) {
 		if d.Table == "" {
 			return t, errFriend("Create a partition table first.")
 		}
-		if d.Table == "dos" && len(d.Parts) >= 4 {
-			return t, errFriend("An MBR disk holds at most 4 partitions; use GPT for more.")
-		}
 		if op.FSType != "" && !FSTypes[op.FSType] {
 			return t, errFriend("Unknown filesystem.")
 		}
 		if op.Start%MiB != 0 || op.Size < MiB || op.Size%MiB != 0 {
 			return t, errFriend("Sizes are in whole MiB.")
 		}
+		if op.PartType != "" && !validType(op.PartType, d.Table) {
+			return t, errFriend("Unknown partition type.")
+		}
+		if !nameRE.MatchString(op.Name) || (op.Name != "" && d.Table != "gpt") {
+			return t, errFriend("Partition name: up to 36 letters, digits, spaces and . _ - ( ) + (GPT only).")
+		}
+		logical := false
+		if d.Table == "dos" {
+			primaries, ext := 0, false
+			for _, q := range d.Parts {
+				if q.Role != "logical" {
+					primaries++
+				}
+				if q.Role == "extended" {
+					ext = true
+				}
+			}
+			switch op.Role {
+			case "", "primary":
+				op.Role = "primary"
+			case "extended":
+				if ext {
+					return t, errFriend("There is already an extended partition.")
+				}
+				if op.FSType != "" || op.PartType != "" {
+					return t, errFriend("An extended partition holds no filesystem.")
+				}
+			case "logical":
+				if !ext {
+					return t, errFriend("Create an extended partition first.")
+				}
+				logical = true
+			default:
+				return t, errFriend("Choose primary, extended or logical.")
+			}
+			if !logical && primaries >= 4 {
+				return t, errFriend("An MBR disk holds at most 4 primary partitions. Use an extended partition with logical ones, or GPT.")
+			}
+		} else if op.Role != "" {
+			return t, errFriend("Primary, extended and logical exist only on MBR disks.")
+		}
 		fits := false
 		for _, g := range d.Free {
-			if op.Start >= g.Start && op.Start+op.Size <= g.Start+g.Size {
+			if g.Logical == logical && op.Start >= g.Start && op.Start+op.Size <= g.Start+g.Size {
 				fits = true
 			}
 		}
 		if !fits {
+			if logical {
+				return t, errFriend("A logical partition must fit in the free space inside the extended partition.")
+			}
 			return t, errFriend("The new partition does not fit in the free space.")
 		}
 	case "delete":
 		if err := needPart(); err != nil || t.part == d.Whole {
 			return t, errFriend("Choose a partition.")
+		}
+		if t.part.Role == "extended" {
+			for _, q := range d.Parts {
+				if q.Role == "logical" {
+					return t, errFriend("Delete the logical partitions inside it first.")
+				}
+			}
 		}
 		if mounted(t.part) {
 			return t, errFriend("Unmount " + t.part.Name + " first.")
@@ -226,8 +294,20 @@ func Check(disks []Disk, op *Op) (target, error) {
 			max -= 33 * int64(d.Sector)
 		}
 		for _, p := range d.Parts {
-			if p.Start > t.part.Start && p.Start-t.part.Start < max {
-				max = p.Start - t.part.Start
+			limit := p.Start
+			if t.part.Role == "logical" && p.Role == "logical" {
+				limit -= MiB // the next logical partition's boot record
+			}
+			if t.part.Role == "logical" && p.Role == "extended" {
+				limit = p.Start + p.Size
+				if limit <= t.part.Start {
+					continue
+				}
+			} else if p.Start <= t.part.Start {
+				continue
+			}
+			if limit-t.part.Start < max {
+				max = limit - t.part.Start
 			}
 		}
 		if op.Size > max {
@@ -252,6 +332,30 @@ func Check(disks []Disk, op *Op) (target, error) {
 		}
 		if !FSTypes[op.FSType] {
 			return t, errFriend("Choose a filesystem.")
+		}
+	case "props":
+		if err := needPart(); err != nil || t.part == d.Whole {
+			return t, errFriend("Choose a partition.")
+		}
+		if mounted(t.part) {
+			return t, errFriend("Unmount " + t.part.Name + " first.")
+		}
+		if op.PartType != "" && (t.part.Role == "extended" || !validType(op.PartType, d.Table)) {
+			return t, errFriend("Unknown partition type.")
+		}
+		if d.Table != "gpt" && (op.Name != "" || len(op.Attrs) > 0) {
+			return t, errFriend("Names and these flags exist only on GPT disks.")
+		}
+		if d.Table == "gpt" && op.Boot {
+			return t, errFriend("On GPT disks use the Legacy BIOS bootable flag.")
+		}
+		if !nameRE.MatchString(op.Name) {
+			return t, errFriend("Partition name: up to 36 letters, digits, spaces and . _ - ( ) +.")
+		}
+		for _, a := range op.Attrs {
+			if !gptAttrs[a] {
+				return t, errFriend("Unknown flag.")
+			}
 		}
 	case "label", "check":
 		if err := needPart(); err != nil {
@@ -362,10 +466,59 @@ func typeFor(fs, table string) string {
 }
 
 // reread makes the kernel (and mdev) show the new partition layout.
+// reread tells the kernel about the new partition table: it compares the table with the
+// partitions the kernel knows and adds, updates or removes each one by number (a whole-disk
+// re-read fails while anything on the disk is in use, and partx -u stops at the first gap
+// in the numbering).
 func (m *Manager) reread(ctx context.Context, d *Disk) {
-	_ = m.run(ctx, "", []int{1}, "partx", "-u", d.Path)
+	table := map[int]bool{}
+	entries, sector := ReadTable(ctx, d.Path)
+	if sector == 0 {
+		// No table (wiped) or it could not be read: only add and update, never remove here.
+		_ = exec.CommandContext(ctx, "partx", "-a", d.Path).Run()
+		_ = exec.CommandContext(ctx, "mdev", "-s").Run()
+		return
+	}
+	for _, e := range entries {
+		if n := trailingNumber(e.Node); n > 0 {
+			table[n] = true
+		}
+	}
+	kernel := map[int]bool{}
+	subs, _ := os.ReadDir(filepath.Join(SysBlock, d.Name))
+	for _, sub := range subs {
+		if n := readInt(filepath.Join(SysBlock, d.Name, sub.Name(), "partition")); n > 0 {
+			kernel[int(n)] = true
+		}
+	}
+	px := func(action string, n int) {
+		c, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(c, "partx", action, "--nr", strconv.Itoa(n), d.Path).Run()
+	}
+	for n := range kernel {
+		if !table[n] {
+			px("-d", n)
+		}
+	}
+	for n := range table {
+		if kernel[n] {
+			px("-u", n)
+		} else {
+			px("-a", n)
+		}
+	}
 	_ = exec.CommandContext(ctx, "mdev", "-s").Run()
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond)
+}
+
+func trailingNumber(s string) int {
+	i := len(s)
+	for i > 0 && s[i-1] >= '0' && s[i-1] <= '9' {
+		i--
+	}
+	n, _ := strconv.Atoi(s[i:])
+	return n
 }
 
 // waitNode waits up to 5 seconds for a device file to (re)appear.
@@ -403,12 +556,21 @@ func (m *Manager) do(ctx context.Context, t target, op Op) error {
 		if err := m.run(ctx, "", nil, "wipefs", "-a", d.Path); err != nil {
 			return err
 		}
-		m.reread(ctx, d)
+		// The disk has no table now: remove its partitions from the kernel (none is in use).
+		_ = m.run(ctx, "", []int{1}, "partx", "-d", d.Path)
+		_ = exec.CommandContext(ctx, "mdev", "-s").Run()
 	case "create":
 		m.step("Creating a %d MiB partition on %s", op.Size/MiB, d.Name)
-		line := fmt.Sprintf("start=%s, size=%s, type=%s", sectors(op.Start, d), sectors(op.Size, d), typeFor(op.FSType, d.Table))
-		if d.Table == "gpt" && op.Label != "" {
-			line += fmt.Sprintf(`, name="%s"`, op.Label)
+		typ := op.PartType
+		if typ == "" {
+			typ = typeFor(op.FSType, d.Table)
+		}
+		if op.Role == "extended" {
+			typ = "5"
+		}
+		line := fmt.Sprintf("start=%s, size=%s, type=%s", sectors(op.Start, d), sectors(op.Size, d), typ)
+		if d.Table == "gpt" && op.Name != "" {
+			line += fmt.Sprintf(`, name="%s"`, op.Name)
 		}
 		before := map[int]bool{}
 		for _, part := range d.Parts {
@@ -421,12 +583,23 @@ func (m *Manager) do(ctx context.Context, t target, op Op) error {
 		if op.FSType == "" {
 			return nil
 		}
-		disks, _ := Scan(ctx)
+		// The kernel can take a few seconds to show a new partition (logical ones, USB disks).
 		var created *Part
-		if t2, ok := find(disks, d.Name); ok {
-			for i := range t2.disk.Parts {
-				if q := &t2.disk.Parts[i]; !before[q.Number] && q.Start == op.Start {
-					created = q
+		for try := 0; try < 20 && created == nil; try++ {
+			if try > 0 {
+				time.Sleep(500 * time.Millisecond)
+				if try%4 == 0 {
+					m.reread(ctx, d)
+				}
+			}
+			disks, _ := Scan(ctx)
+			if t2, ok := find(disks, d.Name); ok {
+				for i := range t2.disk.Parts {
+					if q := &t2.disk.Parts[i]; !before[q.Number] && q.Start == op.Start {
+						if _, err := os.Stat(q.Path); err == nil {
+							created = q
+						}
+					}
 				}
 			}
 		}
@@ -455,6 +628,42 @@ func (m *Manager) do(ctx context.Context, t target, op Op) error {
 		return m.format(ctx, p.Path, op.FSType, op.Label)
 	case "resize":
 		return m.resize(ctx, d, p, op.Size)
+	case "props":
+		n := strconv.Itoa(p.Number)
+		if op.PartType != "" && !strings.EqualFold(op.PartType, p.Type) {
+			m.step("Setting the type of %s to %s", p.Name, TypeName(op.PartType))
+			if err := m.run(ctx, "", nil, "sfdisk", "-q", "--no-reread", "--part-type", d.Path, n, op.PartType); err != nil {
+				return err
+			}
+		}
+		if d.Table == "gpt" {
+			if op.Name != p.PartLabel {
+				m.step("Naming %s “%s”", p.Name, op.Name)
+				if err := m.run(ctx, "", nil, "sfdisk", "-q", "--no-reread", "--part-label", d.Path, n, op.Name); err != nil {
+					return err
+				}
+			}
+			attrs := strings.Join(op.Attrs, " ")
+			if attrs != p.Attrs {
+				m.step("Setting the flags of %s", p.Name)
+				if err := m.run(ctx, "", nil, "sfdisk", "-q", "--no-reread", "--part-attrs", d.Path, n, attrs); err != nil {
+					return err
+				}
+			}
+		} else if op.Boot != p.Boot {
+			which := n
+			if !op.Boot {
+				which = "-"
+			}
+			m.step(map[bool]string{true: "Marking %s bootable", false: "Removing the boot flag of %s"}[op.Boot], p.Name)
+			if err := m.run(ctx, "", nil, "sfdisk", "-q", "--no-reread", "--activate", d.Path, which); err != nil {
+				return err
+			}
+		}
+		m.reread(ctx, d)
+		if !waitNode(ctx, p.Path) {
+			return errors.New(p.Name + " did not come back; reconnect the disk or reboot.")
+		}
 	case "label":
 		m.step("Setting the label of %s", p.Name)
 		return m.label(ctx, p, op.Label)

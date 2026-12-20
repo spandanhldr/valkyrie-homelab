@@ -136,6 +136,10 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.post('/v1/disks/op', json={'kind': 'create', 'size': '5', 'password': 'right'}).status_code, 400)
             self.assertEqual(c.post('/v1/disks/op', json={'kind': 'create', 'size': True, 'password': 'right'}).status_code, 400)
             self.assertEqual(c.post('/v1/disks/op', json={'kind': 'mount'}).status_code, 400)
+            c.post('/v1/disks/op', json={'kind': 'props', 'device': 'sdb1', 'attrs': ['LegacyBIOSBootable'], 'name': 'Boot', 'part_type': 'EF', 'boot': False, 'password': 'right'})
+            self.assertEqual(sent[-1]['attrs'], ['LegacyBIOSBootable'])
+            self.assertEqual(c.post('/v1/disks/op', json={'kind': 'props', 'attrs': [1], 'password': 'right'}).status_code, 400)
+            self.assertEqual(c.post('/v1/disks/op', json={'kind': 'props', 'attrs': 'x', 'password': 'right'}).status_code, 400)
             self.assertFalse(c.get('/v1/disks/job').json()['running'])
 
     def test_file_ops_and_tickets(self):

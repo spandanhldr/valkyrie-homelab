@@ -43,7 +43,8 @@ VMS = {'vms': [{'name': 'win11', 'network': {'forwards': [{'proto': 'tcp', 'host
 
 class AppsTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Logo downloads started by earlier tests may still finish in the background.
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.patches = [patch.object(settings, 'STATE', Path(self.tmp.name)), patch.object(apps, '_get', side_effect=fake_get)]
         for p in self.patches:
             p.start()

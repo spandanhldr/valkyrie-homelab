@@ -55,6 +55,7 @@ func fakeSys(t *testing.T) {
 	os.WriteFile(Swaps, []byte("Filename Type Size Used Priority\n"), 0o644)
 	Fstab = filepath.Join(root, "fstab")
 	os.WriteFile(Fstab, []byte("/dev/cdrom /media/cdrom iso9660 noauto,ro 0 0\nUUID=u-sdb1 /mnt/ssd ext4 defaults,nofail 0 2\n"), 0o644)
+	ReadTable = func(context.Context, string) ([]TableEntry, int) { return nil, 512 }
 	Probe = func(_ context.Context, p string) map[string]string {
 		return map[string]map[string]string{
 			"/dev/sda":  {"PTTYPE": "dos"},
@@ -173,12 +174,31 @@ func TestFstab(t *testing.T) {
 // TestLoopDevices runs every operation on two virtual disks. It needs root and the
 // disk tools: VALKYRIE_DISK_INTEGRATION=1 go test ./internal/disks/ -run Loop -v
 func TestLoopDevices(t *testing.T) {
+	loopTest(t, "3G", testEverything)
+}
+
+func TestLoopTablesAndFlags(t *testing.T) {
+	loopTest(t, "2G", testTablesAndFlags)
+}
+
+type loopKit struct {
+	loop    string
+	run     func(Op) Job
+	refused func(Op, string)
+	disk    func() Disk
+	p       func(int) Part
+	m       *Manager
+}
+
+func loopTest(t *testing.T, size string, body func(*testing.T, loopKit)) {
 	if os.Getenv("VALKYRIE_DISK_INTEGRATION") != "1" || os.Geteuid() != 0 {
 		t.Skip("set VALKYRIE_DISK_INTEGRATION=1 and run as root")
 	}
+	ReadTable, Probe = realReadTable, realProbe
+	SysBlock, MountInfo, Swaps = "/sys/block", "/proc/self/mountinfo", "/proc/swaps"
 	dir := t.TempDir()
 	img := filepath.Join(dir, "disk.img")
-	exec.Command("truncate", "-s", "3G", img).Run()
+	exec.Command("truncate", "-s", size, img).Run()
 	out, err := exec.Command("losetup", "-fP", "--show", img).Output()
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +238,19 @@ func TestLoopDevices(t *testing.T) {
 		t.Fatal("loop disk missing")
 		return Disk{}
 	}
+	p := func(i int) Part { return disk().Parts[i] }
+	refused := func(op Op, want string) {
+		t.Helper()
+		if err := m.Start(ctx, op); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%+v: got %v, want %q", op, err, want)
+		}
+	}
+	body(t, loopKit{loop, run, refused, disk, p, m})
+}
+
+func testEverything(t *testing.T, k loopKit) {
+	loop, run, refused, disk, p, m := k.loop, k.run, k.refused, k.disk, k.p, k.m
+	ctx := context.Background()
 	run(Op{Kind: "table", Device: loop, Table: "gpt", Confirm: loop})
 	if d := disk(); d.Table != "gpt" || len(d.Parts) != 0 || len(d.Free) != 1 {
 		t.Fatalf("%+v", d)
@@ -234,13 +267,6 @@ func TestLoopDevices(t *testing.T) {
 	for i, fs := range fsList {
 		if d.Parts[i].FSType != fs || d.Parts[i].Size != 400*MiB {
 			t.Errorf("part %d: %+v", i, d.Parts[i])
-		}
-	}
-	p := func(i int) Part { return disk().Parts[i] }
-	refused := func(op Op, want string) {
-		t.Helper()
-		if err := m.Start(ctx, op); err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("%+v: got %v, want %q", op, err, want)
 		}
 	}
 	// Layout: ext4, ntfs, xfs, btrfs, vfat, exfat, then free space.
@@ -326,4 +352,102 @@ func TestLoopDevices(t *testing.T) {
 	if d := disk(); d.Table != "" || len(d.Parts) != 0 || d.Whole != nil {
 		t.Fatalf("wipe %+v", d)
 	}
+}
+
+func testTablesAndFlags(t *testing.T, k loopKit) {
+	loop, run, refused, disk, p := k.loop, k.run, k.refused, k.disk, k.p
+	// MBR: three primaries, an extended partition, logical partitions inside it.
+	run(Op{Kind: "table", Device: loop, Table: "dos", Confirm: loop})
+	for i := 0; i < 3; i++ {
+		run(Op{Kind: "create", Device: loop, Start: disk().Free[0].Start, Size: 200 * MiB, FSType: "ext4"})
+	}
+	g := disk().Free[0]
+	refused(Op{Kind: "create", Device: loop, Start: g.Start, Size: MiB, Role: "logical"}, "extended partition first")
+	refused(Op{Kind: "create", Device: loop, Start: g.Start, Size: 100 * MiB, Role: "extended", FSType: "ext4"}, "holds no filesystem")
+	run(Op{Kind: "create", Device: loop, Start: g.Start, Size: g.Size, Role: "extended"})
+	d := disk()
+	if len(d.Parts) != 4 || d.Parts[3].Role != "extended" || d.Parts[3].Size != g.Size || d.Parts[3].TypeName != "Extended" {
+		t.Fatalf("extended %+v", d.Parts)
+	}
+	var lg Gap
+	for _, x := range d.Free {
+		if x.Logical {
+			lg = x
+		}
+	}
+	if lg.Size == 0 || lg.Start != g.Start+MiB {
+		t.Fatalf("logical free space %+v", d.Free)
+	}
+	run(Op{Kind: "create", Device: loop, Start: lg.Start, Size: 300 * MiB, FSType: "xfs", Role: "logical"})
+	for _, x := range disk().Free {
+		if x.Logical {
+			lg = x
+		}
+	}
+	run(Op{Kind: "create", Device: loop, Start: lg.Start, Size: 200 * MiB, FSType: "vfat", Role: "logical"})
+	d = disk()
+	if len(d.Parts) != 6 || d.Parts[4].Role != "logical" || d.Parts[4].Number != 5 || d.Parts[4].FSType != "xfs" || d.Parts[5].FSType != "vfat" || d.Parts[5].Number != 6 {
+		t.Fatalf("logical %+v", d.Parts)
+	}
+	refused(Op{Kind: "create", Device: loop, Start: lg.Start, Size: MiB, Role: "primary"}, "at most 4 primary")
+	// Gaps in the numbering (no partition 3) must not hide new partitions from the kernel.
+	run(Op{Kind: "delete", Device: d.Parts[2].Name, Confirm: loop})
+	for _, x := range disk().Free {
+		if x.Logical {
+			lg = x
+		}
+	}
+	run(Op{Kind: "create", Device: loop, Start: lg.Start, Size: 50 * MiB, FSType: "exfat", Role: "logical", Label: "gap"})
+	if q := disk().Parts; len(q) != 6 || q[5].Label != "gap" || q[5].Number != 7 {
+		t.Fatalf("after gap %+v", q)
+	}
+	run(Op{Kind: "delete", Device: disk().Parts[5].Name, Confirm: loop})
+	run(Op{Kind: "create", Device: loop, Start: disk().Free[0].Start, Size: 200 * MiB, FSType: "ext4"})
+	d = disk()
+	refused(Op{Kind: "delete", Device: d.Parts[3].Name, Confirm: loop}, "logical partitions inside it first")
+	refused(Op{Kind: "format", Device: d.Parts[3].Name, FSType: "ext4", Confirm: loop}, "extended partition")
+	// A logical partition grows up to the end of the extended one only.
+	ext := d.Parts[3]
+	refused(Op{Kind: "resize", Device: d.Parts[5].Name, Size: ext.Start + ext.Size - d.Parts[5].Start + MiB, Confirm: loop}, "At most")
+	// Boot flag (MBR) and partition type.
+	run(Op{Kind: "props", Device: p(1).Name, Boot: true, PartType: "7"})
+	if q := p(1); !q.Boot || q.TypeName != "Microsoft basic data (NTFS, exFAT)" {
+		t.Fatalf("boot %+v", q)
+	}
+	run(Op{Kind: "props", Device: p(0).Name, Boot: true})
+	if !p(0).Boot || p(1).Boot {
+		t.Fatal("only one partition may be bootable")
+	}
+	run(Op{Kind: "props", Device: p(0).Name, Boot: false})
+	if p(0).Boot {
+		t.Fatal("boot flag not cleared")
+	}
+	refused(Op{Kind: "props", Device: p(0).Name, PartType: "5"}, "Unknown partition type")
+	refused(Op{Kind: "props", Device: p(0).Name, Name: "x"}, "only on GPT")
+	run(Op{Kind: "delete", Device: d.Parts[5].Name, Confirm: loop})
+	run(Op{Kind: "delete", Device: d.Parts[4].Name, Confirm: loop})
+	run(Op{Kind: "delete", Device: d.Parts[3].Name, Confirm: loop})
+	if n := len(disk().Parts); n != 3 {
+		t.Fatalf("%d partitions left", n)
+	}
+	// GPT: type, name and flags when creating and afterwards.
+	run(Op{Kind: "table", Device: loop, Table: "gpt", Confirm: loop})
+	efi := "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
+	run(Op{Kind: "create", Device: loop, Start: disk().Free[0].Start, Size: 100 * MiB, FSType: "vfat", Label: "EFI", Name: "EFI system", PartType: efi})
+	refused(Op{Kind: "create", Device: loop, Start: disk().Free[0].Start, Size: MiB, Role: "logical"}, "only on MBR")
+	refused(Op{Kind: "create", Device: loop, Start: disk().Free[0].Start, Size: MiB, PartType: "83"}, "Unknown partition type")
+	if q := p(0); q.TypeName != "EFI System" || q.PartLabel != "EFI system" || q.Label != "EFI" || q.FSType != "vfat" {
+		t.Fatalf("gpt create %+v", q)
+	}
+	run(Op{Kind: "props", Device: p(0).Name, Name: "Boot (old)", Attrs: []string{"RequiredPartition", "LegacyBIOSBootable"}, PartType: "0FC63DAF-8483-4772-8E79-3D69D8477DE4"})
+	if q := p(0); q.PartLabel != "Boot (old)" || q.Attrs != "RequiredPartition LegacyBIOSBootable" || q.TypeName != "Linux filesystem" || q.FSType != "vfat" {
+		t.Fatalf("gpt props %+v", q)
+	}
+	run(Op{Kind: "props", Device: p(0).Name, Name: "Boot (old)", Attrs: nil})
+	if p(0).Attrs != "" {
+		t.Fatalf("flags not cleared %+v", p(0))
+	}
+	refused(Op{Kind: "props", Device: p(0).Name, Attrs: []string{"Everything"}}, "Unknown flag")
+	refused(Op{Kind: "props", Device: p(0).Name, Name: `a"b`}, "Partition name")
+	refused(Op{Kind: "props", Device: p(0).Name, Boot: true}, "Legacy BIOS bootable")
 }

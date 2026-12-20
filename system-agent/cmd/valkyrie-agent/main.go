@@ -260,7 +260,7 @@ func (a *Agent) DiskRoutes(s *rpc.Server) {
 			refuse(w, err)
 			return
 		}
-		rpc.JSON(w, 200, map[string]any{"disks": list, "fstypes": []string{"ext4", "xfs", "btrfs", "vfat", "exfat", "ntfs", "swap"}})
+		rpc.JSON(w, 200, map[string]any{"disks": list, "part_types": disks.PartTypes})
 	})
 	s.Handle("GET /v1/disks/{name}/smart", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")

@@ -17,6 +17,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,11 +65,17 @@ type Part struct {
 	FSSize    int64    `json:"fs_size"`
 	FSUsed    int64    `json:"fs_used"`
 	Persisted string   `json:"persisted"` // mount point kept at boot by Valkyrie
+	Type      string   `json:"type"`      // partition type: GPT GUID or MBR hex code
+	TypeName  string   `json:"type_name"`
+	Attrs     string   `json:"attrs"` // GPT attributes as sfdisk names them
+	Boot      bool     `json:"boot"`  // MBR active flag
+	Role      string   `json:"role"`  // MBR: primary, extended or logical
 }
 
 type Gap struct {
-	Start int64 `json:"start"`
-	Size  int64 `json:"size"`
+	Start   int64 `json:"start"`
+	Size    int64 `json:"size"`
+	Logical bool  `json:"logical"` // inside the MBR extended partition
 }
 
 type Disk struct {
@@ -155,8 +162,53 @@ func swaps() map[string]bool {
 	return out
 }
 
+// TableEntry is one line of the partition table as sfdisk reads it.
+type TableEntry struct {
+	Node     string `json:"node"`
+	Start    int64  `json:"start"`
+	Size     int64  `json:"size"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Attrs    string `json:"attrs"`
+	Bootable bool   `json:"bootable"`
+}
+
+// ReadTable returns the partition table (sizes in sectors) as sfdisk reads it.
+// A disk without a partition table, or a failed read, returns sector size 0.
+var ReadTable = realReadTable
+
+func realReadTable(ctx context.Context, path string) ([]TableEntry, int) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "sfdisk", "-J", path).Output()
+	if err != nil {
+		return nil, 0
+	}
+	var t struct {
+		PartitionTable struct {
+			SectorSize int          `json:"sectorsize"`
+			Partitions []TableEntry `json:"partitions"`
+		} `json:"partitiontable"`
+	}
+	if json.Unmarshal(out, &t) != nil {
+		return nil, 0
+	}
+	return t.PartitionTable.Partitions, t.PartitionTable.SectorSize
+}
+
+// IsExtended reports an MBR extended partition (a container for logical partitions).
+func IsExtended(typ string) bool {
+	switch strings.ToLower(strings.TrimPrefix(typ, "0x")) {
+	case "5", "f", "85":
+		return true
+	}
+	return false
+}
+
 // Probe runs blkid on a device (low-level probe, no cache).
-var Probe = func(ctx context.Context, path string) map[string]string {
+var Probe = realProbe
+
+func realProbe(ctx context.Context, path string) map[string]string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, _ := exec.CommandContext(ctx, "blkid", "-p", "-o", "export", path).Output()
@@ -240,6 +292,36 @@ func Scan(ctx context.Context) ([]Disk, error) {
 			fill(ctx, &p, pbase, ms, sw, kept)
 			d.Parts = append(d.Parts, p)
 		}
+		if d.Table != "" {
+			entries, sector := ReadTable(ctx, d.Path)
+			if sector == 0 {
+				sector = d.Sector
+			}
+			for i := range d.Parts {
+				q := &d.Parts[i]
+				for _, e := range entries {
+					if e.Node != q.Path {
+						continue
+					}
+					q.Start, q.Size = e.Start*int64(sector), e.Size*int64(sector)
+					q.Type, q.Attrs, q.Boot = e.Type, e.Attrs, e.Bootable
+					if e.Name != "" {
+						q.PartLabel = e.Name
+					}
+				}
+				q.TypeName = TypeName(q.Type)
+				if d.Table == "dos" {
+					switch {
+					case IsExtended(q.Type):
+						q.Role, q.FSType, q.Label, q.UUID = "extended", "", "", ""
+					case q.Number > 4:
+						q.Role = "logical"
+					default:
+						q.Role = "primary"
+					}
+				}
+			}
+		}
 		sort.Slice(d.Parts, func(i, j int) bool { return d.Parts[i].Start < d.Parts[j].Start })
 		if d.Table == "" && len(d.Parts) == 0 {
 			if info["TYPE"] != "" || mountedDev(base, ms) {
@@ -296,31 +378,55 @@ func fill(ctx context.Context, p *Part, sys string, ms []mount, sw map[string]bo
 	}
 }
 
-// gaps lists unallocated space of at least 1 MiB, aligned to 1 MiB.
+// gaps lists unallocated space of at least 1 MiB, aligned to 1 MiB. On MBR disks the
+// free space inside the extended partition is listed separately (Logical), already
+// leaving the 1 MiB each logical partition needs before it for its boot record.
 func gaps(d Disk) []Gap {
-	first := int64(MiB)
 	last := d.Size
 	if d.Table == "gpt" {
 		last -= 33 * int64(d.Sector) // backup GPT
 	}
 	out := []Gap{}
-	cur := first
-	add := func(end int64) {
-		start := (cur + MiB - 1) / MiB * MiB
-		end = end / MiB * MiB
-		if end-start >= MiB {
-			out = append(out, Gap{Start: start, Size: end - start})
+	scan := func(from, to int64, parts []Part, before int64, logical bool) {
+		cur := from
+		add := func(end int64) {
+			start := (cur + MiB - 1) / MiB * MiB
+			if logical {
+				start += MiB // the new logical partition's boot record goes before it
+			}
+			end = end / MiB * MiB
+			if end-start >= MiB {
+				out = append(out, Gap{Start: start, Size: end - start, Logical: logical})
+			}
+		}
+		for _, p := range parts {
+			if p.Start-before > cur {
+				add(p.Start - before)
+			}
+			if e := p.Start + p.Size; e > cur {
+				cur = e
+			}
+		}
+		add(to)
+	}
+	var top, logical []Part
+	var ext *Part
+	for i := range d.Parts {
+		switch d.Parts[i].Role {
+		case "logical":
+			logical = append(logical, d.Parts[i])
+		case "extended":
+			ext = &d.Parts[i]
+			top = append(top, d.Parts[i])
+		default:
+			top = append(top, d.Parts[i])
 		}
 	}
-	for _, p := range d.Parts {
-		if p.Start > cur {
-			add(p.Start)
-		}
-		if e := p.Start + p.Size; e > cur {
-			cur = e
-		}
+	scan(MiB, last, top, 0, false)
+	if ext != nil {
+		scan(ext.Start, ext.Start+ext.Size, logical, MiB, true)
 	}
-	add(last)
+	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
 	return out
 }
 
@@ -466,4 +572,46 @@ func MountPersisted(ctx context.Context, logf func(string, ...any)) {
 			logf("disks: mounted %s", e.Dir)
 		}
 	}
+}
+
+// PartTypes are the partition types offered on the page: GPT GUID, MBR code, name.
+var PartTypes = []struct {
+	GPT  string `json:"gpt"`
+	MBR  string `json:"mbr"`
+	Name string `json:"name"`
+}{
+	{"0FC63DAF-8483-4772-8E79-3D69D8477DE4", "83", "Linux filesystem"},
+	{"0657FD6D-A4AB-43C4-84E5-0933C84B4F4F", "82", "Linux swap"},
+	{"E6D6D379-F507-44C2-A23C-238F2A3DF928", "8e", "Linux LVM"},
+	{"A19D880F-05FC-4D3B-A006-743F0F84911E", "fd", "Linux RAID"},
+	{"933AC7E1-2EB4-4F13-B844-0E14E2AEF915", "", "Linux home"},
+	{"4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709", "", "Linux root (x86-64)"},
+	{"BC13C2FF-59E6-4262-A352-B275FD6F7172", "ea", "Linux extended boot"},
+	{"C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "ef", "EFI System"},
+	{"21686148-6449-6E6F-744E-656564454649", "", "BIOS boot"},
+	{"EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", "7", "Microsoft basic data (NTFS, exFAT)"},
+	{"", "c", "FAT32 (LBA)"},
+	{"E3C9E316-0B5C-4DB8-817D-F92DF00215AE", "", "Microsoft reserved"},
+	{"DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", "27", "Windows recovery"},
+	{"48465300-0000-11AA-AA11-00306543ECAC", "af", "Apple HFS+"},
+	{"7C3457EF-0000-11AA-AA11-00306543ECAC", "", "Apple APFS"},
+	{"516E7CB6-6ECF-11D6-8FF8-00022D09712B", "a5", "FreeBSD data"},
+	{"", "5", "Extended"},
+}
+
+// TypeName names a partition type (GUID or MBR code), or returns it unchanged.
+func TypeName(t string) string {
+	c := strings.ToLower(strings.TrimPrefix(t, "0x"))
+	for _, p := range PartTypes {
+		if strings.EqualFold(p.GPT, t) || (p.MBR != "" && p.MBR == c) {
+			return p.Name
+		}
+	}
+	if c == "f" || c == "85" {
+		return "Extended"
+	}
+	if c == "b" {
+		return "FAT32"
+	}
+	return t
 }
