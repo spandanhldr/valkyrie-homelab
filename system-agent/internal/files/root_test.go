@@ -53,7 +53,7 @@ func TestRootGuard(t *testing.T) {
 		{[]string{"sys"}, nil, false},
 		{[]string{"dev/null"}, nil, false},
 		{[]string{"/newdir"}, nil, true}, // mkdir at the top
-		{[]string{"home/bubun"}, []string{"tmp"}, true},
+		{[]string{"home/alice"}, []string{"tmp"}, true},
 		{[]string{"devices"}, nil, true}, // only the exact top-level name counts
 	} {
 		err := h.guard(c.writes, c.parents)

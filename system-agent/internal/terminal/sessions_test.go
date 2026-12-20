@@ -16,7 +16,7 @@ type fakeTmux struct {
 }
 
 func (f *fakeTmux) run(_ context.Context, account string, args ...string) ([]byte, error) {
-	if account != "bubun" {
+	if account != "alice" {
 		return nil, errors.New("wrong account " + account)
 	}
 	f.calls = append(f.calls, args)
@@ -31,16 +31,16 @@ func (f *fakeTmux) run(_ context.Context, account string, args ...string) ([]byt
 
 func TestSessionsList(t *testing.T) {
 	f := &fakeTmux{lines: []string{
-		"shell-2\t200\t250\t1\t0\tvim\t/home/bubun/src\t42",
-		"valkyrie\t100\t300\t2\t1\tsh\t/home/bubun\t40",
+		"shell-2\t200\t250\t1\t0\tvim\t/home/alice/src\t42",
+		"valkyrie\t100\t300\t2\t1\tsh\t/home/alice\t40",
 		"broken line",
 	}}
-	tm := &Tmux{Account: "bubun", Run: f.run}
+	tm := &Tmux{Account: "alice", Run: f.run}
 	list, err := tm.List(context.Background())
 	if err != nil || len(list) != 2 {
 		t.Fatalf("%v %+v", err, list)
 	}
-	if list[0].Name != "valkyrie" || list[0].Clients != 1 || list[0].Windows != 2 || list[1].Command != "vim" || list[1].Path != "/home/bubun/src" || list[1].PID != 42 {
+	if list[0].Name != "valkyrie" || list[0].Clients != 1 || list[0].Windows != 2 || list[1].Command != "vim" || list[1].Path != "/home/alice/src" || list[1].PID != 42 {
 		t.Fatalf("%+v", list)
 	}
 	// No tmux server yet: an empty list, not an error.
@@ -56,7 +56,7 @@ func TestSessionsList(t *testing.T) {
 
 func TestSessionsChange(t *testing.T) {
 	f := &fakeTmux{lines: []string{"valkyrie\t100\t300\t1\t1\tsh\t/h\t1", "shell-2\t200\t300\t1\t0\tsh\t/h\t2"}}
-	tm := &Tmux{Account: "bubun", Run: f.run}
+	tm := &Tmux{Account: "alice", Run: f.run}
 	ctx := context.Background()
 	if n, err := tm.Create(ctx, ""); err != nil || n != "shell-3" {
 		t.Fatal(n, err)

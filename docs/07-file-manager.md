@@ -15,7 +15,7 @@ It needs the **core** component from the same revision or newer. On an older cor
 
 ## Who you are, and what you may change
 
-Normally every action runs as **your admin user** (for example bubun), exactly as over SSH: Linux's own permissions decide. You can read most system files but cannot change them; *New folder*, *Upload*, *Paste* are greyed out where you may not write, and a refused action says *Permission denied*.
+Normally every action runs as **your admin user** (for example admin), exactly as over SSH: Linux's own permissions decide. You can read most system files but cannot change them; *New folder*, *Upload*, *Paste* are greyed out where you may not write, and a refused action says *Permission denied*.
 
 Deleting a folder that contains a **mounted disk** (or any mounted file system) is always refused, so `/mnt` or a disk's mount folder can never be emptied by accident. Unmount the disk on the **Disks** page first.
 

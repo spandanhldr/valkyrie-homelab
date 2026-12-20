@@ -30,9 +30,9 @@ VMs are run by the system agent (component `core`). The installer component `vm`
 **On your PC**, copy the current `alpine/` folder to the server, then **on the server over SSH**:
 
 ```sh
-ssh bubun@192.168.1.100 "mkdir /tmp/valkyrie-source"
-scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent bubun@192.168.1.100:/tmp/valkyrie-source/
-ssh bubun@192.168.1.100
+ssh admin@192.168.1.100 "mkdir /tmp/valkyrie-source"
+scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent admin@192.168.1.100:/tmp/valkyrie-source/
+ssh admin@192.168.1.100
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
@@ -81,8 +81,8 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
 2. **Add an installer ISO:** under *Installation media*, pick your disk and choose an `.iso` file (e.g. Ubuntu Server, Debian, Windows). A progress bar shows the upload. For very large files you can instead copy them over SSH:
    ```sh
-   scp -O ubuntu-24.04-live-server-amd64.iso bubun@192.168.1.100:/tmp/
-   ssh bubun@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
+   scp -O ubuntu-24.04-live-server-amd64.iso admin@192.168.1.100:/tmp/
+   ssh admin@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
    ```
    Note that `/tmp` is RAM on this server, so the file must fit in free memory while it waits there.
 3. **New VM:** name (`ubuntu-server`), storage: your disk, CPUs, memory, disk size (e.g. 2 CPUs, 4096 MiB, 32 GiB), **Boot ISO**, firmware (**BIOS** for most Linux; **UEFI** for Windows 11 and modern installers), network (start with **NAT** and add host `2222` → guest `22` for SSH).

@@ -2,11 +2,11 @@
 
 [Home](../README.md) · [Previous: Alpine](01-alpine-install.md) · [Next: Homepage](03-homepage-cicd.md)
 
-> **Using the installer?** Its `docker` and `portainer` components do everything in this guide; see [alpine/README.md](../alpine/README.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `bubun`); substitute your own.
+> **Using the installer?** Its `docker` and `portainer` components do everything in this guide; see [alpine/README.md](../alpine/README.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `admin`); substitute your own.
 
 ## 1. Install Docker
 
-On Valkyrie using SSH as bubun:
+On Valkyrie using SSH as admin:
 
 ```sh
 doas apk update
@@ -50,7 +50,7 @@ git pull --ff-only origin master
 Review the `alpine/` files, then copy the directory to Valkyrie from that same client terminal:
 
 ```sh
-scp -O -r alpine bubun@valkyrie.local:/tmp/valkyrie-setup
+scp -O -r alpine admin@valkyrie.local:/tmp/valkyrie-setup
 ```
 
 Use a new destination directory if that path already exists. The `-O` option uses legacy SCP when the server has no SFTP subsystem. Use the reserved IP if mDNS fails. Keep this checkout for the next guide.

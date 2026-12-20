@@ -124,7 +124,7 @@ class ApiTests(unittest.TestCase):
                 sent.append(body)
                 return status, reply
             return handler
-        routes = {('GET', '/v1/terminal/sessions'): (200, {'sessions': [{'name': 'valkyrie', 'clients': 1}], 'account': 'bubun', 'max': 12}),
+        routes = {('GET', '/v1/terminal/sessions'): (200, {'sessions': [{'name': 'valkyrie', 'clients': 1}], 'account': 'alice', 'max': 12}),
                   ('POST', '/v1/terminal/sessions'): record(201, {'name': 'shell-2'}),
                   ('POST', '/v1/terminal/sessions/shell-2/rename'): record(200, {'name': 'build'}),
                   ('POST', '/v1/terminal/sessions/build/close'): record(200, {'ok': True}),

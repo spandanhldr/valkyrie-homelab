@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 # Any name works; the gateway takes them from /etc/valkyrie/valkyrie.conf on a server.
 os.environ.setdefault("VALKYRIE_HOSTNAME", "valkyrie")
-os.environ.setdefault("VALKYRIE_ADMIN", "bubun")
+os.environ.setdefault("VALKYRIE_ADMIN", "alice")
 
 from aiohttp import ClientSession, TCPConnector, web, WSMsgType
 from aiohttp.test_utils import TestServer
@@ -92,7 +92,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
 
     async def login(self, password="test-password"):
         async with await self.req(P + "login", "POST", origin=portal.ORIGIN,
-                                  data={"username": "bubun", "password": password}) as r:
+                                  data={"username": "alice", "password": password}) as r:
             if r.status != 200:
                 return None, None
             raw = r.headers["Set-Cookie"]
@@ -114,12 +114,12 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.seen[-1][1], "/internal/verify")
         self.gateway.api_base = "http://127.0.0.1:1"  # API down
         self.assertEqual(await self.login(), (None, None))
-        await self.status(403, P + "login", "POST", origin="https://evil.example", data={"username": "bubun", "password": "x"})
+        await self.status(403, P + "login", "POST", origin="https://evil.example", data={"username": "alice", "password": "x"})
 
     async def test_rate_limit(self):
         for _ in range(5):
             await self.login("wrong")
-        await self.status(429, P + "login", "POST", origin=portal.ORIGIN, data={"username": "bubun", "password": "test-password"})
+        await self.status(429, P + "login", "POST", origin=portal.ORIGIN, data={"username": "alice", "password": "test-password"})
 
     async def test_cookie_and_proof_split(self):
         self.gateway.api_base = self.gateway.api_base  # verify works

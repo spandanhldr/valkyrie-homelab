@@ -26,7 +26,7 @@ import (
 )
 
 type Launcher struct {
-	Dir     string // /etc/valkyrie-host: deploy_key, known_hosts
+	Dir     string // /etc/valkyrie-host: deploy_key + known_hosts (private fork), or public-source
 	Work    string // /run/valkyrie-home
 	USB     string // /media/usb/valkyrie-home
 	LogFile string // /var/log/valkyrie-home.log (deployment history)
@@ -46,6 +46,21 @@ type Launcher struct {
 
 // errNoKey: the homepage component has not been installed yet. Cached releases still run.
 var errNoKey = errors.New("no deploy key")
+
+// PublicMarker in Dir selects anonymous HTTPS for a public repository (no deploy key).
+// A deploy key, when present, always wins: a private fork stays private.
+const PublicMarker = "public-source"
+
+// remote returns the Git URL to fetch releases from.
+func (l *Launcher) remote() (string, error) {
+	if _, err := os.Stat(filepath.Join(l.Dir, "deploy_key")); err == nil {
+		return "git@github.com:" + l.Repo + ".git", nil
+	}
+	if _, err := os.Stat(filepath.Join(l.Dir, PublicMarker)); err == nil {
+		return "https://github.com/" + l.Repo + ".git", nil
+	}
+	return "", errNoKey
+}
 
 var (
 	repoRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$`)
@@ -87,10 +102,10 @@ func (l *Launcher) git(ctx context.Context, args ...string) ([]byte, error) {
 
 // fetch returns a release zip newer than the running one, or nil.
 func (l *Launcher) fetch(ctx context.Context) ([]byte, error) {
-	if _, err := os.Stat(filepath.Join(l.Dir, "deploy_key")); err != nil {
-		return nil, errNoKey
+	remote, err := l.remote()
+	if err != nil {
+		return nil, err
 	}
-	remote := "git@github.com:" + l.Repo + ".git"
 	out, err := l.git(ctx, "ls-remote", "--exit-code", remote, l.Ref)
 	if err != nil {
 		return nil, err

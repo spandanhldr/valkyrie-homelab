@@ -72,7 +72,7 @@ Components (installed in this order):
   portainer  Portainer CE with its database in an image file on the boot USB
   core       System agent (Go, root) and Backend API (FastAPI, unprivileged): Docker, Compose,
              files, terminal, VMs, power. Private Unix sockets only. Replaces the old 9444-9447 services.
-  homepage   Django dashboard pages, auto-updated from your private GitHub fork (deploy key)
+  homepage   Django dashboard pages, auto-updated from GitHub (public project, or your private fork with a deploy key)
   console    HTTPS sign-in on port 443 (port 80 redirects); the only way into the dashboard
   vm         Host packages for virtual machines (QEMU/KVM, UEFI, TPM, noVNC); checks VT-x, offers IOMMU
 EOF
@@ -106,6 +106,7 @@ confirm() { # confirm "Question" default(y|n)
 # ---------------------------------------------------------------- values ---
 valid_host() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; }
 valid_user() { printf '%s' "$1" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' && [ "$1" != root ]; }
+valid_source() { [ "$1" = public ] || [ "$1" = fork ]; }
 valid_repo() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'; }
 valid_ip() {
     printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || return 1
@@ -157,6 +158,15 @@ V_HOST=$(conf_get VALKYRIE_HOSTNAME "$src_conf");    [ -n "$V_HOST" ] || V_HOST=
 V_ADMIN=$(conf_get VALKYRIE_ADMIN "$src_conf");      [ -n "$V_ADMIN" ] || V_ADMIN=$(detect_admin)
 V_IP=$(conf_get VALKYRIE_IP "$src_conf");            [ -n "$V_IP" ] || V_IP=$(detect_ip)
 V_REPO=$(conf_get VALKYRIE_REPO "$src_conf");        [ -n "$V_REPO" ] || V_REPO=$(detect_repo)
+# Where dashboard releases come from: the public project (HTTPS, no key) or a private
+# fork (read-only deploy key). Servers that already have a deploy key keep their fork.
+V_SOURCE=$(conf_get VALKYRIE_HOMEPAGE_SOURCE "$src_conf")
+if [ -z "$V_SOURCE" ]; then
+    if [ -s /etc/valkyrie-host/deploy_key ]; then V_SOURCE=fork; else V_SOURCE=public; fi
+fi
+# The project this copy was downloaded from (get.sh sets it), else the project's home.
+UPSTREAM=${VALKYRIE_SOURCE_REPO:-spandanhldr/valkyrie-homelab}
+[ -n "$V_REPO" ] || [ "$V_SOURCE" = fork ] || V_REPO=$UPSTREAM
 V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf")
 V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
 
@@ -188,7 +198,7 @@ describe() {
         docker)    echo 'Docker Engine and Docker Compose, started at boot' ;;
         portainer) echo 'Portainer CE on port 9443, database kept on the boot USB' ;;
         core)      echo 'System agent + Backend API: Docker, Compose installs, files, terminal, VMs, power (no LAN ports)' ;;
-        homepage)  echo 'Dashboard pages, auto-updated from your private GitHub fork' ;;
+        homepage)  echo 'Dashboard pages, auto-updated from GitHub (public project or your fork)' ;;
         console)   echo 'HTTPS sign-in on port 443 (port 80 redirects to it)' ;;
         vm)        echo 'Virtual machine host packages: QEMU/KVM, UEFI, TPM, browser console; VT-x and IOMMU checks' ;;
     esac
@@ -199,7 +209,7 @@ short() { # one line for the 78-column checklist
         docker)    echo 'Docker Engine and Compose' ;;
         portainer) echo 'Portainer CE on port 9443' ;;
         core)      echo 'System agent + Backend API (no LAN ports)' ;;
-        homepage)  echo 'Dashboard pages, auto-updated from your fork' ;;
+        homepage)  echo 'Dashboard pages, auto-updated from GitHub' ;;
         console)   echo 'HTTPS sign-in on port 443' ;;
         vm)        echo 'Virtual machines: QEMU/KVM, UEFI, TPM, console' ;;
     esac
@@ -348,11 +358,20 @@ Ticked 'update' lines copy the new files from this folder."
     done
 }
 tui_repo() {
-    while :; do
-        tui_get answer --title ' Your fork ' --ok-label Next --cancel-label Quit --inputbox \
-"The dashboard updates itself from YOUR private copy (fork) of valkyrie-homelab.
+    tui_get V_SOURCE --title ' Dashboard updates ' --ok-label Next --cancel-label Quit --default-item "$V_SOURCE" --menu \
+"The dashboard pages update themselves from the deploy/homepage branch of a GitHub repository.
 
-GitHub repository as owner/name:" 11 70 "$V_REPO" || quit_unchanged
+Whoever can change that branch decides what the dashboard pages run (as an unprivileged account)." 15 78 2 \
+        public 'The public Valkyrie project (or another public repository)' \
+        fork   'Your own private fork (read-only deploy key)' || quit_unchanged
+    if [ "$V_SOURCE" = public ] && [ -z "$V_REPO" ]; then V_REPO=$UPSTREAM; fi
+    while :; do
+        if [ "$V_SOURCE" = public ]; then
+            text="Public repository as owner/name (Enter keeps the Valkyrie project):"
+        else
+            text="Your private fork as owner/name, for example alice/valkyrie-homelab:"
+        fi
+        tui_get answer --title ' Repository ' --ok-label Next --cancel-label Quit --inputbox "$text" 9 74 "$V_REPO" || quit_unchanged
         if valid_repo "$answer"; then V_REPO=$answer; return 0; fi
         D --msgbox 'Use the form owner/name, for example alice/valkyrie-homelab.' 6 66 || true
     done
@@ -360,7 +379,10 @@ GitHub repository as owner/name:" 11 70 "$V_REPO" || quit_unchanged
 plan_text() {
     printf 'Hostname   %s  (https://%s.local)\n' "$V_HOST" "$V_HOST"
     printf 'Admin      %s\nLAN IP     %s\n' "$V_ADMIN" "$V_IP"
-    [ -n "$V_REPO" ] && printf 'Fork       %s\n' "$V_REPO"
+    if [ -n "$V_REPO" ]; then
+        if [ "$V_SOURCE" = fork ]; then printf 'Updates    private fork %s (deploy key)\n' "$V_REPO"
+        else printf 'Updates    public %s (HTTPS)\n' "$V_REPO"; fi
+    fi
     printf '\n'
     for c in $ALL_COMPONENTS; do
         if selected "$c"; then
@@ -491,10 +513,15 @@ if selected homepage || selected core; then
         tui_repo
     elif [ "$INTERACTIVE" = 1 ]; then
         say
-        say 'The homepage updates itself from YOUR private copy (fork) of the valkyrie-homelab repository.'
+        say 'The dashboard pages update themselves from a GitHub repository:'
+        say '  public  the public Valkyrie project (or another public repository), no key'
+        say '  fork    your own private fork, with a read-only deploy key'
+        ask V_SOURCE 'Updates from (public/fork)' "$V_SOURCE" valid_source 'Type public or fork.'
+        [ -n "$V_REPO" ] || [ "$V_SOURCE" = fork ] || V_REPO=$UPSTREAM
         ask V_REPO 'GitHub repository as owner/name' "$V_REPO" valid_repo 'Use the form owner/name, e.g. alice/valkyrie-homelab.'
     fi
-    valid_repo "$V_REPO" || die "Set VALKYRIE_REPO to your GitHub fork as owner/name (in the --config file), or run the installer in a terminal to be asked."
+    valid_source "$V_SOURCE" || die "VALKYRIE_HOMEPAGE_SOURCE must be public or fork."
+    valid_repo "$V_REPO" || die "Set VALKYRIE_REPO to a GitHub repository as owner/name (in the --config file), or run the installer in a terminal to be asked."
 fi
 
 problem=$(deps_problem)
@@ -569,6 +596,7 @@ VALKYRIE_HOSTNAME=$V_HOST
 VALKYRIE_ADMIN=$V_ADMIN
 VALKYRIE_IP=$V_IP
 VALKYRIE_REPO=$V_REPO
+VALKYRIE_HOMEPAGE_SOURCE=$V_SOURCE
 VALKYRIE_COMPONENTS="$1"
 VALKYRIE_IOMMU=$V_IOMMU
 EOF
@@ -656,12 +684,20 @@ deploy_key_works() {
 }
 
 homepage_prepare() {
-    step 'Homepage (dashboard pages from your fork)'
+    step 'Homepage (dashboard pages from your private fork)'
     sh "$STAGE/homepage/setup.sh"
+}
+homepage_public() {
+    step "Homepage (dashboard pages from https://github.com/$V_REPO)"
+    sh "$STAGE/homepage/setup.sh" public
+    homepage_wait
 }
 homepage_finish() {
     ok 'GitHub accepts the deploy key'
     sh "$STAGE/homepage/setup.sh" enable
+    homepage_wait
+}
+homepage_wait() {
     say 'Waiting for the homepage (the first download can take a minute)…'
     i=0
     until wget -q -O /dev/null http://127.0.0.1/ 2>/dev/null; do
@@ -678,6 +714,7 @@ key_steps() {
     say "     https://github.com/$V_REPO/actions/workflows/homepage.yml  (Run workflow)"
 }
 install_homepage() {
+    if [ "$V_SOURCE" = public ]; then homepage_public; return; fi
     homepage_prepare
     until deploy_key_works; do
         say
@@ -736,7 +773,9 @@ if [ "$UI" = tui ]; then
     for c in $ALL_COMPONENTS; do
         selected "$c" || continue
         n=$((n+1))
-        if [ "$c" = homepage ]; then
+        if [ "$c" = homepage ] && [ "$V_SOURCE" = public ]; then
+            tui_run "Installing homepage ($n of $total)" homepage_public
+        elif [ "$c" = homepage ]; then
             tui_run "Installing homepage ($n of $total)" homepage_prepare
             tui_deploy_key
             tui_run "Starting homepage ($n of $total)" homepage_finish

@@ -209,7 +209,7 @@ class DeploymentTests(unittest.TestCase):
 
 
 class PortableHostTests(unittest.TestCase):
-    """Other installs use their own hostname and fork, not the reference server's."""
+    """Other installs use their own hostname and fork, not the project's examples."""
     def test_hostname_and_repo(self):
         from homepage import views
         c=Client(HTTP_HOST='localhost')

@@ -16,7 +16,7 @@ If the agent is down, nobody can sign in (passwords are checked by the agent) an
 
 ## Daily health checks
 
-All commands in this section run on Valkyrie in the SSH session as bubun.
+All commands in this section run on Valkyrie in the SSH session as admin.
 
 ```sh
 hostname
@@ -43,7 +43,7 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Dashboard | `https://valkyrie.local/` signs in; Overview shows live metrics |
 | Portainer | Container is running and the administration page opens on 9443 |
 | Docker install | Storage destinations RAM/USB/SSD show as available |
-| Terminal | The header terminal opens a shell as bubun |
+| Terminal | The header terminal opens a shell as admin |
 | Current release | `doas tail -n 30 /var/log/valkyrie-home.log` reports Healthy homepage and Saved on USB |
 
 ### Deployment history
@@ -206,7 +206,7 @@ doas ls -l /etc/valkyrie-install/auth.py /etc/pam.d/valkyrie-install
 doas tail -n 30 /var/log/valkyrie-agent.log
 ```
 
-The password is bubun's Alpine password, not Portainer's or root's. After five failures, wait one minute. Never disable authentication or switch the console to plain HTTP.
+The password is admin's Alpine password, not Portainer's or root's. After five failures, wait one minute. Never disable authentication or switch the console to plain HTTP.
 
 ### Terminal, reboot or power-off do not work
 

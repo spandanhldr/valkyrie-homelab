@@ -2,10 +2,18 @@
 
 [Home](../README.md) · [Alpine install guide](../docs/01-alpine-install.md) · [Operations](../docs/05-operations.md)
 
-This folder holds the **Alpine-specific installer and service configuration**. The application sources are the sibling folders `backend/` and `system-agent/`; copy all three together as described in Step 2. From `alpine/`, the guided install command is:
+This folder holds the **Alpine-specific installer and service configuration**. The application sources are the sibling folders `backend/` and `system-agent/`. The quickest way to get all of them onto the server and start the installer is one command, run **on the server** over SSH as your admin user:
 
 ```sh
-doas sh install.sh
+wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
+```
+
+[get.sh](../get.sh) downloads the repository (HTTPS, from GitHub) to `/tmp/valkyrie-source` and starts `alpine/install.sh` in your terminal. Read it first if you prefer; it is short. Options for the installer go after `sh -s --`, for example `… | doas sh -s -- --plain`. To install another fork or version: `… | doas VALKYRIE_SOURCE_REPO=alice/valkyrie-homelab VALKYRIE_REF=v1.0 sh`.
+
+With the files already on the server (Step 2), the same installer starts with:
+
+```sh
+doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
 The installer opens full-screen menus (a text user interface in the SSH window), asks a few questions with sensible defaults, checks the machine, shows a plan, and then sets up Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console and the virtual machine host. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
@@ -15,8 +23,8 @@ Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the
 ## Contents
 
 - [What you need first](#what-you-need-first)
-- [Step 1 · Make your own private copy of this repository](#step-1--make-your-own-private-copy-of-this-repository)
-- [Step 2 · Copy the installation source to the server](#step-2--copy-the-installation-source-to-the-server)
+- [Step 1 · Optional: your own private fork](#step-1--optional-your-own-private-fork)
+- [Step 2 · Copy the installation source to the server (without get.sh)](#step-2--copy-the-installation-source-to-the-server-without-getsh)
 - [Step 3 · Run the installer](#step-3--run-the-installer)
 - [Step 4 · Open the dashboard and test a reboot](#step-4--open-the-dashboard-and-test-a-reboot)
 - [Unattended install with a config file](#unattended-install-with-a-config-file)
@@ -30,7 +38,7 @@ Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the
 Finish [guide 01 · Install Alpine Linux in diskless mode](../docs/01-alpine-install.md). In short, on the server's own screen and keyboard:
 
 1. Boot the **Alpine Linux Extended (x86_64)** USB.
-2. Run `setup-alpine` and answer: your hostname (for example `valkyrie`), DHCP networking, a root password, **create an admin user** (for example `bubun`), `openssh`, disk **`none`**, configuration storage **`usb`**, APK cache **`/media/usb/cache`**.
+2. Run `setup-alpine` and answer: your hostname (for example `valkyrie`), DHCP networking, a root password, **create an admin user** (for example `admin`), `openssh`, disk **`none`**, configuration storage **`usb`**, APK cache **`/media/usb/cache`**.
 3. Run `lbu commit` and reboot once to prove the settings survive.
 4. In your router, **reserve a fixed LAN IP** for the server (DHCP reservation), then reboot so it gets it.
 
@@ -39,15 +47,20 @@ Check from your PC that `ssh <admin>@<server-ip>` works. The installer verifies 
 | You will be asked for | Example | Where it comes from |
 | --- | --- | --- |
 | Hostname | `valkyrie` | Must match the name chosen in `setup-alpine` (default = current name) |
-| Admin user | `bubun` | The user created in `setup-alpine`; its Alpine password logs in to the dashboard |
+| Admin user | `admin` | The user created in `setup-alpine`; its Alpine password logs in to the dashboard |
 | LAN IP | `192.168.1.100` | The address reserved in your router (default = current address) |
-| GitHub repository | `alice/valkyrie-homelab` | Your private copy from Step 1 (for core and homepage) |
+| Dashboard updates | `public` · `spandanhldr/valkyrie-homelab` | The public project (default), or `fork` and your private copy from Step 1 |
 
-The examples are the reference server's values. Use your own; nothing in this folder needs editing by hand.
+The examples are the example server's values. Use your own; nothing in this folder needs editing by hand.
 
-## Step 1 · Make your own private copy of this repository
+## Step 1 · Optional: your own private fork
 
-**On your PC.** The dashboard keeps itself up to date by downloading releases from *your* GitHub repository using a read-only key. Skip this step if you only want Docker and Portainer.
+The dashboard keeps itself up to date by downloading releases from the `deploy/homepage` branch of a GitHub repository:
+
+- **public** (default): this public project over HTTPS, no key. You get the project's updates automatically. Whoever can push to this repository decides what the dashboard pages run (as the unprivileged `valhome` account).
+- **fork**: your own private copy, with a read-only deploy key. You decide what reaches your server, and can change the dashboard. Do the rest of this step only for this choice.
+
+**On your PC.**
 
 Install [Git](https://git-scm.com/downloads) and [GitHub CLI](https://cli.github.com/), then:
 
@@ -68,13 +81,13 @@ Then on GitHub, in **your** repository:
 
 From now on, everything you push to `master` in `homepage/` is tested and published automatically.
 
-## Step 2 · Copy the installation source to the server
+## Step 2 · Copy the installation source to the server (without get.sh)
 
-**On your PC**, from the folder containing your copy (replace the user and IP):
+Skip this step if you used the one-line `get.sh` command above. **On your PC**, from the folder containing your copy (replace the user and IP):
 
 ```sh
-ssh bubun@192.168.1.100 "mkdir /tmp/valkyrie-source"
-scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent bubun@192.168.1.100:/tmp/valkyrie-source/
+ssh admin@192.168.1.100 "mkdir /tmp/valkyrie-source"
+scp -O -r valkyrie-homelab/alpine valkyrie-homelab/backend valkyrie-homelab/system-agent admin@192.168.1.100:/tmp/valkyrie-source/
 ```
 
 Choose a new destination directory if `/tmp/valkyrie-source` already exists; adjust the commands below to match. The resulting directories must be siblings:
@@ -94,10 +107,10 @@ Prefer a graphical tool? In [WinSCP](https://winscp.net/) copy all three folders
 
 ## Step 3 · Run the installer
 
-**On the server**, over SSH (not the browser terminal, which restarts during setup):
+**On the server**, over SSH (not the browser terminal, which restarts during setup). The one-line `get.sh` command above does this for you; with your own copy:
 
 ```sh
-ssh bubun@192.168.1.100
+ssh admin@192.168.1.100
 doas sh /tmp/valkyrie-source/alpine/install.sh --check   # optional: only checks, changes nothing
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
@@ -118,11 +131,11 @@ What happens:
 2. **This server**: hostname, admin user and LAN IP in one form, with the current values filled in.
 3. **Pre-flight checks** (shown on the plan screen): Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP. A failed check opens a window that explains the fix, then the installer stops.
 4. **Components**: a checklist. New components are ticked; installed `core`, `homepage`, `console` and `vm` appear as *update* lines (unticked); `base`, `docker` and `portainer` are listed as already installed and kept. If a ticked component needs another one, it says which.
-5. **Your fork** (when core or homepage is ticked): `owner/name` of your GitHub copy.
+5. **Dashboard updates** (when core or homepage is ticked): *public* (this project, default) or *fork* (your private copy, Step 1), then the repository as `owner/name`.
 6. **Two questions only when they apply**: replacing the old services (servers from before the system agent), and whether to turn on IOMMU for VM passthrough (default: leave off).
 7. **Ready to install**: the plan and the check results. Choose **Install**.
 8. **Components** are installed in order: `base` → `docker` → `portainer` → `core` → `homepage` → `console` → `vm`, each in a window that scrolls its output (“Installing core (3 of 5)”). Everything is also written to `/var/log/valkyrie-install.log`. The core step builds and tests the system agent (a few minutes). If a step fails, the window shows the last lines of the log; the installer then stops and prints the error. Fix it and run the installer again: finished parts are skipped.
-9. **Connecting GitHub** (homepage, one time): the menus step aside so you can copy the key. The screen shows the steps and a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter. It checks the key and continues (type `q` to stop and continue later).
+9. **Connecting GitHub** (homepage with *fork* only, one time; *public* needs nothing): the menus step aside so you can copy the key. The screen shows the steps and a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter. It checks the key and continues (type `q` to stop and continue later).
 10. **Done**: your addresses and the HTTPS certificate fingerprint, shown in a window and then printed on the screen so you can copy the fingerprint.
 
 Prefer questions line by line (or a terminal where the menus look wrong)? Add `--plain`:

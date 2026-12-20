@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Console and Docker install](04-docker-installer.md)
 
-The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](../backend/README.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [system agent](../system-agent/README.md) downloads each release from your fork's `deploy/homepage` branch and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](../alpine/console/README.md) at `https://valkyrie.local/`.
+The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](../backend/README.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [system agent](../system-agent/README.md) downloads each release from the `deploy/homepage` branch of the public project or of your private fork and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](../alpine/console/README.md) at `https://valkyrie.local/`.
 
 ### Dashboard density
 
@@ -37,11 +37,14 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](../alpine/console/README.md) for sign-in, Docker install and the terminal, and the [VM guide](../alpine/vm/README.md).
 
-## 1. Prepare the private GitHub repository
+## 1. Choose where updates come from
 
-Create your own private copy as described in [alpine/README.md · Step 1](../alpine/README.md#step-1--make-your-own-private-copy-of-this-repository). The installer asks for it; the dashboard's GitHub links follow the repository recorded by the CI workflow in each release (`release.json`), so no source file needs editing.
+- **public** (default): the public Valkyrie project, downloaded anonymously over HTTPS. Nothing to prepare.
+- **fork**: your own private copy, as described in [alpine/README.md · Step 1](../alpine/README.md#step-1--optional-your-own-private-fork). Use it to change the dashboard or to decide which releases reach your server.
 
-Open your repository's **Settings → Actions** and ensure GitHub Actions is enabled and the publish job may write contents. In the **Actions** tab, select **Homepage**, choose **Run workflow** on `master` if no successful run exists, and wait for both jobs to pass. Confirm that the branch `deploy/homepage` exists. Never edit that branch by hand.
+The installer asks; the dashboard's GitHub links follow the repository recorded by the CI workflow in each release (`release.json`), so no source file needs editing.
+
+With **fork**, open your repository's **Settings → Actions** and ensure GitHub Actions is enabled and the publish job may write contents. In the **Actions** tab, select **Homepage**, choose **Run workflow** on `master` if no successful run exists, and wait for both jobs to pass. Confirm that the branch `deploy/homepage` exists. Never edit that branch by hand.
 
 ## 2. Connect the server to your repository
 
@@ -51,7 +54,7 @@ The [installer](../alpine/README.md)'s `homepage` component does this (it needs 
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
-Choose `homepage`. It installs Django, creates a read-only deploy key in `/etc/valkyrie-host/` and prints its public line (`ssh-ed25519 …`). In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access** off, and press Enter in the installer. GitHub's ED25519 host key is pinned (check it against [GitHub's SSH fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)); the server needs only outbound SSH to GitHub.
+Choose `homepage`. With **public** it installs Django, checks that `https://github.com/<owner>/<name>` has a `deploy/homepage` branch and writes `/etc/valkyrie-host/public-source`; the agent then downloads over HTTPS (outbound 443 only). With **fork** it installs Django, creates a read-only deploy key in `/etc/valkyrie-host/` and prints its public line (`ssh-ed25519 …`). In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access** off, and press Enter in the installer. GitHub's ED25519 host key is pinned (check it against [GitHub's SSH fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)); the server needs only outbound SSH to GitHub.
 
 The agent notices the key within 10 seconds; no restart. Verify:
 

@@ -29,8 +29,8 @@ function harness(opts={}){
   const modes=['viewIcons','viewDetails','viewCompact'];modes.forEach((id,i)=>ids[id].dataset.view=['icons','details','compact'][i]);
   const storage=new Map();
   const document={body:new Element('body'),getElementById:id=>ids[id],createElement:tag=>new Element(tag),addEventListener(){},querySelectorAll(sel){if(sel==='[data-sort]')return sort;if(sel==='button[data-view]')return modes.map(id=>ids[id]);if(sel==='.item')return ids.rows.children.filter(e=>e.classList.contains('item'));return [];}};
-  const folders={'':[entry('etc','dir'),entry('home','dir'),entry('mnt','dir')],etc:[entry('hosts')],home:[entry('bubun','dir')],mnt:[entry('ssd','dir')],
-    'home/bubun':[entry('alpine','dir'),entry('archive','dir'),entry('.hidden'),entry('readme.txt')],'home/bubun/alpine':[entry('a.txt'),entry('b.txt')],'home/bubun/archive':[]};
+  const folders={'':[entry('etc','dir'),entry('home','dir'),entry('mnt','dir')],etc:[entry('hosts')],home:[entry('alice','dir')],mnt:[entry('ssd','dir')],
+    'home/alice':[entry('alpine','dir'),entry('archive','dir'),entry('.hidden'),entry('readme.txt')],'home/alice/alpine':[entry('a.txt'),entry('b.txt')],'home/alice/archive':[]};
   const calls=[];
   const store=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),map:m};};
   const local=store(),session=store();
@@ -44,7 +44,7 @@ function harness(opts={}){
       else if(op==='root/status')value={active:!state.locked};
       else if(body.root&&state.locked){status=423;value={error:'locked'};}
       else if(op==='list'){const entries=folders[body.path];if(!entries){status=400;value={error:'Not found'};}
-        else value={path:body.path,entries,home:opts.oldAgent?'/home/bubun':'home/bubun',storage:{free:1000,total:2000,fstype:'tmpfs',ram:true},writable:true,root:!!body.root};}
+        else value={path:body.path,entries,home:opts.oldAgent?'/home/alice':'home/alice',storage:{free:1000,total:2000,fstype:'tmpfs',ram:true},writable:true,root:!!body.root};}
       return {status,ok:status===200,json:async()=>value};
     }};
   const window={innerWidth:1400,parent,addEventListener(){}};
@@ -58,27 +58,27 @@ function entry(name,type='file'){return {name,type,size:100,mtime:0,mode:'-rw---
 test('opens the home folder, browses the whole file system, address parsing, pins',async()=>{
   const {run,ids,storage,parent}=harness();
   await run('startup');
-  assert.equal(run('cwd'),'home/bubun');assert.equal(ids.folderTitle.textContent,'Home');
+  assert.equal(run('cwd'),'home/alice');assert.equal(ids.folderTitle.textContent,'Home');
   assert.equal(ids.rows.children.length,3);
-  assert.equal(parent.location.hash,'#files/'+encodeURIComponent('/home/bubun'));
-  await run("open_('home/bubun/alpine')");
-  await run("open_('home/bubun/archive')");
-  await run("open_('home/bubun/alpine','history',1)");
-  assert.equal(run('cwd'),'home/bubun/alpine');assert.equal(ids.forward.disabled,false);
+  assert.equal(parent.location.hash,'#files/'+encodeURIComponent('/home/alice'));
+  await run("open_('home/alice/alpine')");
+  await run("open_('home/alice/archive')");
+  await run("open_('home/alice/alpine','history',1)");
+  assert.equal(run('cwd'),'home/alice/alpine');assert.equal(ids.forward.disabled,false);
   await run('refresh()');assert.equal(run('trail.length'),3);
-  await run("open_('missing')");assert.equal(run('cwd'),'home/bubun/alpine');
+  await run("open_('missing')");assert.equal(run('cwd'),'home/alice/alpine');
   // Above the home folder, up to "/".
   run('goParent()');await run('startup');await new Promise(r=>setImmediate(r));
   await run("open_('')");assert.equal(ids.folderTitle.textContent,'File system');assert.equal(ids.parent.disabled,true);
   await run("open_('etc')");assert.equal(ids.rows.children.length,1);
   assert.equal(run("parseAddress('/etc')"),'etc');
   assert.equal(run("parseAddress('/')"),'');
-  assert.equal(run("parseAddress('~/archive')"),'home/bubun/archive');
-  assert.equal(run("parseAddress('~')"),'home/bubun');
-  assert.equal(run("parseAddress('../home/bubun')"),'home/bubun');
+  assert.equal(run("parseAddress('~/archive')"),'home/alice/archive');
+  assert.equal(run("parseAddress('~')"),'home/alice');
+  assert.equal(run("parseAddress('../home/alice')"),'home/alice');
   assert.equal(run("parseAddress('hosts/../x')"),'etc/x');
-  await run("open_('home/bubun/alpine')");
-  ids.pinFolder.onclick();assert.deepEqual(JSON.parse(storage.get('valkyrie.files.prefs.v1')).pins,['home/bubun/alpine']);
+  await run("open_('home/alice/alpine')");
+  ids.pinFolder.onclick();assert.deepEqual(JSON.parse(storage.get('valkyrie.files.prefs.v1')).pins,['home/alice/alpine']);
   ids.viewDetails.onclick();assert.equal(ids.table.dataset.view,'details');
   ids.viewCompact.onclick();assert.equal(ids.table.dataset.view,'compact');
   // Places: home, its folders, the file system, disks under /mnt and the boot USB.
@@ -89,8 +89,8 @@ test('opens the home folder, browses the whole file system, address parsing, pin
 test('pins and links from the home-only version still work',async()=>{
   const {run}=harness({local:{'valkyrie.files.prefs.v1':JSON.stringify({pins:['alpine']})},hash:'#files/archive'});
   await run('startup');
-  assert.deepEqual([...run('pins')],['home/bubun/alpine']);
-  assert.equal(run('cwd'),'home/bubun/archive');
+  assert.deepEqual([...run('pins')],['home/alice/alpine']);
+  assert.equal(run('cwd'),'home/alice/archive');
 });
 test('an agent from before the update keeps the page to the home folder',async()=>{
   const {run,ids}=harness({oldAgent:true});await run('startup');
@@ -100,19 +100,19 @@ test('an agent from before the update keeps the page to the home folder',async()
 });
 test('selection, filtering, copy and cut paste destinations',async()=>{
   const {run,ids,calls}=harness();await run('startup');
-  await run("open_('home/bubun/alpine')");
+  await run("open_('home/alice/alpine')");
   run("sel.add('a.txt');syncSel();capture('copy')");
   assert.equal(ids.pasteSel.disabled,true);
-  await run("open_('home/bubun/archive')");
+  await run("open_('home/alice/archive')");
   assert.equal(ids.pasteSel.disabled,false);
   await run('paste()');
-  assert.deepEqual(calls.find(c=>c[0]==='/api/copy')[1],{path:'home/bubun/alpine',names:['a.txt'],dest:'home/bubun/archive'});
-  await run("open_('home/bubun/alpine')");
+  assert.deepEqual(calls.find(c=>c[0]==='/api/copy')[1],{path:'home/alice/alpine',names:['a.txt'],dest:'home/alice/archive'});
+  await run("open_('home/alice/alpine')");
   run("sel.add('b.txt');syncSel();capture('move')");
-  await run("open_('home/bubun/archive')");await run('paste()');
-  assert.deepEqual(calls.find(c=>c[0]==='/api/move')[1],{path:'home/bubun/alpine',names:['b.txt'],dest:'home/bubun/archive'});
+  await run("open_('home/alice/archive')");await run('paste()');
+  assert.deepEqual(calls.find(c=>c[0]==='/api/move')[1],{path:'home/alice/alpine',names:['b.txt'],dest:'home/alice/archive'});
   assert.equal(run('clipboard'),null);
-  await run("open_('home/bubun/alpine')");
+  await run("open_('home/alice/alpine')");
   run("sel.add('a.txt');syncSel()");
   ids.filter.value='b.txt';ids.filter.oninput();
   assert.equal(run('sel.size'),0);assert.equal(ids.delSel.disabled,true);
@@ -148,8 +148,8 @@ test('page uses the dashboard session and the Backend API only',()=>{
 
 test('folder in the dashboard address survives reloads',async()=>{
   const {run,parent}=harness();await run('startup');
-  await run("open_('home/bubun/alpine')");
-  assert.equal(parent.location.hash,'#files/%2Fhome%2Fbubun%2Falpine');
+  await run("open_('home/alice/alpine')");
+  assert.equal(parent.location.hash,'#files/%2Fhome%2Falice%2Falpine');
   const again=harness({hash:parent.location.hash});await again.run('startup');
-  assert.equal(again.run('cwd'),'home/bubun/alpine');
+  assert.equal(again.run('cwd'),'home/alice/alpine');
 });

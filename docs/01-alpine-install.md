@@ -43,11 +43,11 @@ Use these answers. The exact prompt order can vary by Alpine release.
 | IPv6 | `auto` if supported by your network, otherwise `none` |
 | Additional interfaces | `done` once the intended interface is configured |
 | Root password | A strong unique password |
-| Timezone | `Asia/Kolkata` |
+| Timezone | `UTC` |
 | Proxy | `none` unless required |
 | NTP client | `chrony` |
 | APK mirror | A reachable HTTPS mirror from the same Alpine release |
-| Create user | `bubun`, then set a separate strong login password |
+| Create user | `admin`, then set a separate strong login password |
 | Public SSH key | Optional; use `none` if starting with password login |
 | SSH server | `openssh` |
 | Disk(s) to use | **`none`** (leave SSD untouched) |
@@ -71,7 +71,7 @@ Use the actual gateway from `ip route` if it differs. The router should provide 
 Still on the local console as root:
 
 ```sh
-id bubun
+id admin
 command -v doas
 rc-service sshd status
 rc-update show default
@@ -82,11 +82,11 @@ The user created by setup should have admin privileges through `doas`. If it doe
 ```sh
 apk add doas
 mkdir -p /etc/doas.d
-printf '%s\n' 'permit bubun as root' > /etc/doas.d/bubun.conf
-chmod 600 /etc/doas.d/bubun.conf
+printf '%s\n' 'permit admin as root' > /etc/doas.d/admin.conf
+chmod 600 /etc/doas.d/admin.conf
 ```
 
-Test with a separate login as bubun before closing the root console. Ensure SSH is enabled:
+Test with a separate login as admin before closing the root console. Ensure SSH is enabled:
 
 ```sh
 rc-update add sshd default
@@ -96,7 +96,7 @@ rc-service sshd start
 From your desktop/laptop terminal (PowerShell on Windows or a Linux terminal):
 
 ```sh
-ssh bubun@192.168.1.100
+ssh admin@192.168.1.100
 ```
 
 Verify the server host fingerprint on the local console with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` before accepting the SSH prompt. After login, run:
@@ -105,7 +105,7 @@ Verify the server host fingerprint on the local console with `ssh-keygen -lf /et
 doas id
 ```
 
-The result must show UID 0. Use the bubun password when prompted. Keep direct root SSH login disabled. Do not expose port 22 through the router's WAN.
+The result must show UID 0. Use the admin password when prompted. Keep direct root SSH login disabled. Do not expose port 22 through the router's WAN.
 
 ## 4. Enable packages and mDNS
 
@@ -134,7 +134,7 @@ doas rc-service avahi-daemon start
 From the client, test:
 
 ```sh
-ssh bubun@valkyrie.local
+ssh admin@valkyrie.local
 ```
 
 If the name does not resolve on a Windows or Android client, try the reserved IP, check that both devices use the same LAN, and check router multicast/client-isolation settings. Some clients require mDNS support. Avahi publishes the server name; it does not make remote clients reachable or publish it through different networks.

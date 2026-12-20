@@ -9,7 +9,7 @@ Browser ──HTTPS 443──▶ nginx ──▶ session gateway ──▶ Djang
                                                   └─▶ Backend API (FastAPI, user valapi) ──▶ System agent (root) ──▶ Alpine
 ```
 
-The examples use the reference server (`valkyrie`, admin `bubun`, `192.168.1.100`). Your own values come from `/etc/valkyrie/valkyrie.conf`, written by the installer.
+The examples use the example server (`valkyrie`, admin `admin`, `192.168.1.100`). Your own values come from `/etc/valkyrie/valkyrie.conf`, written by the installer.
 
 ## Contents
 
@@ -61,7 +61,7 @@ Open [https://valkyrie.local/](https://valkyrie.local/). The browser warns that 
 doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
 ```
 
-Sign in as **bubun** with its Alpine password. The password is checked by the system agent through PAM (`/etc/pam.d/valkyrie-install`); it is not the root password and not Portainer's password. Five attempts per minute are allowed.
+Sign in as **admin** with its Alpine password. The password is checked by the system agent through PAM (`/etc/pam.d/valkyrie-install`); it is not the root password and not Portainer's password. Five attempts per minute are allowed.
 
 If `valkyrie.local` does not resolve on a device (no mDNS), add `192.168.1.100 valkyrie.local` to that device's hosts file. Opening `https://192.168.1.100/` redirects to the name, because the session is tied to it.
 
@@ -75,9 +75,9 @@ If `valkyrie.local` does not resolve on a device (no mDNS), add `192.168.1.100 v
 
 ## 4. Terminal
 
-Click the terminal button in the header. A panel opens with a shell as **bubun** inside a tmux session. The shell is started by the system agent on a private pseudo-terminal; there is no ttyd and no separate port. Sessions survive closing the panel, the browser or a network drop, but not a reboot.
+Click the terminal button in the header. A panel opens with a shell as **admin** inside a tmux session. The shell is started by the system agent on a private pseudo-terminal; there is no ttyd and no separate port. Sessions survive closing the panel, the browser or a network drop, but not a reboot.
 
-**Tabs (sessions).** Each tab is one tmux session of the signed-in account (**bubun**). tmux runs one server per Unix account, so the list is kept on the server: every browser and device signed in as that account sees the same tabs, and an SSH login as bubun can join them with `tmux attach -t <name>`.
+**Tabs (sessions).** Each tab is one tmux session of the signed-in account (**admin**). tmux runs one server per Unix account, so the list is kept on the server: every browser and device signed in as that account sees the same tabs, and an SSH login as admin can join them with `tmux attach -t <name>`.
 
 - **+** starts a new session (`shell-2`, `shell-3`, …; the first is `valkyrie`). At most 12.
 - Click a tab to switch to it. Each browser remembers the tab it last used.
@@ -96,7 +96,7 @@ Click the terminal button in the header. A panel opens with a shell as **bubun**
 > [!NOTE]
 > Tabs need the system agent and Backend API from this version. The homepage updates by itself, but until you update **core** with the installer (see [Update an existing installation](#1-install-or-update), tick the *update* line for core) the panel shows *Terminal tabs need the latest core update* and only the `valkyrie` session works.
 
-Check from the server over SSH (as bubun):
+Check from the server over SSH (as admin):
 
 ```sh
 tmux ls
@@ -137,7 +137,7 @@ This downloads a lightweight Nginx container and maps server TCP 8088 to contain
 
 1. Expand Preview file locally if you want to inspect the contents.
 2. Click **Install project**.
-3. The confirmation dialog shows your project name, storage and file. Enter the current password of Alpine user **bubun**. Click **Install** in that dialog.
+3. The confirmation dialog shows your project name, storage and file. Enter the current password of Alpine user **admin**. Click **Install** in that dialog.
 4. Watch the live output through Validate, Pull images and Start services.
 5. Wait for **Installed**, with 3 / 3 stages complete.
 
@@ -279,7 +279,7 @@ doas sh -ec '
 '
 ```
 
-In your browser choose project name **demo-persistent**, select **USB · persistent**, check **Start after reboot**, upload demo-persistent.yaml, approve the trusted file, and confirm using the bubun password. Wait for Installed.
+In your browser choose project name **demo-persistent**, select **USB · persistent**, check **Start after reboot**, upload demo-persistent.yaml, approve the trusted file, and confirm using the admin password. Wait for Installed.
 
 Open [http://valkyrie.local:8089/](http://valkyrie.local:8089/). It should display the custom heading instead of the Nginx welcome page.
 
@@ -406,11 +406,11 @@ The agent adds the project name, the file path and plain progress output. The ba
 
 One self-contained `.yaml` or `.yml` file up to 256 KiB can be uploaded. `.env` files, build directories and included Compose files are not uploaded; put them on the server yourself if a file needs them. The latest output (up to 64 KiB) is kept in RAM and shown on the page; closing the page does not stop the install.
 
-Every install asks for the Alpine password of bubun again. No password is stored.
+Every install asks for the Alpine password of admin again. No password is stored.
 
 ## 11. Reboot and power off
 
-The header (top bar) shows, at the right, the time of the last app scan (green dot: the last refresh worked; amber: it reported an error; orange: the server did not answer) and the server's uptime below it; they are hidden on phone-width screens. It also has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the bubun password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
+The header (top bar) shows, at the right, the time of the last app scan (green dot: the last refresh worked; amber: it reported an error; orange: the server did not answer) and the server's uptime below it; they are hidden on phone-width screens. It also has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the admin password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
 
 ## 12. Troubleshooting
 
@@ -419,7 +419,7 @@ The header (top bar) shows, at the right, the time of the last app scan (green d
 | Page does not open | `doas rc-service valkyrie-https status` and `doas rc-service valkyrie-portal status`. Is your device on the server's subnet? `grep allow /etc/valkyrie-https/nginx.conf` |
 | *Dashboard unavailable* after sign-in | Django is down: `doas tail -n 30 /var/log/valkyrie-home.log`, `doas rc-service valkyrie-agent status` |
 | *Backend API unavailable* | `doas rc-service valkyrie-api status`, `doas tail -n 30 /var/log/valkyrie-api.log` |
-| Password rejected | Use bubun's Alpine password. Too many tries: wait one minute. If the agent is down, every password is refused: `doas rc-service valkyrie-agent status` |
+| Password rejected | Use admin's Alpine password. Too many tries: wait one minute. If the agent is down, every password is refused: `doas rc-service valkyrie-agent status` |
 | Certificate error that cannot be skipped | The browser may have cached an older certificate for the name: remove it, or check the date and time on the server and device |
 | USB or SSD not selectable | See [section 6](#6-choose-and-prepare-storage); the folder must be on a mounted, root-owned filesystem |
 | Validation, pull or start fails | Read the output on the page. Run the same command over SSH, for example `doas docker compose -p NAME -f /media/usb/valkyrie-stacks/NAME/compose.yaml config` |
