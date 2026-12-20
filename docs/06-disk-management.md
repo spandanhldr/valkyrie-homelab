@@ -4,7 +4,7 @@
 
 The **Disks** page in the dashboard (`https://valkyrie.local/#disks`) does what GParted does: partition tables, partitions, filesystems, resizing, labels, checks, mounting and disk health. The [system agent](../system-agent/README.md) carries out each change with the standard Linux tools (`sfdisk`, `mkfs.*`, `resize2fs`, `ntfsresize`, `xfs_growfs`, `btrfs`, `wipefs`, `smartctl`); the page and the Backend API only ask for it.
 
-It needs the **core** component from the same revision or newer, which installs these tools. On older servers, re-run the installer over SSH and choose *Update its files* for **core**.
+It needs the **core** component from the same revision or newer, which installs these tools. On older servers, re-run the installer over SSH and tick the *update* line for **core** (with `--plain`: *Update its files*).
 
 > [!CAUTION]
 > Disk operations can destroy data permanently. Back up anything important first, and check the disk's model, size and name before you confirm.

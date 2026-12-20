@@ -29,6 +29,7 @@ jobs:
           go build -trimpath -ldflags='-s -w' -o /tmp/valkyrie-agent ./cmd/valkyrie-agent
       - run: |
           sh -n alpine/core/agent.openrc && sh -n alpine/core/api.openrc
+          sh -n alpine/install.sh && shellcheck -S warning -s sh alpine/install.sh
           sh alpine/core/test-source-layout.sh
   disks:
     # Every disk operation on throw-away loop devices of the runner (never a real disk).

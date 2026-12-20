@@ -117,7 +117,7 @@ Include the pause file in lbu and commit if it must persist across reboot. When 
 
 ### Core services and console
 
-`alpine/`, `backend/` and `system-agent/` are trusted host code. Review the change, copy all three folders from the same revision and re-run the [installer](../alpine/README.md) over SSH, choosing *Update its files* for `core` and/or `console`. If the new core fails its health check, the installer restarts the previous services and saves nothing. Restarting the agent shuts running VMs down cleanly and restores marked Compose projects.
+`alpine/`, `backend/` and `system-agent/` are trusted host code. Review the change, copy all three folders from the same revision and re-run the [installer](../alpine/README.md) over SSH, ticking the *update* line for `core` and/or `console` (with `--plain`: *Update its files*). If the new core fails its health check, the installer restarts the previous services and saves nothing. Restarting the agent shuts running VMs down cleanly and restores marked Compose projects.
 
 ### Alpine packages and Portainer
 

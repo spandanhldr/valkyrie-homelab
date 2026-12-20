@@ -36,7 +36,7 @@ ssh bubun@192.168.1.100
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
-Answer `y` for **vm** (or *Update its files* if it is already installed). The installer:
+Tick **vm** in the component checklist (or its *update* line if it is already installed; with `--plain`, answer `y`). The installer:
 
 1. checks VT-x/AMD-V and loads KVM (saved for every boot);
 2. offers to enable IOMMU on the boot USB (see below);

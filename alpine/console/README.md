@@ -93,7 +93,7 @@ Click the terminal button in the header. A panel opens with a shell as **bubun**
 - **Text size**: with the cursor in the terminal, press **Ctrl** + **Shift** + **+** (or **Ctrl** + **=**) to enlarge, **Ctrl** + **-** to shrink, **Ctrl** + **0** to reset (8–32 px; **Cmd** on a Mac). Only the terminal changes, not the page zoom, and the size is remembered in this browser. The terminal re-fits its columns and rows, and tmux redraws.
 
 > [!NOTE]
-> Tabs need the system agent and Backend API from this version. The homepage updates by itself, but until you update **core** with the installer (see [Update an existing installation](#1-install-or-update), *Update its files* for core) the panel shows *Terminal tabs need the latest core update* and only the `valkyrie` session works.
+> Tabs need the system agent and Backend API from this version. The homepage updates by itself, but until you update **core** with the installer (see [Update an existing installation](#1-install-or-update), tick the *update* line for core) the panel shows *Terminal tabs need the latest core update* and only the `valkyrie` session works.
 
 Check from the server over SSH (as bubun):
 

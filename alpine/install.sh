@@ -1,9 +1,10 @@
 #!/bin/sh
 # Valkyrie installer for a fresh *diskless* Alpine Linux (Extended) server.
 #
-#   Guided:      doas sh install.sh
-#   Unattended:  doas sh install.sh --config my-valkyrie.conf --yes
-#   Check only:  doas sh install.sh --check
+#   Guided (menus):  doas sh install.sh
+#   Plain prompts:   doas sh install.sh --plain
+#   Unattended:      doas sh install.sh --config my-valkyrie.conf --yes
+#   Check only:      doas sh install.sh --check
 #
 # Run it from an SSH session (not the browser terminal). It is safe to run again:
 # finished components are detected and skipped, and your answers are remembered
@@ -19,27 +20,50 @@ ALL_COMPONENTS="base docker portainer core homepage console vm"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
+PLAIN=0
+UI=plain        # tui: full-screen menus (dialog); plain: questions line by line
+IN_STEP=0       # 1 while a component runs inside the progress window
+LOG=/var/log/valkyrie-install.log
+CHECKS=
 STAGE=
 STAGE_ROOT=
 
 # ----------------------------------------------------------------- output ---
 if [ -t 1 ]; then B=$(printf '\033[1m'); G=$(printf '\033[32m'); Y=$(printf '\033[33m'); R=$(printf '\033[31m'); C=$(printf '\033[36m'); N=$(printf '\033[0m')
 else B=; G=; Y=; R=; C=; N=; fi
+# In menu mode, messages before the installation are collected for the plan screen;
+# inside a component they go to the progress window and the log.
+menu_mode() { [ "$UI" = tui ] && [ "$IN_STEP" = 0 ]; }
 say()  { printf '%s\n' "$*"; }
-step() { printf '\n%s==> %s%s\n' "$B$C" "$*" "$N"; }
-ok()   { printf '%s  ✓ %s%s\n' "$G" "$*" "$N"; }
-warn() { printf '%s  ! %s%s\n' "$Y" "$*" "$N" >&2; }
-die()  { printf '\n%s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+step() { menu_mode && return 0; printf '\n%s==> %s%s\n' "$B$C" "$*" "$N"; }
+ok()   { if menu_mode; then CHECKS="$CHECKS  ok  $*
+"; else printf '%s  ✓ %s%s\n' "$G" "$*" "$N"; fi; }
+warn() { if menu_mode; then CHECKS="$CHECKS  !!  $*
+"; else printf '%s  ! %s%s\n' "$Y" "$*" "$N" >&2; fi; }
+die()  {
+    if menu_mode; then
+        dialog --backtitle "$BACKTITLE" --title ' Cannot continue ' --msgbox "$*" 0 0 || true
+        clear
+    fi
+    printf '\n%s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1
+}
+BACKTITLE='Valkyrie installer'
+choice=''; form=''; picked=''; answer=''   # menu answers, set by tui_get
 
 usage() {
     cat <<EOF
 Valkyrie installer for diskless Alpine Linux.
 
-Usage: doas sh install.sh [--config FILE] [--yes] [--check]
+Usage: doas sh install.sh [--config FILE] [--yes] [--check] [--plain]
+
+In a terminal the installer shows full-screen menus (it adds Alpine's small 'dialog'
+package if needed). Use the arrow keys, Space to tick, Tab to move between buttons,
+Enter to choose, Esc to go back.
 
   --config FILE  Read answers from FILE (see valkyrie.conf.example) instead of asking.
   --yes, -y      Do not ask for confirmation (use with --config for unattended installs).
   --check        Only run the pre-flight checks and show the plan. Changes nothing.
+  --plain        Ask questions line by line instead of showing menus.
   --help, -h     Show this help.
 
 Components (installed in this order):
@@ -60,6 +84,7 @@ while [ $# -gt 0 ]; do
         --config=*) CONFIG_FILE=${1#--config=}; shift ;;
         --yes|-y) ASSUME_YES=1; shift ;;
         --check) CHECK_ONLY=1; shift ;;
+        --plain) PLAIN=1; shift ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; die "Unknown option: $1" ;;
     esac
@@ -166,12 +191,224 @@ describe() {
         vm)        echo 'Virtual machine host packages: QEMU/KVM, UEFI, TPM, browser console; VT-x and IOMMU checks' ;;
     esac
 }
+short() { # one line for the 78-column checklist
+    case "$1" in
+        base)      echo 'SSH + SFTP, <hostname>.local names, community repo' ;;
+        docker)    echo 'Docker Engine and Compose' ;;
+        portainer) echo 'Portainer CE on port 9443' ;;
+        core)      echo 'System agent + Backend API (no LAN ports)' ;;
+        homepage)  echo 'Dashboard pages, auto-updated from your fork' ;;
+        console)   echo 'HTTPS sign-in on port 443' ;;
+        vm)        echo 'Virtual machines: QEMU/KVM, UEFI, TPM, console' ;;
+    esac
+}
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+# ------------------------------------------------------------ menu screens ---
+# Full-screen menus with Alpine's 'dialog'. Answers come back on stderr.
+tui_size() { # TH/TW: the largest comfortable window for this terminal
+    # shellcheck disable=SC2046  # "rows cols" is split on purpose
+    set -- $(stty size </dev/tty 2>/dev/null || echo '24 80')
+    TH=$(( $1 - 4 )); TW=$(( $2 - 6 ))
+    [ "$TW" -gt 110 ] && TW=110; [ "$TH" -lt 12 ] && TH=12; [ "$TW" -lt 60 ] && TW=60
+    return 0
+}
+# Without a locale (common over SSH on Alpine) dialog would garble UTF-8 output such as
+# the check marks printed by the component scripts; C.UTF-8 is built into Alpine's libc.
+D() { if [ -z "${LC_ALL:-}${LANG:-}" ]; then LANG=C.UTF-8 dialog --backtitle "$BACKTITLE" "$@"; else dialog --backtitle "$BACKTITLE" "$@"; fi; }
+# tui_get assigns the named variable (choice, form, picked, answer) with eval.
+# shellcheck disable=SC2034
+tui_get() { # tui_get VAR dialog-args... : VAR gets the answer; returns dialog's status (0 = OK)
+    tg_var=$1; shift; tg_rc=0
+    tg_out=$(D "$@" 2>&1 >/dev/tty) || tg_rc=$?
+    eval "$tg_var=\$tg_out"
+    return "$tg_rc"
+}
+quit_unchanged() { clear; say 'Cancelled. Nothing was changed.'; exit 0; }
+
+service_state() { # running | stopped | absent
+    [ -e "/etc/init.d/$1" ] || { echo absent; return; }
+    if rc-service "$1" status >/dev/null 2>&1; then echo running; else echo stopped; fi
+}
+tui_status() {
+    text="Components
+"
+    for c in $ALL_COMPONENTS; do
+        if is_installed "$c"; then text="$text  [x] $c
+"; else text="$text  [ ] $c
+"; fi
+    done
+    text="$text
+Services
+"
+    found=0
+    for svc in sshd avahi-daemon docker portainer-usb valkyrie-agent valkyrie-api valkyrie-portal valkyrie-https; do
+        st=$(service_state "$svc"); [ "$st" = absent ] && continue
+        found=1
+        text="$text  $(printf '%-16s' "$svc") $st
+"
+    done
+    [ "$found" = 1 ] || text="$text  (none yet)
+"
+    [ -f "$SAVED_CONF" ] && text="$text
+Saved answers: $SAVED_CONF"
+    D --title ' Status ' --no-collapse --msgbox "$text" 0 50 || true
+}
+tui_menu() {
+    while :; do
+        tui_size
+        tui_get choice --title ' Valkyrie on this server ' --ok-label Select --cancel-label Quit --menu \
+"Install Valkyrie, or update installed parts from this folder ($SOURCE_ROOT).
+
+Arrow keys to move, Enter to choose, Tab to reach the buttons, Esc to go back." 15 74 4 \
+            install 'Install or update components' \
+            status  'Show what is installed and running' \
+            log     'Show the last installation log' || quit_unchanged
+        case "$choice" in
+            install) return 0 ;;
+            status) tui_status ;;
+            log) if [ -s "$LOG" ]; then tui_size; D --title " $LOG " --exit-label Back --textbox "$LOG" "$TH" "$TW" || true
+                 else D --msgbox "No installation log yet ($LOG)." 6 60 || true; fi ;;
+        esac
+    done
+}
+tui_answers() {
+    while :; do
+        tui_get form --title ' This server ' --no-collapse --ok-label Next --cancel-label Quit --form \
+"These values are written into the installed files.
+Tab or arrow keys move between fields; Enter continues.
+
+  Hostname    you will open https://<hostname>.local
+  Admin user  the account from setup-alpine; it signs in to the dashboard
+  LAN IPv4    reserve it for this server in your router (DHCP)" 16 78 3 \
+            'Hostname'   1 2 "$V_HOST"  1 15 40 63 \
+            'Admin user' 2 2 "$V_ADMIN" 2 15 40 32 \
+            'LAN IPv4'   3 2 "$V_IP"    3 15 40 15 || quit_unchanged
+        V_HOST=$(printf '%s\n' "$form" | sed -n 1p); V_ADMIN=$(printf '%s\n' "$form" | sed -n 2p); V_IP=$(printf '%s\n' "$form" | sed -n 3p)
+        err=
+        valid_host "$V_HOST" || err="${err}Hostname: use lowercase letters, digits and hyphens only.
+"
+        valid_user "$V_ADMIN" || err="${err}Admin user: enter an existing non-root user name.
+"
+        valid_ip "$V_IP" || err="${err}LAN IPv4: enter an address such as 192.168.1.50.
+"
+        [ -z "$err" ] && return 0
+        D --title ' Please check ' --msgbox "$err" 0 0 || true
+    done
+}
+deps_problem() { # prints the first unmet dependency of the selection, if any
+    for pair in portainer:docker core:base core:docker homepage:core console:core console:homepage vm:core; do
+        c=${pair%%:*}; d=${pair#*:}
+        if selected "$c" && ! selected "$d" && ! is_installed "$d"; then
+            echo "'$c' needs '$d'. Tick $d too, or install it first."; return 0
+        fi
+    done
+}
+tui_components() {
+    while :; do
+        set --
+        done_list=
+        for c in $ALL_COMPONENTS; do
+            if is_installed "$c"; then
+                case "$c" in
+                    base|docker|portainer) done_list="$done_list $c" ;;
+                    *) set -- "$@" "$c" "update: $(short "$c")" off ;;
+                esac
+            else
+                set -- "$@" "$c" "$(short "$c")" on
+            fi
+        done
+        intro="Space ticks or unticks. Enter continues."
+        [ -n "$done_list" ] && intro="$intro
+Already installed (kept as they are):$done_list"
+        intro="$intro
+Ticked 'update' lines copy the new files from this folder."
+        tui_size
+        ch=$(( $# / 3 + 11 )); [ "$ch" -gt "$TH" ] && ch=$TH
+        tui_get picked --title ' Components ' --ok-label Next --cancel-label Quit --separate-output \
+            --checklist "$intro" "$ch" 78 $(( $# / 3 )) "$@" || quit_unchanged
+        V_COMPONENTS=
+        for c in $ALL_COMPONENTS; do
+            printf '%s\n' "$picked" | grep -qx "$c" && V_COMPONENTS="$V_COMPONENTS $c"
+        done
+        V_COMPONENTS=$(echo $V_COMPONENTS)
+        if [ -z "$V_COMPONENTS" ]; then
+            D --title ' Nothing selected ' --yesno 'Nothing is ticked, so nothing would change. Quit?' 7 60 && quit_unchanged
+            continue
+        fi
+        if selected core && [ -e /etc/init.d/valkyrie-portal ] && ! selected console; then
+            V_COMPONENTS="$V_COMPONENTS console"
+            ok 'console is updated too: the existing sign-in page needs the new core.'
+        fi
+        problem=$(deps_problem)
+        [ -z "$problem" ] && return 0
+        D --title ' Missing part ' --msgbox "$problem" 7 70 || true
+    done
+}
+tui_repo() {
+    while :; do
+        tui_get answer --title ' Your fork ' --ok-label Next --cancel-label Quit --inputbox \
+"The dashboard updates itself from YOUR private copy (fork) of valkyrie-homelab.
+
+GitHub repository as owner/name:" 11 70 "$V_REPO" || quit_unchanged
+        if valid_repo "$answer"; then V_REPO=$answer; return 0; fi
+        D --msgbox 'Use the form owner/name, for example alice/valkyrie-homelab.' 6 66 || true
+    done
+}
+plan_text() {
+    printf 'Hostname   %s  (https://%s.local)\n' "$V_HOST" "$V_HOST"
+    printf 'Admin      %s\nLAN IP     %s\n' "$V_ADMIN" "$V_IP"
+    [ -n "$V_REPO" ] && printf 'Fork       %s\n' "$V_REPO"
+    printf '\n'
+    for c in $ALL_COMPONENTS; do
+        if selected "$c"; then
+            if is_installed "$c"; then printf '  update   %-10s %s\n' "$c" "$(describe "$c")"
+            else printf '  install  %-10s %s\n' "$c" "$(describe "$c")"; fi
+        elif is_installed "$c"; then printf '  keep     %s\n' "$c"
+        else printf '  skip     %s\n' "$c"
+        fi
+    done
+    if [ -n "${RUN_IOMMU:-}" ]; then printf '\nIOMMU      %s\n' "$([ "$RUN_IOMMU" = yes ] && echo 'turn on if needed (after a reboot)' || echo 'leave as it is')"; fi
+    return 0
+}
+# tui_run "Title" function: runs one part in a scrolling window; output also goes to $LOG.
+tui_run() {
+    tr_title=$1; shift
+    tui_size
+    printf '\n===== %s  %s\n' "$(date '+%F %T')" "$tr_title" >> "$LOG"
+    {
+        set +e
+        ( set -e; IN_STEP=1; "$@" ) </dev/null
+        echo $? > "$STAGE_ROOT/rc"
+    } 2>&1 | tee -a "$LOG" | D --title " $tr_title " --progressbox "$TH" "$TW"
+    [ "$(cat "$STAGE_ROOT/rc" 2>/dev/null)" = 0 ] && return 0
+    tail -n 80 "$LOG" > "$STAGE_ROOT/tail"
+    D --title " $tr_title failed " --exit-label 'Show summary' --textbox "$STAGE_ROOT/tail" "$TH" "$TW" || true
+    clear
+    tail -n 25 "$LOG" >&2
+    printf '\n%s✗ %s failed. Full output: %s%s\n' "$R" "$tr_title" "$LOG" "$N" >&2
+    say 'Fix the problem shown above, then run the installer again: finished parts are skipped.'
+    exit 1
+}
 
 # -------------------------------------------------------------- pre-flight ---
 step 'Pre-flight checks'
 [ "$(id -u)" = 0 ] || die "Run as root from your admin account: doas sh $0"
 [ -f /etc/alpine-release ] || die 'This installer only supports Alpine Linux.'
+
+# Menus unless told otherwise, answering from a file, checking only, or not in a terminal.
+if [ "$INTERACTIVE" = 1 ] && [ "$PLAIN" = 0 ] && [ "$CHECK_ONLY" = 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
+    if ! command -v dialog >/dev/null 2>&1; then
+        say "Adding Alpine's 'dialog' package for the installer menus…"
+        apk add -q dialog >/dev/null 2>&1 || warn "Could not install 'dialog' (no network or repository?). Using plain questions instead."
+    fi
+    if command -v dialog >/dev/null 2>&1; then
+        UI=tui; B=; G=; Y=; C=; N=
+        BACKTITLE="Valkyrie installer - $(hostname) - Alpine $(cat /etc/alpine-release)"
+        : >> "$LOG"; chmod 600 "$LOG"
+    fi
+fi
+
 ok "Alpine $(cat /etc/alpine-release)"
 command -v rc-service >/dev/null 2>&1 && command -v lbu >/dev/null 2>&1 || die 'OpenRC and lbu are required (standard on Alpine).'
 rootfs=$(awk '$2=="/" {t=$3} END{print t}' /proc/mounts)
@@ -183,7 +420,10 @@ awk -v m="$USB" '$2==m && $3=="vfat" {ok=1} END{exit !ok}' /proc/mounts \
     || die "No FAT boot USB mounted at $USB. Boot from the Alpine USB and check with: mount | grep $USB"
 ok "Boot USB mounted at $USB"
 
-if [ "$INTERACTIVE" = 1 ]; then
+if [ "$UI" = tui ]; then
+    tui_menu
+    tui_answers
+elif [ "$INTERACTIVE" = 1 ]; then
     say
     say "${B}Answer a few questions. Press Enter to accept the value in [brackets].${N}"
     ask V_HOST 'Server hostname (you will open https://<hostname>.local)' "$V_HOST" valid_host \
@@ -219,7 +459,9 @@ ok "LAN address $V_IP"
 
 # ------------------------------------------------------------------- plan ---
 if [ -z "$V_COMPONENTS" ] && [ "$INTERACTIVE" = 0 ]; then V_COMPONENTS=$ALL_COMPONENTS; fi
-if [ "$INTERACTIVE" = 1 ]; then
+if [ "$UI" = tui ]; then
+    tui_components
+elif [ "$INTERACTIVE" = 1 ]; then
     step 'Choose components'
     picked=
     for c in $ALL_COMPONENTS; do
@@ -243,7 +485,9 @@ if selected core && [ -e /etc/init.d/valkyrie-portal ] && ! selected console; th
     V_COMPONENTS="$V_COMPONENTS console"
 fi
 if selected homepage || selected core; then
-    if [ "$INTERACTIVE" = 1 ]; then
+    if [ "$UI" = tui ]; then
+        tui_repo
+    elif [ "$INTERACTIVE" = 1 ]; then
         say
         say 'The homepage updates itself from YOUR private copy (fork) of the valkyrie-homelab repository.'
         ask V_REPO 'GitHub repository as owner/name' "$V_REPO" valid_repo 'Use the form owner/name, e.g. alice/valkyrie-homelab.'
@@ -251,34 +495,52 @@ if selected homepage || selected core; then
     valid_repo "$V_REPO" || die "Set VALKYRIE_REPO to your GitHub fork as owner/name (in the --config file), or run the installer in a terminal to be asked."
 fi
 
-need() { # need COMPONENT REQUIRED
-    selected "$2" || is_installed "$2" || die "'$1' needs '$2'. Add $2 to the components or install it first."
-}
-selected portainer && need portainer docker
-selected core && { need core base; need core docker; }
-selected homepage && need homepage core
-selected console && { need console core; need console homepage; }
-selected vm && need vm core
+problem=$(deps_problem)
+[ -z "$problem" ] || die "$problem"
 if selected core || selected console; then
-    sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" || die 'Application source siblings are required. See alpine/README.md.'
+    sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
+        || { sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" || true; die 'Application source siblings are required. See alpine/README.md.'; }
 fi
 
-say
-say "${B}Plan${N}"
-say "  Hostname   $V_HOST  (https://$V_HOST.local)"
-say "  Admin      $V_ADMIN"
-say "  LAN IP     $V_IP"
-[ -n "$V_REPO" ] && say "  Fork       $V_REPO"
-for c in $ALL_COMPONENTS; do
-    if selected "$c"; then say "  ${G}install${N}    $c — $(describe "$c")"
-    elif is_installed "$c"; then say "  ${G}present${N}    $c"
-    else say "  ${Y}skip${N}       $c"
+# Questions that the component scripts would otherwise ask halfway through.
+LEGACY_OK=0
+RUN_IOMMU=
+if [ "$UI" = tui ]; then
+    if selected core && legacy_present; then
+        D --title ' Replace the old services? ' --yes-label Replace --no-label Quit --yesno \
+"The old services (ports 9444-9447 and the old homepage launcher) are replaced.
+
+Running VMs are shut down cleanly first. VM disks, files, Compose projects and homepage releases stay where they are.
+
+If you are connected through the browser terminal, quit now and use SSH." 13 74 || quit_unchanged
+        LEGACY_OK=1
     fi
-done
-[ -n "$V_COMPONENTS" ] || { say; ok 'Nothing to do.'; exit 0; }
-if [ "$CHECK_ONLY" = 1 ]; then say; ok 'Checks passed. Nothing was changed (--check).'; exit 0; fi
-say
-confirm 'Continue?' y || die 'Cancelled. Nothing was changed.'
+    if selected vm && [ "$V_IOMMU" = ask ]; then
+        if D --title ' IOMMU (PCI/GPU passthrough) ' --defaultno --yes-label 'Turn on' --no-label 'Leave off' --yesno \
+"If IOMMU is off, the VM setup can add the kernel option to the boot USB (a backup of the changed files is kept). It takes effect after a reboot, and IOMMU must also be enabled in the BIOS/UEFI (VT-d or AMD-Vi).
+
+Only needed to give a VM a whole PCI device such as a GPU. If unsure, leave it off: you can run the installer again later." 13 76
+        then RUN_IOMMU=yes; else RUN_IOMMU=no; fi
+    fi
+fi
+
+if [ "$UI" = tui ]; then
+    tui_size
+    text="$(plan_text)
+
+Checks
+$CHECKS"
+    if [ -z "$V_COMPONENTS" ]; then D --title ' Nothing to do ' --no-collapse --msgbox "$text" 0 0 || true; clear; ok 'Nothing to do.'; exit 0; fi
+    D --title ' Ready to install ' --no-collapse --yes-label Install --no-label Cancel --yesno "$text" 0 0 || quit_unchanged
+else
+    say
+    say "${B}Plan${N}"
+    plan_text | sed 's/^/  /'
+    [ -n "$V_COMPONENTS" ] || { say; ok 'Nothing to do.'; exit 0; }
+    if [ "$CHECK_ONLY" = 1 ]; then say; ok 'Checks passed. Nothing was changed (--check).'; exit 0; fi
+    say
+    confirm 'Continue?' y || die 'Cancelled. Nothing was changed.'
+fi
 
 # ---------------------------------------------------------------- staging ---
 # The component scripts are written for the reference server (valkyrie / bubun /
@@ -390,7 +652,7 @@ install_core() {
         say 'The old services (ports 9444-9447 and the old homepage launcher) are replaced now.'
         say 'Running VMs are shut down cleanly first; VM disks, files, Compose projects and homepage'
         say 'releases stay where they are. If you are connected through the browser terminal, stop now and use SSH.'
-        confirm 'Replace the old services?' y || die 'Cancelled before any change to the services.'
+        [ "$LEGACY_OK" = 1 ] || confirm 'Replace the old services?' y || die 'Cancelled before any change to the services.'
     fi
     sh "$STAGE/core/setup.sh"
     ok 'System agent and Backend API running (private sockets only).'
@@ -401,24 +663,11 @@ deploy_key_works() {
         git ls-remote --exit-code "git@github.com:$V_REPO.git" refs/heads/deploy/homepage >/dev/null 2>&1
 }
 
-install_homepage() {
+homepage_prepare() {
     step 'Homepage (dashboard pages from your fork)'
     sh "$STAGE/homepage/setup.sh"
-    until deploy_key_works; do
-        say
-        say "${B}Connect this server to your fork (one time):${N}"
-        say "  1. Open https://github.com/$V_REPO/settings/keys and choose 'Add deploy key'."
-        say "  2. Title: $V_HOST-readonly. Paste the key printed above. Leave 'Allow write access' OFF."
-        say "  3. Make sure the Homepage workflow has run once on master, so the deploy/homepage branch exists:"
-        say "     https://github.com/$V_REPO/actions/workflows/homepage.yml  (Run workflow)"
-        if [ "$INTERACTIVE" = 0 ] || [ "$ASSUME_YES" = 1 ]; then
-            die 'Deploy key not accepted yet. Finish the steps above, then run the same command again.'
-        fi
-        printf 'Press Enter when done (or type q to stop and continue later): '
-        read -r reply || reply=q
-        [ "$reply" = q ] && die 'Stopped. Run the installer again after adding the deploy key.'
-        deploy_key_works || warn 'GitHub still refuses the key or deploy/homepage does not exist yet.'
-    done
+}
+homepage_finish() {
     ok 'GitHub accepts the deploy key'
     sh "$STAGE/homepage/setup.sh" enable
     say 'Waiting for the homepage (the first download can take a minute)…'
@@ -430,6 +679,50 @@ install_homepage() {
     done
     ok 'Homepage running (on the server only; open it through the console)'
 }
+key_steps() {
+    say "  1. Open https://github.com/$V_REPO/settings/keys and choose 'Add deploy key'."
+    say "  2. Title: $V_HOST-readonly. Paste the key below. Leave 'Allow write access' OFF."
+    say "  3. Make sure the Homepage workflow has run once on master, so the deploy/homepage branch exists:"
+    say "     https://github.com/$V_REPO/actions/workflows/homepage.yml  (Run workflow)"
+}
+install_homepage() {
+    homepage_prepare
+    until deploy_key_works; do
+        say
+        say "${B}Connect this server to your fork (one time):${N}"
+        key_steps
+        if [ "$INTERACTIVE" = 0 ] || [ "$ASSUME_YES" = 1 ]; then
+            die 'Deploy key not accepted yet. Finish the steps above, then run the same command again.'
+        fi
+        printf 'Press Enter when done (or type q to stop and continue later): '
+        read -r reply || reply=q
+        [ "$reply" = q ] && die 'Stopped. Run the installer again after adding the deploy key.'
+        deploy_key_works || warn 'GitHub still refuses the key or deploy/homepage does not exist yet.'
+    done
+    homepage_finish
+}
+# Menu mode: the key is shown on the plain screen so it can be selected and copied whole.
+tui_deploy_key() {
+    D --infobox 'Checking whether GitHub accepts the deploy key of this server...' 3 70 || true
+    deploy_key_works && return 0
+    while :; do
+        clear
+        say "${B}Connect this server to your fork (one time)${N}"
+        say
+        key_steps
+        say
+        say 'Deploy key (one line; select and copy it):'
+        say
+        cat /etc/valkyrie-host/deploy_key.pub
+        say
+        printf 'Press Enter when done to check, or type q and Enter to stop and continue later: '
+        read -r reply </dev/tty || reply=q
+        [ "$reply" = q ] && { say; say 'Stopped. Run the installer again after adding the deploy key; finished parts are skipped.'; exit 1; }
+        D --infobox 'Checking with GitHub...' 3 40 || true
+        deploy_key_works && return 0
+        D --title ' Not yet ' --msgbox 'GitHub still refuses the key, or the deploy/homepage branch does not exist yet. Check the three steps and try again.' 8 66 || true
+    done
+}
 
 install_console() {
     step 'Console: HTTPS sign-in'
@@ -439,36 +732,68 @@ install_console() {
 
 install_vm() {
     step 'Virtual machines: host packages and checks'
-    iommu=$V_IOMMU
-    [ "$INTERACTIVE" = 0 ] && [ "$iommu" = ask ] && iommu=no
+    iommu=${RUN_IOMMU:-$V_IOMMU}
+    { [ "$INTERACTIVE" = 0 ] || [ "$UI" = tui ]; } && [ "$iommu" = ask ] && iommu=no
     VALKYRIE_IOMMU=$iommu sh "$STAGE/vm/setup.sh"
     ok "Virtual machines ready: https://$V_HOST.local/#vms"
 }
 
-for c in $ALL_COMPONENTS; do
-    if selected "$c"; then
-        "install_$c"
+if [ "$UI" = tui ]; then
+    total=$(echo $V_COMPONENTS | wc -w); n=0
+    printf '\n===== %s  Valkyrie install: %s\n' "$(date '+%F %T')" "$V_COMPONENTS" >> "$LOG"
+    for c in $ALL_COMPONENTS; do
+        selected "$c" || continue
+        n=$((n+1))
+        if [ "$c" = homepage ]; then
+            tui_run "Installing homepage ($n of $total)" homepage_prepare
+            tui_deploy_key
+            tui_run "Starting homepage ($n of $total)" homepage_finish
+        else
+            tui_run "Installing $c ($n of $total)" "install_$c"
+        fi
         save_config "$(installed_list)"
-        persist >/dev/null 2>&1 || true
-    fi
-done
+        persist >>"$LOG" 2>&1 || true
+    done
+else
+    for c in $ALL_COMPONENTS; do
+        if selected "$c"; then
+            "install_$c"
+            save_config "$(installed_list)"
+            persist >/dev/null 2>&1 || true
+        fi
+    done
+fi
 
 # ---------------------------------------------------------------- summary ---
-step 'Done'
-is_installed console && say "  Dashboard     https://$V_HOST.local/   (sign in as $V_ADMIN with the Alpine password)"
-is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
-is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
-is_installed console && say "  Files         https://$V_HOST.local/#files"
-is_installed console && say "  Terminal      https://$V_HOST.local/#terminal"
-is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
-if [ -s /etc/valkyrie-install/cert.pem ]; then
+summary() {
+    is_installed console && say "  Dashboard     https://$V_HOST.local/   (sign in as $V_ADMIN with the Alpine password)"
+    is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
+    is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
+    is_installed console && say "  Files         https://$V_HOST.local/#files"
+    is_installed console && say "  Terminal      https://$V_HOST.local/#terminal"
+    is_installed vm && say "  VMs           https://$V_HOST.local/#vms"
+    if [ -s /etc/valkyrie-install/cert.pem ]; then
+        say
+        say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'
+        say 'fingerprint the browser shows matches this one:'
+        say "  $(openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256)"
+    fi
     say
-    say 'Your browser will warn that the certificate is self-signed. Before typing a password, check that the'
-    say 'fingerprint the browser shows matches this one:'
-    say "  $(openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256)"
+    say "Your answers are saved in $SAVED_CONF and on the boot USB."
+    [ "$UI" = tui ] && say "Installation log: $LOG"
+    say "Finally, test that everything comes back after a restart:  doas reboot"
+}
+if [ "$UI" = tui ]; then
+    tui_size
+    clear
+    D --title ' Done ' --no-collapse --msgbox "$(summary)
+
+(This summary stays on the screen after you press OK.)" 0 0 || true
+    clear
+    say 'Valkyrie installer: done'
+    say
+    summary
+else
+    step 'Done'
+    summary
 fi
-say
-say "Your answers are saved in $SAVED_CONF and on the boot USB."
-say "Finally, test that everything comes back after a restart:  ${B}doas reboot${N}"
-
-

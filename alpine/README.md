@@ -8,7 +8,7 @@ This folder holds the **Alpine-specific installer and service configuration**. T
 doas sh install.sh
 ```
 
-The installer asks a few questions (each with a default you can accept with Enter), checks the machine, shows a plan, and then sets up Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console and the virtual machine host. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer opens full-screen menus (a text user interface in the SSH window), asks a few questions with sensible defaults, checks the machine, shows a plan, and then sets up Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console and the virtual machine host. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
 
 Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the browser calls the **Backend API** (FastAPI, unprivileged user `valapi`); the API asks the **system agent** (Go, root) over a private Unix socket to do the few explicitly permitted host operations; the agent works on **Alpine Linux** (Docker, hardware, OS). The only LAN ports are SSH (22), HTTPS (443, with 80 redirecting) and Portainer (9443).
 
@@ -102,14 +102,36 @@ doas sh /tmp/valkyrie-source/alpine/install.sh --check   # optional: only checks
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
+The installer uses menus. The first run adds Alpine's small `dialog` package for them (it is saved with the other packages). Keys:
+
+| Key | Does |
+| --- | --- |
+| ↑ ↓ | Move in a list |
+| Space | Tick or untick a component |
+| Tab | Move between fields and to the buttons |
+| Enter | Choose / continue |
+| Esc | Back or quit (nothing is changed before you choose **Install**) |
+
 What happens:
 
-1. **Pre-flight checks**: Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP.
-2. **Questions**: hostname, admin user, IP, which components, your GitHub repository.
-3. **Plan**: a summary of what will be installed. Type `y` to continue.
-4. **Components** are installed in order: `base` → `docker` → `portainer` → `core` → `homepage` → `console` → `vm`. The core step builds and tests the system agent (a few minutes). For `vm` it also checks VT-x/AMD-V and offers to enable IOMMU (with a backup of the boot files).
-5. **Connecting GitHub** (homepage only, one time): the installer prints a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter in the installer. It checks the key and continues.
-6. **Summary**: your addresses and the HTTPS certificate fingerprint.
+1. **Main menu**: *Install or update components*, *Show what is installed and running* (components and services), or *Show the last installation log*.
+2. **This server**: hostname, admin user and LAN IP in one form, with the current values filled in.
+3. **Pre-flight checks** (shown on the plan screen): Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP. A failed check opens a window that explains the fix, then the installer stops.
+4. **Components**: a checklist. New components are ticked; installed `core`, `homepage`, `console` and `vm` appear as *update* lines (unticked); `base`, `docker` and `portainer` are listed as already installed and kept. If a ticked component needs another one, it says which.
+5. **Your fork** (when core or homepage is ticked): `owner/name` of your GitHub copy.
+6. **Two questions only when they apply**: replacing the old services (servers from before the system agent), and whether to turn on IOMMU for VM passthrough (default: leave off).
+7. **Ready to install**: the plan and the check results. Choose **Install**.
+8. **Components** are installed in order: `base` → `docker` → `portainer` → `core` → `homepage` → `console` → `vm`, each in a window that scrolls its output (“Installing core (3 of 5)”). Everything is also written to `/var/log/valkyrie-install.log`. The core step builds and tests the system agent (a few minutes). If a step fails, the window shows the last lines of the log; the installer then stops and prints the error. Fix it and run the installer again: finished parts are skipped.
+9. **Connecting GitHub** (homepage, one time): the menus step aside so you can copy the key. The screen shows the steps and a line starting with `ssh-ed25519`. In your repository open **Settings → Deploy keys → Add deploy key**, title it `<hostname>-readonly`, paste the line, keep **Allow write access OFF**, save, and press Enter. It checks the key and continues (type `q` to stop and continue later).
+10. **Done**: your addresses and the HTTPS certificate fingerprint, shown in a window and then printed on the screen so you can copy the fingerprint.
+
+Prefer questions line by line (or a terminal where the menus look wrong)? Add `--plain`:
+
+```sh
+doas sh /tmp/valkyrie-source/alpine/install.sh --plain
+```
+
+Plain questions are also used automatically with `--check`, with `--config`, without a terminal, or when `dialog` cannot be installed (no network).
 
 The whole run typically takes 10–20 minutes, mostly downloading packages and the Portainer image and building the agent.
 
@@ -154,9 +176,9 @@ See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file i
 The installer is safe to run again at any time:
 
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
-- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `core`, `homepage`, `console` or `vm` it offers *Update its files*. The deploy key and the certificate are never replaced.
-- **Add a component later**: run it again and answer `y` for the new one.
-- **Update the core services or the console** after copying a newer matching `alpine/`, `backend/` and `system-agent/`: run it again and choose *Update its files*. Services restart for a few seconds and everybody is signed out; restarting the agent shuts running VMs down cleanly first.
+- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `core`, `homepage`, `console` or `vm` it offers an *update* line (plain mode: *Update its files*). The deploy key and the certificate are never replaced.
+- **Add a component later**: run it again and tick the new one.
+- **Update the core services or the console** after copying a newer matching `alpine/`, `backend/` and `system-agent/`: run it again and tick the *update* line for **core** (and **console** if wanted). In plain mode (`--plain`) answer `y` to *Update its files*. Services restart for a few seconds and everybody is signed out; restarting the agent shuts running VMs down cleanly first.
 - **Homepage updates** need no installer: push to `master`, wait about 2 minutes, refresh the browser. The homepage only contains Django pages; it can never change the root services.
 
 **Servers from before the system agent** (with the services on ports 9444–9447 and the old `valkyrie-home` launcher) show `core`, `homepage` and `console` as not installed. Choose them: the core step stops and removes the old services (after a clean VM shutdown), keeps all data, and restarts the old services if the new ones fail their health check. The steps are in [core/README.md](core/README.md#moving-from-the-old-services).
