@@ -387,7 +387,7 @@ Every install asks for the Alpine password of bubun again. No password is stored
 
 ## 11. Reboot and power off
 
-The header has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the bubun password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
+The header (top bar) shows, at the right, the time of the last app scan (green dot: the last refresh worked; amber: it reported an error; orange: the server did not answer) and the server's uptime below it; they are hidden on phone-width screens. It also has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the bubun password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
 
 ## 12. Troubleshooting
 

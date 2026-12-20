@@ -156,6 +156,14 @@ class HomepageTests(unittest.TestCase):
         self.assertIn(b'#terminalScreen .xterm{height:100%;padding:4px 0 0 8px}',page)
         self.assertNotIn(b'max-width:1360px',page)
 
+    def test_scan_and_uptime_in_top_bar(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        bar=page.split(b'<div class="hostbar"',1)[1].split(b'<aside',1)[0]
+        for item in (b'id="scanState"',b'id="liveDot"',b'id="uptime"'):
+            self.assertIn(item,bar)
+            self.assertEqual(page.count(item),1)
+        self.assertNotIn(b'HOME NETWORK',page)
+
     def test_files_page(self):
         r=Client(HTTP_HOST='valkyrie.local').get('/files/')
         self.assertEqual(r.status_code,200)
