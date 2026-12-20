@@ -21,11 +21,34 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web, WSMsgType
 
-HOST = "valkyrie.local"
+SETTINGS = "/etc/valkyrie/valkyrie.conf"
+
+
+def load_settings(path=SETTINGS):
+    """This server's hostname and admin account, from the installer's settings file
+    (KEY=value, never executed). VALKYRIE_HOSTNAME / VALKYRIE_ADMIN override it (tests)."""
+    found = {}
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    for line in text.splitlines():
+        m = re.fullmatch(r"\s*(VALKYRIE_[A-Z]+)\s*=\s*[\"']?([^\"']*)[\"']?\s*", line)
+        if m:
+            found[m.group(1)] = m.group(2)
+    host = os.environ.get("VALKYRIE_HOSTNAME") or found.get("VALKYRIE_HOSTNAME", "")
+    admin = os.environ.get("VALKYRIE_ADMIN") or found.get("VALKYRIE_ADMIN", "")
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", host):
+        raise SystemExit(f"VALKYRIE_HOSTNAME missing or invalid in {path}; run the installer.")
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", admin) or admin == "root":
+        raise SystemExit(f"VALKYRIE_ADMIN missing or invalid in {path}; run the installer.")
+    return host + ".local", admin
+
+
+HOST, ACCOUNT = load_settings()
 ORIGIN = "https://" + HOST
 PREFIX = "/__valkyrie/"
 COOKIE = "__Secure-valkyrie_session_v2"
-ACCOUNT = "bubun"
 LIFETIME = 24 * 3600
 IDLE = 8 * 3600
 PROOF_RE = re.compile(r"[A-Za-z0-9_-]{43}")

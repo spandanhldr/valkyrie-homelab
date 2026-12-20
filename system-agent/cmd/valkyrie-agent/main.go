@@ -407,11 +407,14 @@ func main() {
 		files.RunWorker(os.Args[1] == "files-worker-root")
 		return
 	}
-	admin := flag.String("admin", "bubun", "administrator account (files and terminal run as this user)")
+	admin := flag.String("admin", "", "administrator account: files and terminal run as this user, its password unlocks actions (required)")
 	repo := flag.String("repo", "", "GitHub owner/name of the homepage releases (empty: do not run the homepage)")
 	flag.Parse()
 	if os.Geteuid() != 0 {
 		log.Fatal("agent requires root")
+	}
+	if *admin == "" || *admin == "root" {
+		log.Fatal("-admin <account> is required (set VALKYRIE_ADMIN in /etc/conf.d/valkyrie-agent)")
 	}
 	account, err := user.Lookup("valapi")
 	if err != nil {
@@ -456,7 +459,7 @@ func main() {
 	if i := strings.IndexByte(host, '.'); i > 0 {
 		host = host[:i]
 	}
-	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
+	a := &Agent{Auth: auth.New(*admin), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
 		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
 	a.Root = &RootFiles{Files: files.NewRootManager(*admin)}
 	go a.Root.Watch(ctx)

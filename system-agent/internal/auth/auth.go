@@ -1,5 +1,6 @@
-// Package auth checks the administrator's Linux password through the existing
-// fixed-account PAM helper. Passwords travel on stdin, never in argv or the environment.
+// Package auth checks the administrator's Linux password through the PAM helper. The
+// account name is its only argument; passwords travel on stdin, never in argv or the
+// environment.
 package auth
 
 import (
@@ -20,7 +21,10 @@ type Verifier struct {
 	Check    func(context.Context, []byte) bool
 }
 
-func New() *Verifier { return &Verifier{Check: PAM} }
+// New checks passwords of account (the administrator).
+func New(account string) *Verifier {
+	return &Verifier{Check: func(ctx context.Context, p []byte) bool { return PAM(ctx, account, p) }}
+}
 
 // Valid reports whether p could be a password at all (no PAM call).
 func Valid(p []byte) bool {
@@ -57,10 +61,10 @@ func (v *Verifier) Verify(ctx context.Context, p []byte) bool {
 	return ok
 }
 
-func PAM(ctx context.Context, password []byte) bool {
+func PAM(ctx context.Context, account string, password []byte) bool {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-IB", Helper)
+	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-IB", Helper, account)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
 	input := append(append([]byte(nil), password...), '\n')
 	defer clear(input)

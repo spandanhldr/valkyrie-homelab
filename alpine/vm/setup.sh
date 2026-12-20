@@ -8,7 +8,9 @@ set -eu
 cd "$(dirname "$0")"
 umask 022
 usb=/media/usb
-archive=$usb/valkyrie.apkovl.tar.gz
+. ../settings.sh
+need_settings host
+archive=$ARCHIVE
 iommu_mode=${VALKYRIE_IOMMU:-ask}
 
 say()  { printf '%s\n' "$*"; }
@@ -132,4 +134,4 @@ apk cache sync || warn 'apk cache sync failed'
 lbu commit
 sync
 # The agent checks KVM, UEFI, TPM and noVNC on every request: no restart needed.
-say "  ✓ Virtual machines ready: https://valkyrie.local/#vms"
+say "  ✓ Virtual machines ready: https://$FQDN/#vms"

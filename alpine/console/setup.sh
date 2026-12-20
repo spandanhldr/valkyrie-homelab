@@ -6,8 +6,10 @@
 set -eu
 cd "$(dirname "$0")"
 SRC=$(cd ../.. && pwd)
-ip=192.168.1.100
-archive=/media/usb/valkyrie.apkovl.tar.gz
+. ../settings.sh
+need_settings host ip
+ip=$IP
+archive=$ARCHIVE
 die() { printf '✗ %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] && [ -s "$archive" ] || die 'Run with doas on the server, with the boot USB mounted.'
 ip -4 addr show | grep -Fq "inet $ip/" || die "No interface has $ip."
@@ -23,13 +25,13 @@ cert=/etc/valkyrie-install/cert.pem
 key=/etc/valkyrie-install/key.pem
 install -d -m 0700 /etc/valkyrie-install
 if [ ! -s "$cert" ] || [ ! -s "$key" ]; then
-    (umask 077; openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj '/CN=valkyrie.local' \
-        -addext "subjectAltName=DNS:valkyrie.local,IP:$ip" -keyout "$key" -out "$cert" 2>/dev/null)
+    (umask 077; openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj "/CN=$FQDN" \
+        -addext "subjectAltName=DNS:$FQDN,IP:$ip" -keyout "$key" -out "$cert" 2>/dev/null)
 fi
 chmod 600 "$key"
 chmod 644 "$cert"
-openssl x509 -in "$cert" -noout -checkhost valkyrie.local | grep -q 'does match' \
-    || die "$cert is not valid for valkyrie.local. Move it aside to create a new one."
+openssl x509 -in "$cert" -noout -checkhost "$FQDN" | grep -q 'does match' \
+    || die "$cert is not valid for $FQDN. Move it aside to create a new one."
 
 say '--- Session gateway'
 dir=/etc/valkyrie-portal
@@ -54,8 +56,11 @@ install -d -m 0755 /etc/valkyrie-https
 cidr=$(ip -o -4 addr show | awk -v ip="$ip" '{split($4, a, "/"); if (a[1] == ip) {print $4; exit}}')
 lan=$(ipcalc -n -p "$cidr" | awk -F= '$1=="NETWORK"{n=$2} $1=="PREFIX"{p=$2} END{if (n != "" && p != "") print n "/" p}')
 printf '%s' "$lan" | grep -Eq '^[0-9.]+/[0-9]+$' || die "Could not work out the LAN subnet of $ip."
-sed "s#allow 192\.168\.1\.0/24;#allow $lan;#" https-nginx.conf > /etc/valkyrie-https/nginx.conf.new
+# https-nginx.conf is a template: @IP@, @FQDN@ and @LAN@ are this server's values
+# (checked above, so they contain only address and hostname characters).
+sed -e "s#@LAN@#$lan#g" -e "s#@IP@#$ip#g" -e "s#@FQDN@#$FQDN#g" https-nginx.conf > /etc/valkyrie-https/nginx.conf.new
 grep -Fq "allow $lan;" /etc/valkyrie-https/nginx.conf.new || die 'Could not set the allowed LAN subnet.'
+! grep -q '@[A-Z]*@' /etc/valkyrie-https/nginx.conf.new || die 'nginx template has an unfilled value.'
 chmod 644 /etc/valkyrie-https/nginx.conf.new
 mv -f /etc/valkyrie-https/nginx.conf.new /etc/valkyrie-https/nginx.conf
 echo "  Console open to $lan only"
@@ -93,5 +98,5 @@ for f in etc/valkyrie-portal/portal.py etc/valkyrie-https/nginx.conf etc/runleve
          etc/runlevels/default/valkyrie-https etc/valkyrie-install/key.pem; do
     echo "$saved" | grep -Fxq "$f" || die "Boot archive missing /$f. Check lbu before reboot."
 done
-say 'Check this fingerprint in the browser before signing in at https://valkyrie.local/:'
+say "Check this fingerprint in the browser before signing in at https://$FQDN/:"
 openssl x509 -in "$cert" -noout -fingerprint -sha256

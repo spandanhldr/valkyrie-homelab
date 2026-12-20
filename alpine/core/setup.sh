@@ -17,8 +17,9 @@ set -eu
 umask 022
 ROOT=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$ROOT/../.." && pwd)
-ADMIN=bubun
-archive=/media/usb/valkyrie.apkovl.tar.gz
+. "$ROOT/../settings.sh"
+need_settings host admin ip repo
+archive=$ARCHIVE
 LEGACY='valkyrie-vm valkyrie-files valkyrie-install valkyrie-terminal valkyrie-home'
 
 say()  { printf '%s\n' "$*"; }
@@ -60,7 +61,7 @@ install -d -m 0700 -o root -g root /etc/valkyrie-install
 install -m 0600 -o root -g root "$SRC/backend/authentication/auth.py" /etc/valkyrie-install/auth.py
 printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' > /etc/pam.d/valkyrie-install
 # The server's LAN address: VM port forwards and routed VMs use it.
-echo 192.168.1.100 > /etc/valkyrie-install/ip
+echo "$IP" > /etc/valkyrie-install/ip
 chmod 600 /etc/valkyrie-install/ip
 
 say '--- Building the system agent from these sources (no downloads)'
@@ -112,6 +113,9 @@ if [ -f /etc/valkyrie-host/local.json ] && [ ! -e /etc/valkyrie-api/local.json ]
     install -m 0640 -o root -g valapi /etc/valkyrie-host/local.json /etc/valkyrie-api/local.json
 fi
 install -m 0755 "$ROOT/agent.openrc" /etc/init.d/valkyrie-agent
+# The agent's account and fork come from OpenRC's settings file for the service.
+printf '# Written by alpine/core/setup.sh from %s\nVALKYRIE_ADMIN=%s\nVALKYRIE_REPO=%s\n' \
+    "$VALKYRIE_CONF" "$ADMIN" "$REPO" > /etc/conf.d/valkyrie-agent
 install -m 0755 "$ROOT/api.openrc" /etc/init.d/valkyrie-api
 if rc-service valkyrie-api status >/dev/null 2>&1; then rc-service valkyrie-api stop; fi
 rc-service valkyrie-agent restart
@@ -177,6 +181,7 @@ for f in /etc/valkyrie-install/server.py /etc/valkyrie-host/host.py /etc/valkyri
     lbu include -r "$f" >/dev/null 2>&1 || true
 done
 for f in /etc/valkyrie-agent /etc/valkyrie-api /etc/valkyrie-install/auth.py /etc/valkyrie-install/ip /etc/pam.d/valkyrie-install \
+         /etc/conf.d/valkyrie-agent "$VALKYRIE_CONF" \
          /etc/init.d/valkyrie-agent /etc/init.d/valkyrie-api /etc/runlevels/default/valkyrie-agent \
          /etc/runlevels/default/valkyrie-api /etc/passwd /etc/group /etc/shadow; do
     lbu include "$f"
@@ -187,7 +192,7 @@ lbu commit
 sync
 saved=$(tar -tzf "$archive")
 for f in etc/valkyrie-agent/agent etc/valkyrie-api/backend.py etc/valkyrie-api/valkyrie_api/main.py \
-         etc/valkyrie-install/auth.py etc/init.d/valkyrie-agent etc/init.d/valkyrie-api \
+         etc/valkyrie-install/auth.py etc/init.d/valkyrie-agent etc/init.d/valkyrie-api etc/conf.d/valkyrie-agent \
          etc/runlevels/default/valkyrie-agent etc/runlevels/default/valkyrie-api; do
     echo "$saved" | grep -Fxq "$f" || die "Boot archive missing $f. Do not reboot yet; check lbu."
 done

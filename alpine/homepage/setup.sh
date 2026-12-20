@@ -12,8 +12,10 @@ set -eu
 umask 077
 cd "$(dirname "$0")"
 dir=/etc/valkyrie-host
-archive=/media/usb/valkyrie.apkovl.tar.gz
-repo=spandanhldr/valkyrie-homelab
+. ../settings.sh
+need_settings host repo
+archive=$ARCHIVE
+repo=$REPO
 die() { printf '✗ %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] && [ -s "$archive" ] || die 'Run with doas on the server, with the boot USB mounted.'
 [ -x /etc/valkyrie-agent/agent ] && [ -e /etc/runlevels/default/valkyrie-agent ] || die 'Install the core component first.'

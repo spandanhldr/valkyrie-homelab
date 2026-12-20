@@ -9,7 +9,7 @@ Browser ──HTTPS 443──▶ nginx ──▶ session gateway ──▶ Djang
                                                   └─▶ Backend API (FastAPI, user valapi) ──▶ System agent (root) ──▶ Alpine
 ```
 
-The examples use the reference server (`valkyrie`, admin `bubun`, `192.168.1.100`). The installer applies your own values.
+The examples use the reference server (`valkyrie`, admin `bubun`, `192.168.1.100`). Your own values come from `/etc/valkyrie/valkyrie.conf`, written by the installer.
 
 ## Contents
 

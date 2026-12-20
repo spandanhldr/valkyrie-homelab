@@ -89,7 +89,7 @@ func Clean(rel string) (string, error) {
 type Home struct {
 	FD      int
 	Path    string // absolute path of the top folder
-	HomeRel string // the administrator's home folder, relative to Path ("home/bubun")
+	HomeRel string // the administrator's home folder, relative to Path ("home/<admin>")
 	AsRoot  bool   // the helper runs as root ("Open as root"): system areas are guarded
 }
 

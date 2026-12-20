@@ -1,8 +1,10 @@
 #!/bin/sh
-# Fresh install for valkyrie, diskless Alpine. No partitions or block devices are formatted.
+# Fresh Portainer install on diskless Alpine. No partitions or block devices are formatted.
 set -eu
 umask 077
 die() { echo "$*" >&2; exit 1; }
+. "$(dirname "$0")/settings.sh"
+need_settings host
 usb=/media/usb
 dest=$usb/portainer-usb
 svc=/etc/init.d/portainer-usb
@@ -10,7 +12,7 @@ image=portainer/portainer-ce:lts
 [ "$(id -u)" = 0 ] || die 'Run with doas sh.'
 [ -f /etc/alpine-release ] || die 'Requires Alpine.'
 awk '$2=="/media/usb" && $3=="vfat" {ok=1} END{exit !ok}' /proc/mounts || die 'Expected mounted FAT boot USB at /media/usb.'
-[ -f "$usb/valkyrie.apkovl.tar.gz" ] || die 'Expected valkyrie boot archive missing.'
+[ -f "$ARCHIVE" ] || die "Expected boot archive $ARCHIVE missing."
 [ ! -e "$svc" ] && [ ! -e "$dest" ] || die 'Existing installation or incomplete setup found. Inspect it before proceeding.'
 [ "$(df -Pk "$usb" | awk 'END{print $4}')" -gt 2097152 ] || die 'Keep at least 2 GiB free before installing.'
 docker info >/dev/null || die 'Start Docker first.'
@@ -100,10 +102,10 @@ lbu include /etc/runlevels/default/portainer-usb
 apk cache sync
 lbu commit
 sync
-saved=$(tar -tzf "$usb/valkyrie.apkovl.tar.gz" | sed 's|^\./||;s|^/||')
+saved=$(tar -tzf "$ARCHIVE" | sed 's|^\./||;s|^/||')
 for path in "$svc" /etc/runlevels/default/portainer-usb; do
     echo "$saved" | grep -Fxq "${path#/}" || die "Missing from boot archive: $path. Check lbu before reboot."
 done
 rc-service portainer-usb start
 docker ps --filter name=portainer
-echo 'Open https://valkyrie.local:9443 now. For the private setup token run doas docker logs portainer'
+echo "Open https://$FQDN:9443 now. For the private setup token run doas docker logs portainer"

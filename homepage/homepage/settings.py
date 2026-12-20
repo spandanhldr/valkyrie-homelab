@@ -5,9 +5,12 @@ import secrets
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = secrets.token_urlsafe(50)  # No sessions or signed persistent data in this app.
 DEBUG = False
-name = socket.gethostname().lower()
+import os
+# This server's name (the gateway sends Host: <name>.local). VALKYRIE_HOSTNAME is only for
+# tests; on the server it is the machine's hostname, set by setup-alpine.
+name = (os.environ.get('VALKYRIE_HOSTNAME') or socket.gethostname()).split('.')[0].lower()
 # Django is reached only through the signed-in HTTPS gateway on loopback.
-ALLOWED_HOSTS = ['valkyrie.local', 'localhost', '127.0.0.1', '[::1]', name + '.local']
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]', name + '.local']
 ROOT_URLCONF = 'homepage.urls'
 WSGI_APPLICATION = 'homepage.wsgi.application'
 INSTALLED_APPS = []

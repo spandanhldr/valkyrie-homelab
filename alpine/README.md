@@ -209,7 +209,18 @@ The dashboard and console are for your **local network only**. Do not forward th
 | `console/` | nginx, session gateway service and certificate setup. Guide: [console/README.md](console/README.md). |
 | `vm/` | QEMU/KVM host packages, VT-x/IOMMU checks and the Ethernet bridge helper. Guide: [vm/README.md](vm/README.md). |
 
-The component scripts are written for the reference server (`valkyrie`, `bubun`, `192.168.1.100`, `spandanhldr/valkyrie-homelab`). `install.sh` copies them, with the sign-in gateway and the PAM helper, to a private temporary folder with your hostname, admin user, IP and repository substituted, then runs that copy; the files in this folder are never modified. Do not run the component scripts directly on a server with different values.
+Nothing in this repository is specific to one server. This server's hostname, admin user, LAN IP and fork are kept in one file, `/etc/valkyrie/valkyrie.conf` (written by the installer before any component runs, saved on the boot USB), and every part reads them from there:
+
+| Part | Reads the values from |
+| --- | --- |
+| Component scripts (`core/`, `console/`, `homepage/`, `vm/`, `portainer-usb.sh`) | [settings.sh](settings.sh): environment set by `install.sh`, otherwise `/etc/valkyrie/valkyrie.conf`. A missing or invalid value stops the script with a message. |
+| System agent service | `/etc/conf.d/valkyrie-agent` (`VALKYRIE_ADMIN`, `VALKYRIE_REPO`), written by `core/setup.sh`. |
+| nginx | `/etc/valkyrie-https/nginx.conf`, made from the template `console/https-nginx.conf` (`@IP@`, `@FQDN@`, `@LAN@`). |
+| Sign-in gateway | `/etc/valkyrie/valkyrie.conf` at start (hostname and admin account). |
+| Password check | The agent passes the admin account to `/etc/valkyrie-install/auth.py`. |
+| Dashboard pages (Django) | The machine's hostname. |
+
+`install.sh` copies the scripts and sources to a private temporary folder and runs them from there; nothing is rewritten. To change a value, run the installer again (or edit `/etc/valkyrie/valkyrie.conf` and run it again to apply it to every part).
 
 ## Troubleshooting the installer
 

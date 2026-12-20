@@ -1,7 +1,12 @@
 """Gateway tests: sessions, proofs, origins, streaming and websockets (no real PAM)."""
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
+
+# Any name works; the gateway takes them from /etc/valkyrie/valkyrie.conf on a server.
+os.environ.setdefault("VALKYRIE_HOSTNAME", "valkyrie")
+os.environ.setdefault("VALKYRIE_ADMIN", "bubun")
 
 from aiohttp import ClientSession, TCPConnector, web, WSMsgType
 from aiohttp.test_utils import TestServer

@@ -6,6 +6,7 @@ from pathlib import Path
 import django
 
 os.environ['DJANGO_SETTINGS_MODULE']='homepage.settings'
+os.environ['VALKYRIE_HOSTNAME']='valkyrie'  # the test server's name (any name works)
 django.setup()
 from django.test import Client
 from unittest.mock import patch

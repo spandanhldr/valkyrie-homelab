@@ -130,7 +130,9 @@ detect_ip() {
     echo "$addr"
 }
 detect_repo() { # from an existing service, e.g. a server set up before this installer existed
-    if [ -f /etc/init.d/valkyrie-agent ]; then
+    if [ -f /etc/conf.d/valkyrie-agent ]; then
+        conf_get VALKYRIE_REPO /etc/conf.d/valkyrie-agent
+    elif [ -f /etc/init.d/valkyrie-agent ]; then
         sed -n 's|.*-repo \([A-Za-z0-9_.-]*/[A-Za-z0-9_.-]*\).*|\1|p' /etc/init.d/valkyrie-agent | head -n 1
     elif [ -f /etc/valkyrie-host/host.py ]; then
         sed -n "s|^REMOTE='git@github.com:\([^']*\)\.git'.*|\1|p" /etc/valkyrie-host/host.py | head -n 1
@@ -543,8 +545,8 @@ else
 fi
 
 # ---------------------------------------------------------------- staging ---
-# The component scripts are written for the reference server (valkyrie / bubun /
-# 192.168.1.100). Copy them to a private folder with this server's values in place.
+# Copy the component scripts and application sources to a private folder, so the
+# source folder may change or disappear while installing.
 STAGE_ROOT=$(mktemp -d /tmp/valkyrie-install.XXXXXX)
 trap '[ -n "$STAGE_ROOT" ] && rm -rf "$STAGE_ROOT"' EXIT INT TERM
 STAGE="$STAGE_ROOT/alpine"
@@ -554,19 +556,9 @@ cp -R "$SRC"/. "$STAGE"/
 sh "$STAGE/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
     && sh "$STAGE/core/source-layout.sh" stage "$SOURCE_ROOT" "$STAGE_ROOT"
 find "$STAGE" -name 'test_*' -exec rm -f {} +
-# Put this server's values into the Alpine scripts, the sign-in gateway and the PAM helper.
-# The Go module and the Backend API are staged unchanged (the Go import path contains
-# "valkyrie.local" and must not be rewritten).
-{
-    find "$STAGE" -type f ! -name install.sh ! -name '*.md' ! -name '*.example'
-    [ -d "$STAGE_ROOT/backend/gateway" ] && find "$STAGE_ROOT/backend/gateway" "$STAGE_ROOT/backend/authentication" -type f
-} | while IFS= read -r f; do
-    sed -i -e "s#valkyrie\\.apkovl\\.tar\\.gz#$V_HOST.apkovl.tar.gz#g" \
-           -e "s#valkyrie\\.local#$V_HOST.local#g" \
-           -e "s#192\\.168\\.1\\.100#$V_IP#g" \
-           -e "s#bubun#$V_ADMIN#g" "$f"
-    if [ -n "$V_REPO" ]; then sed -i "s#spandanhldr/valkyrie-homelab#$V_REPO#g" "$f"; fi
-done
+# The components read this server's values from the environment (below) and, when they
+# run later, from the saved settings file. Nothing in the copied files is rewritten.
+export VALKYRIE_HOSTNAME="$V_HOST" VALKYRIE_ADMIN="$V_ADMIN" VALKYRIE_IP="$V_IP" VALKYRIE_REPO="$V_REPO"
 ok 'Prepared installation files for this server'
 
 save_config() {
