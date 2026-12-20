@@ -553,12 +553,22 @@ func (m *Manager) Start(name string) error {
 			return err
 		}
 	}
+	if setTPMSource(dom, f.path) {
+		if err := m.define(dom, f.path, false); err != nil {
+			return err
+		}
+	}
 	m.prepareFolder(f.path, dom)
 	if err := m.netUp(name, dom); err != nil {
 		return err
 	}
 	if _, err := virshT(120*time.Second, "start", name); err != nil {
 		m.netDown(name, dom)
+		if dom.Find("devices/tpm") != nil && (strings.Contains(strings.ToLower(err.Error()), "tpm") || strings.Contains(err.Error(), "swtpm")) {
+			if tail := logTail("/var/log/swtpm/libvirt/qemu/"+name+"-swtpm.log", 3); tail != "" {
+				err = fmt.Errorf("%v. TPM log: %s", err, tail)
+			}
+		}
 		return err
 	}
 	m.mu.Lock()
@@ -592,6 +602,13 @@ func (m *Manager) prepareFolder(dir string, dom *Node) {
 		os.Mkdir(state, 0o711)
 		os.Chmod(state, 0o711) // swtpm (its own user) passes through to tpm2/
 		link := filepath.Join(m.Paths.SWTPM, uuid)
+		if tpmSourceDir() {
+			// libvirt keeps the state in <source type='dir'> itself: drop an old link.
+			if st, err := os.Lstat(link); err == nil && st.Mode()&os.ModeSymlink != 0 {
+				os.Remove(link)
+			}
+			return
+		}
 		os.MkdirAll(m.Paths.SWTPM, 0o711)
 		if cur, err := os.Readlink(link); err != nil || cur != state {
 			os.RemoveAll(link)
@@ -1102,4 +1119,68 @@ func (m *Manager) Console(name string) (net.Conn, error) {
 		return nil, errors.New("The display does not use a local socket; set Hardware → Display again.")
 	}
 	return net.DialTimeout("unix", sock, 3*time.Second)
+}
+
+// libvirtVersion returns libvirt's major and minor version (0, 0 if unknown).
+var lvVersion struct {
+	once         sync.Once
+	major, minor int
+}
+
+func libvirtVersion() (int, int) {
+	lvVersion.once.Do(func() {
+		out, err := virshT(10*time.Second, "version")
+		if err != nil {
+			lvVersion.once = sync.Once{} // try again next time
+			return
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, "library: libvirt") {
+				f := strings.Fields(line)
+				parts := strings.Split(f[len(f)-1], ".")
+				if len(parts) >= 2 {
+					lvVersion.major, _ = strconv.Atoi(parts[0])
+					lvVersion.minor, _ = strconv.Atoi(parts[1])
+				}
+			}
+		}
+	})
+	return lvVersion.major, lvVersion.minor
+}
+
+// tpmSourceDir: libvirt 10.10 and newer store the TPM state where <source type='dir'> says.
+func tpmSourceDir() bool {
+	major, minor := libvirtVersion()
+	return major > 10 || (major == 10 && minor >= 10)
+}
+
+// setTPMSource points the TPM state at the VM's folder (newer libvirt); it reports a change.
+func setTPMSource(dom *Node, dir string) bool {
+	tpm := dom.Find("devices/tpm")
+	if tpm == nil || !tpmSourceDir() {
+		return false
+	}
+	b := tpm.Find("backend")
+	if b == nil || b.Attr("type") != "emulator" {
+		return false
+	}
+	want := filepath.Join(dir, "tpm", "tpm2")
+	if src := b.Find("source"); src != nil && src.Attr("type") == "dir" && src.Attr("path") == want {
+		return false
+	}
+	b.RemoveAll("source")
+	b.Add(El("source", "type", "dir", "path", want))
+	return true
+}
+
+func logTail(path string, n int) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, " ")
 }

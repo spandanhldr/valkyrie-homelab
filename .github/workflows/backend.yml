@@ -83,4 +83,6 @@ jobs:
             ls /usr/share/OVMF/*secboot* 2>/dev/null || echo "note: no Secure Boot OVMF build"
             test "$fail" = 0
             libvirtd --version' sh "$vm"
+      - name: Boot a UEFI + Secure Boot + TPM VM with libvirt on Alpine 3.25
+        run: docker run --rm --privileged -v "$PWD:/src:ro" alpine:3.25 sh /src/alpine/vm/test-libvirt.sh
 # Tests only. Installation of trusted infrastructure is an explicit local operation.
