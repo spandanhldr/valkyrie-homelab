@@ -1,0 +1,91 @@
+name: Alpine 3.25
+# Checks on the distro Valkyrie runs on:
+#  - unit:     every test, built and run with Alpine 3.25's own packages (Go, Python, Django…),
+#              exactly what the installer uses on the server (apk, never pip).
+#  - diskless: a QEMU/KVM machine boots the official Alpine ISO from a virtual USB stick,
+#              is set up diskless with setup-alpine, installs this commit with get.sh, uses
+#              every feature through the dashboard, reboots and checks everything came back.
+# Weekly as well, so a change in Alpine's packages shows up even without a commit here.
+on:
+  push:
+    branches: [master, ci-alpine]
+  pull_request:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: alpine-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ALPINE: '3.25'
+jobs:
+  unit:
+    name: Tests on Alpine packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # JavaScript actions cannot run inside an Alpine (musl) container, so the tests run
+      # in one started here.
+      - run: docker run --rm -v "$PWD:/src" "alpine:$ALPINE" sh /src/.github/alpine/unit.sh
+
+  diskless:
+    name: Diskless boot, install and reboot
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Install QEMU
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-x86 dosfstools libarchive-tools python3-pexpect
+      - name: Download the Alpine ISO and check its checksum
+        run: |
+          base="https://dl-cdn.alpinelinux.org/alpine/v$ALPINE/releases/x86_64"
+          curl -fsSL "$base/latest-releases.yaml" -o releases.yaml
+          iso=$(python3 - <<'EOF'
+          import re
+          text = open('releases.yaml').read()
+          for block in text.split('\n-'):
+              if re.search(r'flavor:\s*alpine-standard\b', block):
+                  print(re.search(r'iso:\s*(\S+)', block).group(1), re.search(r'sha256:\s*(\S+)', block).group(1))
+                  break
+          EOF
+          )
+          set -- $iso
+          test -n "${1:-}" && test -n "${2:-}"
+          echo "ISO $1"
+          curl -fsSL "$base/$1" -o alpine.iso
+          echo "$2  alpine.iso" | sha256sum -c -
+          mkdir isoroot && bsdtar -xf alpine.iso -C isoroot && chmod -R u+w isoroot
+      - name: Make the boot USB (FAT32, ISO contents) and an empty data disk
+        run: |
+          truncate -s 6G usb.img
+          printf 'label: dos\nstart=2048, type=c, bootable\n' | sfdisk -q usb.img
+          dev=$(sudo losetup -fP --show usb.img)
+          sudo mkfs.vfat -F 32 -n ALPINE "${dev}p1"
+          mkdir usb && sudo mount "${dev}p1" usb
+          sudo cp -a isoroot/. usb/
+          sudo umount usb && sudo losetup -d "$dev"
+          truncate -s 20G data.img
+      - name: Boot, set up, install, use, reboot
+        run: python3 .github/alpine/diskless.py isoroot usb.img data.img "$GITHUB_REPOSITORY" "$GITHUB_SHA" 2>&1 | tee serial.log; exit "${PIPESTATUS[0]}"
+        shell: bash
+      - name: Keep the serial console log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serial-console
+          path: serial.log
+          if-no-files-found: ignore
+          retention-days: 14
