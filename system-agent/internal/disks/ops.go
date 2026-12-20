@@ -731,11 +731,21 @@ func Smart(ctx context.Context, disks []Disk, name string) ([]byte, error) {
 	if !ok || t.part != nil && t.part != t.disk.Whole {
 		return nil, errFriend("Choose a disk.")
 	}
-	c, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(c, "smartctl", "-j", "-a", t.disk.Path).Output()
+	read := func(extra ...string) ([]byte, error) {
+		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		args := append([]string{"-j", "-a"}, extra...)
+		return exec.CommandContext(c, "smartctl", append(args, t.disk.Path)...).Output()
+	}
+	out, err := read()
 	if errors.Is(err, exec.ErrNotFound) {
 		return nil, errFriend("smartctl is not installed; re-run the core installer.")
+	}
+	// Disks in USB enclosures usually answer through SCSI-ATA translation; USB sticks never do.
+	if t.disk.Transport == "usb" && !bytes.Contains(out, []byte(`"smart_status"`)) {
+		if retry, _ := read("-d", "sat"); bytes.Contains(retry, []byte(`"smart_status"`)) {
+			out = retry
+		}
 	}
 	if len(out) == 0 {
 		return nil, errFriend("No SMART data for this disk.")

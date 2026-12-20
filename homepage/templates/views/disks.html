@@ -237,7 +237,12 @@ async function smart(d){
   try{
     const s=await api('disks/'+encodeURIComponent(d.name)+'/smart');const box=el('div','smart');
     const ok=s.smart_status?s.smart_status.passed:undefined;
-    if(ok===undefined&&!s.model_name){$('dkDlgFields').replaceChildren(el('p','note','No SMART data: '+((s.smartctl&&s.smartctl.messages||[]).map(m=>m.string).join(' ')||'the disk does not report its health.')+' USB adapters often hide it; virtual disks have none.'));return;}
+    if(ok===undefined&&!s.model_name){
+      const why=d.transport==='usb'&&d.size<=256e9&&d.removable!==false?'USB sticks and memory cards have no SMART health reporting, so there is nothing to read. That is normal and says nothing bad about the drive.':
+        d.transport==='usb'?'This USB adapter does not pass SMART data through (Valkyrie also tried the common SAT mode). Connect the disk by SATA, or use an enclosure that supports it.':
+        d.transport==='loop (test)'||d.transport==='virtio'?'Virtual disks have no SMART data.':'The disk does not report its health.';
+      const box=el('div');box.append(el('p',null,why));const detail=(s.smartctl&&s.smartctl.messages||[]).map(m=>m.string).join(' ');if(detail)box.append(el('p','note','smartctl: '+detail));
+      $('dkDlgFields').replaceChildren(box);return;}
     const kv=(k,v)=>{const x=el('div');x.append(el('span',null,k),document.createTextNode(v??'—'));return x;};
     const kvs=el('div','kvs');
     kvs.append(kv('Overall',ok===true?'PASSED':ok===false?'FAILING — back up now':'Not available'),kv('Model',s.model_name),kv('Serial',s.serial_number),kv('Firmware',s.firmware_version),
