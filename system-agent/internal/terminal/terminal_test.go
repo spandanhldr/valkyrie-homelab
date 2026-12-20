@@ -50,7 +50,7 @@ func TestPTYFramesAndResize(t *testing.T) {
 }
 
 func TestRootRefused(t *testing.T) {
-	if _, err := Start("root", 80, 24); err == nil {
+	if _, err := Start("root", "", 80, 24); err == nil {
 		t.Fatal("terminal started as root")
 	}
 }

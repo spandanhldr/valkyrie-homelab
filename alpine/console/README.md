@@ -75,11 +75,33 @@ If `valkyrie.local` does not resolve on a device (no mDNS), add `192.168.1.100 v
 
 ## 4. Terminal
 
-Click the terminal button in the header. A panel opens with a shell as **bubun** inside the tmux session `valkyrie`. Close the panel and open it again (even from another device) to return to the same session; it survives browser disconnects but not a reboot. The shell is started by the system agent on a private pseudo-terminal; there is no ttyd and no separate port.
+Click the terminal button in the header. A panel opens with a shell as **bubun** inside a tmux session. The shell is started by the system agent on a private pseudo-terminal; there is no ttyd and no separate port. Sessions survive closing the panel, the browser or a network drop, but not a reboot.
+
+**Tabs (sessions).** Each tab is one tmux session of the signed-in account (**bubun**). tmux runs one server per Unix account, so the list is kept on the server: every browser and device signed in as that account sees the same tabs, and an SSH login as bubun can join them with `tmux attach -t <name>`.
+
+- **+** starts a new session (`shell-2`, `shell-3`, …; the first is `valkyrie`). At most 12.
+- Click a tab to switch to it. Each browser remembers the tab it last used.
+- Double-click a tab (or press **F2** on it) to rename it: 1–32 letters, digits, `-` or `_`, starting with a letter or digit. **Enter** saves, **Esc** cancels.
+- **×** on a tab ends that session after a confirmation: every program in it stops, and its other connections close. Typing `exit` in the last window of a session ends it too. The panel then moves to another tab; with none left, **+** starts a fresh `valkyrie`.
+- A number on a tab (for example **2**) shows how many clients are connected to that session: this one plus other browser tabs, devices or SSH logins.
+- Hover a tab for a summary. **ⓘ** (Session details) shows the account, running program, folder, connections, windows, start time, last activity and process ID, with **Rename** and **End session…** buttons. The details refresh every 5 seconds while the panel is open.
+
+**Open in a new browser tab.** **↗** opens the current session full-window at `https://<server>/#terminal/<name>`, with the same tabs, so you can keep a terminal beside the dashboard or on a second screen. You can bookmark that address. Both windows show the same session live.
 
 - **Terminal button** (header): opens the panel, and hides it again on a second click. A hidden panel stays connected, so the next click shows the same screen at once. If the panel is minimized, the button restores it.
-- **Panel buttons**: **Minimize** shrinks it to its title bar, **Maximize** fills the window, **×** disconnects (the tmux session keeps running; the next open reconnects).
+- **Panel buttons**: **Minimize** shrinks it to its title bar, **Maximize** fills the window, **×** (far right) disconnects this browser; every session keeps running, and the next open reconnects.
 - **Text size**: with the cursor in the terminal, press **Ctrl** + **Shift** + **+** (or **Ctrl** + **=**) to enlarge, **Ctrl** + **-** to shrink, **Ctrl** + **0** to reset (8–32 px; **Cmd** on a Mac). Only the terminal changes, not the page zoom, and the size is remembered in this browser. The terminal re-fits its columns and rows, and tmux redraws.
+
+> [!NOTE]
+> Tabs need the system agent and Backend API from this version. The homepage updates by itself, but until you update **core** with the installer (see [Update an existing installation](#1-install-or-update), *Update its files* for core) the panel shows *Terminal tabs need the latest core update* and only the `valkyrie` session works.
+
+Check from the server over SSH (as bubun):
+
+```sh
+tmux ls
+```
+
+Expected: one line per tab, for example `valkyrie: 1 windows (created …) (attached)`.
 
 Use SSH, not the browser terminal, to run the installer: it restarts the services the terminal depends on.
 

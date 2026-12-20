@@ -79,6 +79,33 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
 
+    def test_terminal_sessions(self):
+        sent = []
+        def record(status, reply):
+            def handler(body, raw):
+                sent.append(body)
+                return status, reply
+            return handler
+        routes = {('GET', '/v1/terminal/sessions'): (200, {'sessions': [{'name': 'valkyrie', 'clients': 1}], 'account': 'bubun', 'max': 12}),
+                  ('POST', '/v1/terminal/sessions'): record(201, {'name': 'shell-2'}),
+                  ('POST', '/v1/terminal/sessions/shell-2/rename'): record(200, {'name': 'build'}),
+                  ('POST', '/v1/terminal/sessions/build/close'): record(200, {'ok': True}),
+                  ('POST', '/v1/terminal/sessions/gone/close'): (404, {'ok': False, 'error': 'That session no longer exists.'})}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/terminal/sessions').json()['sessions'][0]['name'], 'valkyrie')
+            self.assertEqual(c.post('/v1/terminal/sessions', json={}).json(), {'name': 'shell-2'})
+            self.assertEqual(sent[-1], {'name': ''})
+            self.assertEqual(c.post('/v1/terminal/sessions/shell-2/rename', json={'name': 'build'}).status_code, 200)
+            self.assertEqual(sent[-1], {'name': 'build'})
+            self.assertEqual(c.post('/v1/terminal/sessions/build/close', json={}).status_code, 200)
+            r = c.post('/v1/terminal/sessions/gone/close', json={})
+            self.assertEqual((r.status_code, r.json()['error']), (404, 'That session no longer exists.'))
+            for bad in ({'name': 'a b'}, {'name': 'x:1'}, {'name': 5}, {'name': '-x'}):
+                self.assertEqual(c.post('/v1/terminal/sessions', json=bad).status_code, 400, bad)
+            self.assertEqual(c.post('/v1/terminal/sessions/shell-2/rename', json={'name': 'a.b'}).status_code, 400)
+            self.assertEqual(c.post('/v1/terminal/sessions/a.b/close', json={}).status_code, 400)
+
     def test_container_management(self):
         sent = []
         def record(status, reply):

@@ -156,6 +156,16 @@ class HomepageTests(unittest.TestCase):
         self.assertIn(b'#terminalScreen .xterm{height:100%;padding:4px 0 0 8px}',page)
         self.assertNotIn(b'max-width:1360px',page)
 
+    def test_terminal_tabs(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        for item in (b'id="termTabs"',b'id="termNew"',b'id="termInfoBtn"',b'id="termPop"',b'id="termEndDlg"',
+                     b"termApi('sessions')",b"'sessions/'+encodeURIComponent(x.name)+'/rename'",b"'sessions/'+encodeURIComponent(name)+'/close'",
+                     b'&session=${encodeURIComponent(name)}',b"location.hash.startsWith('#terminal/')",b'terminal-page'):
+            self.assertIn(item,page)
+        # Session data is written as text, never HTML.
+        js=page.split(b'function renderTabs',1)[1].split(b'async function refreshSessions',1)[0]
+        self.assertNotIn(b'innerHTML',js)
+
     def test_scan_and_uptime_in_top_bar(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         bar=page.split(b'<div class="hostbar"',1)[1].split(b'<aside',1)[0]

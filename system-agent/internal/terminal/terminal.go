@@ -63,17 +63,31 @@ type Shell struct {
 	Cmd *exec.Cmd
 }
 
-// Start runs `tmux new-session -A -s valkyrie` (or the login shell if tmux is missing)
-// as account, inside a new PTY.
-func Start(account string, cols, rows uint16) (*Shell, error) {
+type identity struct {
+	name, home, shell string
+	uid, gid          int
+	groups            []uint32
+}
+
+func (id identity) cred() *syscall.Credential {
+	return &syscall.Credential{Uid: uint32(id.uid), Gid: uint32(id.gid), Groups: id.groups}
+}
+
+func (id identity) env() []string {
+	return []string{"HOME=" + id.home, "USER=" + id.name, "LOGNAME=" + id.name, "SHELL=" + id.shell,
+		"TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+}
+
+// lookup resolves the account; the browser terminal never runs as root.
+func lookup(account string) (identity, error) {
 	u, err := user.Lookup(account)
 	if err != nil {
-		return nil, fmt.Errorf("administrator account %q not found", account)
+		return identity{}, fmt.Errorf("administrator account %q not found", account)
 	}
 	uid, _ := strconv.Atoi(u.Uid)
 	gid, _ := strconv.Atoi(u.Gid)
 	if uid == 0 {
-		return nil, errors.New("the browser terminal never runs as root; log in as the administrator")
+		return identity{}, errors.New("the browser terminal never runs as root; log in as the administrator")
 	}
 	groups := []uint32{}
 	if ids, err := u.GroupIds(); err == nil {
@@ -83,10 +97,25 @@ func Start(account string, cols, rows uint16) (*Shell, error) {
 			}
 		}
 	}
-	shell := loginShell(account)
-	args := []string{shell, "-l"}
+	return identity{name: account, home: u.HomeDir, shell: loginShell(account), uid: uid, gid: gid, groups: groups}, nil
+}
+
+// Start attaches to (or creates) the tmux session `session` (default "valkyrie") as account,
+// inside a new PTY. Without tmux it runs the login shell.
+func Start(account, session string, cols, rows uint16) (*Shell, error) {
+	if session == "" {
+		session = Session
+	}
+	if !NameRe.MatchString(session) {
+		return nil, errors.New("invalid session name")
+	}
+	id, err := lookup(account)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{id.shell, "-l"}
 	if tmux, err := exec.LookPath("tmux"); err == nil {
-		args = []string{tmux, "new-session", "-A", "-s", Session}
+		args = []string{tmux, "new-session", "-A", "-s", session}
 	}
 	master, slave, err := openPTY()
 	if err != nil {
@@ -97,12 +126,10 @@ func Start(account string, cols, rows uint16) (*Shell, error) {
 		Resize(master, cols, rows)
 	}
 	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = u.HomeDir
-	cmd.Env = []string{"HOME=" + u.HomeDir, "USER=" + account, "LOGNAME=" + account, "SHELL=" + shell,
-		"TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+	cmd.Dir = id.home
+	cmd.Env = id.env()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0,
-		Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: groups}}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0, Credential: id.cred()}
 	if err := cmd.Start(); err != nil {
 		master.Close()
 		return nil, err

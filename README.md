@@ -60,7 +60,7 @@ These are the reference server's values and appear in the examples. Your server 
 | Files | [#files](https://valkyrie.local/#files) | The admin user's home folder: previews, copy/move, drag-and-drop folder uploads, downloads |
 | Disks | [#disks](https://valkyrie.local/#disks) | GPT/MBR tables, partitions (types, names, flags, primary/extended/logical), format, resize, labels, checks, mount (also at boot), SMART health; boot disk protected ([guide](docs/06-disk-management.md)) |
 | Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
-| Terminal | Header terminal button | tmux shell as bubun, reconnectable ([details](alpine/console/README.md#4-terminal)) |
+| Terminal | Header terminal button | tmux shells as bubun in tabs, reconnectable, full-window at `#terminal/<name>` ([details](alpine/console/README.md#4-terminal)) |
 | Reboot / power off | Header buttons | Each asks for the password again |
 | Deployment logs | [#deployments](https://valkyrie.local/#deployments) | Homepage release history |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |

@@ -73,14 +73,35 @@ body{padding-top:40px}
 :root.terminal-minimized{--terminal-height:36px}
 .terminal-toolbar{height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:#131d2a;border-bottom:1px solid var(--line)}
 .terminal-toolbar strong{font-size:13px;white-space:nowrap}
-.terminal-toolbar .terminal-hint{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .terminal-actions{display:flex;align-items:center;margin-left:auto;gap:3px;flex:none}
 .terminal-actions a,.terminal-actions button{display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:#b9cde2;text-decoration:none}
 .terminal-actions button:hover,.terminal-actions a:hover{background:#203247;color:#e7edf7}
 .terminal-actions button:focus-visible,.terminal-actions a:focus-visible{outline:2px solid var(--accent)}
 #terminalScreen{flex:1;width:100%;min-height:0;background:#080e17;padding:0;overflow:hidden}#terminalScreen .xterm{height:100%;padding:4px 0 0 8px}
+.ttabs{display:flex;align-items:center;gap:3px;min-width:0;overflow-x:auto;scrollbar-width:thin;flex:0 1 auto}
+.ttab{display:flex;align-items:center;gap:6px;height:28px;padding:0 4px 0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#a9bdd2;font-size:12px;white-space:nowrap;cursor:pointer;flex:none;user-select:none}
+.ttab:hover{background:#1a2939;color:#e7edf7}.ttab[aria-selected=true]{background:#0b1622;border-color:#3d5873;color:#e7edf7}
+.ttab:focus-visible{outline:2px solid var(--accent)}.ttab .tn{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.ttab .tc{font-size:10px;color:#8fc5ea;border:1px solid #2f4a63;border-radius:9px;padding:0 5px;line-height:15px}
+.ttab .tx{display:grid;place-items:center;width:20px;height:20px;min-height:20px;padding:0;border:0;border-radius:5px;background:transparent;color:#8aa0b8;opacity:0}
+.ttab:hover .tx,.ttab[aria-selected=true] .tx,.ttab .tx:focus-visible{opacity:1}.ttab .tx:hover{background:#44252c;color:#ffd0d0}.ttab .tx svg{width:12px;height:12px}
+.ttab input{width:120px;height:22px;min-height:22px;padding:0 5px;font-size:12px;border-radius:5px;flex:none}
+.tnew{display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:#b9cde2;flex:none}
+.tnew:hover{background:#203247}.tnew:disabled{opacity:.35;cursor:default}
+.terminal-toolbar svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tsep{width:1px;height:18px;background:#344255;margin:0 3px}
+.tinfo{position:absolute;top:36px;right:8px;z-index:3;width:min(420px,calc(100% - 16px));background:#111b28;border:1px solid #3d5873;border-radius:10px;padding:12px 14px;box-shadow:0 10px 30px #0008;font-size:12px;max-height:calc(var(--terminal-height) - 44px);overflow:auto}
+.tinfo h3{margin:0 0 8px;font-size:13px}.tinfo dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0}
+.tinfo dt{color:var(--muted)}.tinfo dd{margin:0;overflow-wrap:anywhere}.tinfo dd code{font-size:11.5px}
+.tinfo .note{color:var(--muted);margin-top:10px;line-height:1.4}.tinfo .tbtns{display:flex;gap:6px;margin-top:10px}
+.tinfo .tbtns button{min-height:28px;padding:3px 10px;font-size:12px}.tinfo .tbtns .danger{color:#ffb28b;border-color:#5a3328}
+.tdlg{max-width:420px}
+:root.terminal-page .hostbar,:root.terminal-page aside,:root.terminal-page main,:root.terminal-page #sidebarToggle{display:none!important}
+:root.terminal-page{--terminal-height:100vh}:root.terminal-page body{padding:0!important}
+:root.terminal-page #terminalPanel{inset:0;border-top:0}
+:root.terminal-page #termPop,:root.terminal-page #terminalMinimize,:root.terminal-page #terminalExpand,:root.terminal-page #terminalClose,:root.terminal-page .tsep{display:none}
 #terminalStatus{position:absolute;inset:36px 0 0;display:grid;place-items:center;margin:0;color:var(--muted);background:#080e17cc;font-size:13px}
-@media(max-width:520px){.terminal-hint{display:none}:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
+@media(max-width:520px){:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
 
 .account{position:relative}
 .hosttools #accountButton{display:grid;place-items:center;width:36px;height:36px;min-height:36px;padding:0;color:#b9cde2;border:1px solid transparent;border-radius:8px;background:transparent}
@@ -293,14 +314,25 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <iframe id="filesFrame" title="File manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section></main>
 <section id="terminalPanel" aria-label="Persistent tmux terminal" hidden>
-<div class="terminal-toolbar"><strong>Terminal · tmux</strong><span class="terminal-hint">Your admin account · the tmux session keeps running when you close this</span>
+<div class="terminal-toolbar"><strong>Terminal</strong>
+<div class="ttabs" id="termTabs" role="tablist" aria-label="Terminal sessions"></div>
+<button type="button" class="tnew" id="termNew" title="New session (tab)" aria-label="New terminal session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 <div class="terminal-actions">
+<button type="button" id="termInfoBtn" title="Session details" aria-label="Session details" aria-controls="termInfo" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-9.5v.5"/></svg></button>
+<a id="termPop" href="/#terminal/valkyrie" target="_blank" rel="noopener" title="Open in a new browser tab" aria-label="Open this session in a new browser tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+<span class="tsep" aria-hidden="true"></span>
 <button type="button" id="terminalMinimize" title="Minimize terminal" aria-label="Minimize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
 <button type="button" id="terminalExpand" title="Maximize terminal" aria-label="Maximize terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/></svg></button>
-<button type="button" id="terminalClose" title="Disconnect terminal (tmux keeps running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+<button type="button" id="terminalClose" title="Disconnect terminal (sessions keep running)" aria-label="Disconnect terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
 </div></div>
+<div class="tinfo" id="termInfo" role="region" aria-label="Session details" hidden></div>
 <div id="terminalScreen" role="application" aria-label="Terminal"></div><p id="terminalStatus" role="status" hidden></p>
-</section>{% include "views/power.html" %}<dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
+</section>
+<dialog class="ed tdlg" id="termEndDlg" aria-labelledby="termEndTitle"><form method="dialog" id="termEndForm">
+<div class="edhead"><div><h2 id="termEndTitle">End session?</h2><p id="termEndText">Every program running in it is stopped. This cannot be undone.</p></div></div>
+<p class="error" id="termEndErr" role="alert"></p>
+<div class="edfoot"><button type="button" id="termEndCancel">Cancel</button><button type="submit" class="save danger" id="termEndGo">End session</button></div>
+</form></dialog>{% include "views/power.html" %}<dialog class="ed" id="appDialog" aria-labelledby="edTitle"><form method="dialog" id="edForm" novalidate>
 <div class="edhead"><div class="icon" id="edIcon"></div><div><h2 id="edTitle">Edit app</h2><p id="edSub"></p></div><button type="button" class="x" id="edClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
 <div class="edbody">
 <fieldset><legend>Card</legend><div class="row"><label>Name<input id="edName" maxlength="40" autocomplete="off"></label><label>Category<input id="edCat" maxlength="30" list="edCats" autocomplete="off"><datalist id="edCats"></datalist></label></div></fieldset>
@@ -718,8 +750,14 @@ function terminalState(){
   $('terminalMinimize').title=minLabel;$('terminalMinimize').setAttribute('aria-label',minLabel);
   $('terminalExpand').title=maxLabel;$('terminalExpand').setAttribute('aria-label',maxLabel);
 }
-/* Terminal: xterm.js here, a websocket to the Backend API, a PTY with tmux in the agent. */
-let term=null,termSocket=null,termFit=null;
+/* Terminal: xterm.js here, a websocket to the Backend API, a PTY with tmux in the agent.
+   Each tab is one tmux session of the signed-in account; the list comes from the server,
+   so every browser and device signed in as that account sees the same tabs. */
+let term=null,termSocket=null,termFit=null,termPage=false;
+let termSessions=[],termAccount='',termMax=12,termNow=0,termTimer=null,termLoaded=false,termRenaming='';
+let termActive='valkyrie';try{termActive=localStorage.getItem('valkyrie.terminalSession')||'valkyrie';}catch(e){}
+const termNameRe=/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+if(!termNameRe.test(termActive))termActive='valkyrie';
 function loadAsset(tag,attrs){return new Promise((ok,fail)=>{const e=document.createElement(tag);Object.assign(e,attrs);e.onload=ok;e.onerror=fail;document.head.append(e);});}
 async function xtermReady(){
   if(window.Terminal&&window.FitAddon)return;
@@ -728,6 +766,81 @@ async function xtermReady(){
   await loadAsset('script',{src:'/__valkyrie/static/xterm/addon-fit.js'});
 }
 function terminalMessage(text){$('terminalStatus').textContent=text;$('terminalStatus').hidden=!text;}
+async function termApi(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  const r=await authFetch('api/v1/terminal/'+path,o);if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));
+  if(r.status===404&&!d.error)throw Error('Terminal tabs need the latest core update on the server (see the console guide). The terminal itself works.');
+  if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+function setActive(name){
+  termActive=name;$('termPop').href='/#terminal/'+encodeURIComponent(name);
+  if(termPage){history.replaceState(null,'','#terminal/'+encodeURIComponent(name));document.title=name+' · Terminal · '+$('brand').textContent;}
+  else try{localStorage.setItem('valkyrie.terminalSession',name);}catch(e){}
+}
+function ago(t){if(!t||!termNow)return '—';const s=Math.max(0,termNow-t);
+  return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min ago':Math.floor(s/86400)+' d ago';}
+function when(t){return t?new Date(t*1000).toLocaleString():'—';}
+function tIcon(path){const n='http://www.w3.org/2000/svg',g=document.createElementNS(n,'svg');g.setAttribute('viewBox','0 0 24 24');g.setAttribute('aria-hidden','true');const p=document.createElementNS(n,'path');p.setAttribute('d',path);g.append(p);return g;}
+function renderTabs(){
+  const list=termSessions.slice();
+  // The tab being connected may not exist on the server yet (tmux creates it on attach).
+  if(termSocket&&!list.some(x=>x.name===termActive))list.push({name:termActive,pending:true});
+  $('termTabs').replaceChildren(...list.map(x=>{
+    const t=document.createElement('div');t.className='ttab';t.setAttribute('role','tab');t.tabIndex=0;
+    t.setAttribute('aria-selected',String(x.name===termActive));t.dataset.name=x.name;
+    t.title=x.pending?x.name:`${x.name} · ${x.command||'shell'} in ${x.path||'~'} · active ${ago(x.activity)}${x.clients>1?' · '+x.clients+' connections':''}`;
+    if(termRenaming===x.name){
+      const i=document.createElement('input');i.value=x.name;i.maxLength=32;i.setAttribute('aria-label','New name for '+x.name);
+      const done=async save=>{if(termRenaming!==x.name)return;termRenaming='';const to=i.value.trim();
+        if(save&&to&&to!==x.name){
+          if(!termNameRe.test(to)){terminalFlash('Use 1-32 letters, digits, - or _ (starting with a letter or digit).');renderTabs();return;}
+          try{await termApi('sessions/'+encodeURIComponent(x.name)+'/rename',{name:to});if(termActive===x.name)setActive(to);}catch(e){terminalFlash(e.message);}
+          await refreshSessions();
+        }else renderTabs();
+        term&&term.focus();};
+      i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true);}else if(e.key==='Escape'){e.preventDefault();done(false);}};
+      i.onblur=()=>done(true);t.append(i);setTimeout(()=>{i.focus();i.select();});return t;}
+    const n=document.createElement('span');n.className='tn';n.textContent=x.name;t.append(n);
+    if(x.clients>1){const c=document.createElement('span');c.className='tc';c.textContent=x.clients;c.title=x.clients+' connections to this session (browsers, SSH)';t.append(c);}
+    if(!x.pending){const b=document.createElement('button');b.type='button';b.className='tx';b.title='End session '+x.name;b.setAttribute('aria-label','End session '+x.name);
+      b.append(tIcon('m6 6 12 12M18 6 6 18'));b.onclick=e=>{e.stopPropagation();askEnd(x.name);};t.append(b);}
+    t.onclick=()=>switchSession(x.name);
+    t.ondblclick=e=>{if(x.pending)return;e.preventDefault();termRenaming=x.name;renderTabs();};
+    t.onkeydown=e=>{if(e.target!==t)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();switchSession(x.name);}else if(e.key==='F2'&&!x.pending){e.preventDefault();termRenaming=x.name;renderTabs();}
+      else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const all=[...$('termTabs').children],k=all.indexOf(t)+(e.key==='ArrowRight'?1:-1);if(all[k]){all[k].focus();}}};
+    return t;}));
+  $('termNew').disabled=termSessions.length>=termMax;
+  $('termNew').title=termSessions.length>=termMax?`At most ${termMax} sessions. End one first.`:'New session (tab)';
+  const sel=$('termTabs').querySelector('[aria-selected=true]');if(sel)sel.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(!$('termInfo').hidden)renderInfo();
+}
+let flashTimer=null;
+function terminalFlash(text){terminalMessage(text);clearTimeout(flashTimer);flashTimer=setTimeout(()=>{if($('terminalStatus').textContent===text)terminalMessage('');},4000);}
+function renderInfo(){
+  const x=termSessions.find(s=>s.name===termActive),box=$('termInfo');
+  const h=document.createElement('h3');h.textContent='Session '+termActive;
+  const dl=document.createElement('dl');
+  const row=(k,v,code)=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;
+    if(code){const c=document.createElement('code');c.textContent=v;dd.append(c);}else dd.textContent=v;dl.append(dt,dd);};
+  row('Account',termAccount||'—');
+  if(x){
+    row('Program',x.command||'—',true);row('Folder',x.path||'—',true);
+    row('Connections',x.clients===1?'1 (this one)':x.clients+(x.clients>1?' (this one and '+(x.clients-1)+' more: other browser tabs, devices or SSH)':''));
+    row('Windows',String(x.windows));row('Started',when(x.created));row('Last activity',ago(x.activity));row('Process ID',x.pid?String(x.pid):'—');
+  }else row('State','Starting…');
+  const btns=document.createElement('div');btns.className='tbtns';
+  if(x){const r=document.createElement('button');r.type='button';r.textContent='Rename';r.onclick=()=>{termRenaming=termActive;renderTabs();};
+    const e=document.createElement('button');e.type='button';e.className='danger';e.textContent='End session…';e.onclick=()=>askEnd(termActive);btns.append(r,e);}
+  const note=document.createElement('p');note.className='note';
+  note.textContent=`Each tab is a tmux session of ${termAccount||'your account'}. Sessions keep running when you close the panel or the browser, and every browser signed in as ${termAccount||'this account'} sees the same tabs. Double-click a tab to rename it. Text size: Ctrl + / Ctrl − / Ctrl 0.`;
+  box.replaceChildren(h,dl,btns,note);
+}
+async function refreshSessions(){
+  try{const d=await termApi('sessions');termSessions=d.sessions||[];termAccount=d.account||'';termMax=d.max||12;termNow=d.now||Math.floor(Date.now()/1000);termLoaded=true;}
+  catch(e){if(!termLoaded)terminalFlash(e.message);}
+  if(!termRenaming)renderTabs();
+}
+function termPolling(on){clearInterval(termTimer);termTimer=on?setInterval(()=>{if(!document.hidden)refreshSessions();},5000):null;}
 async function connectTerminal(){
   terminalMessage('Connecting…');
   try{await xtermReady();}catch(e){terminalMessage('Could not load the terminal. Refresh the page.');return;}
@@ -754,13 +867,60 @@ async function connectTerminal(){
   }
   else term.reset();
   try{termFit.fit();}catch(e){}
+  setActive(termActive);
   let proof='';try{proof=localStorage.getItem(proofKey)||'';}catch(e){}
-  const ws=new WebSocket(`wss://${location.host}/__valkyrie/api/v1/terminal?cols=${term.cols}&rows=${term.rows}`,['valkyrie-terminal','valkyrie.'+proof]);
-  ws.binaryType='arraybuffer';termSocket=ws;
-  ws.onopen=()=>{terminalMessage('');term.focus();};
+  const name=termActive;
+  const ws=new WebSocket(`wss://${location.host}/__valkyrie/api/v1/terminal?cols=${term.cols}&rows=${term.rows}&session=${encodeURIComponent(name)}`,['valkyrie-terminal','valkyrie.'+proof]);
+  ws.binaryType='arraybuffer';termSocket=ws;renderTabs();
+  ws.onopen=()=>{terminalMessage('');term.focus();setTimeout(refreshSessions,400);};
   ws.onmessage=e=>term.write(typeof e.data==='string'?e.data:new Uint8Array(e.data));
-  ws.onclose=()=>{if(termSocket===ws){termSocket=null;if(terminalOpen)terminalMessage('Disconnected. The tmux session is still running. Close and reopen the terminal to reconnect.');}};
+  ws.onclose=async()=>{
+    if(termSocket!==ws)return;termSocket=null;
+    if(!terminalOpen)return;
+    await refreshSessions();
+    if(termSocket||termActive!==name)return;
+    if(!termSessions.some(x=>x.name===name)){
+      // The session ended (exit, or ended from another tab or device).
+      if(termSessions.length){termActive=termSessions[0].name;connectTerminal();return;}
+      term.reset();terminalMessage('The session ended. Click + to start a new one.');renderTabs();return;}
+    terminalMessage('Disconnected. The session is still running. Click its tab to reconnect.');};
 }
+function switchSession(name){
+  termRenaming='';
+  if(name===termActive&&termSocket){term&&term.focus();return;}
+  if(termSocket){const ws=termSocket;termSocket=null;ws.close();}
+  termActive=name;connectTerminal();
+}
+async function newSession(){
+  $('termNew').disabled=true;
+  try{const d=await termApi('sessions',{});await refreshSessions();switchSession(d.name);}
+  catch(e){terminalFlash(e.message);renderTabs();}
+}
+let termEnding='';
+function askEnd(name){
+  termEnding=name;$('termEndTitle').textContent=`End session ${name}?`;
+  const x=termSessions.find(s=>s.name===name);
+  $('termEndText').textContent=`Every program running in it${x&&x.command?' (now: '+x.command+')':''} is stopped${x&&x.clients>(name===termActive?1:0)?', and its other connections are closed':''}. This cannot be undone.`;
+  $('termEndErr').textContent='';$('termEndGo').disabled=false;$('termEndDlg').showModal();$('termEndCancel').focus();
+}
+$('termEndCancel').onclick=()=>$('termEndDlg').close();
+$('termEndDlg').addEventListener('close',()=>{term&&terminalOpen&&term.focus();});
+$('termEndForm').onsubmit=async e=>{
+  e.preventDefault();const name=termEnding;$('termEndGo').disabled=true;
+  try{await termApi('sessions/'+encodeURIComponent(name)+'/close',{});}
+  catch(err){$('termEndErr').textContent=err.message;$('termEndGo').disabled=false;return;}
+  $('termEndDlg').close();
+  await refreshSessions();
+  if(name===termActive){
+    // Our socket closes by itself; move to another tab now.
+    if(termSocket){const ws=termSocket;termSocket=null;ws.close();}
+    if(termSessions.length){termActive=termSessions[0].name;connectTerminal();}
+    else{term&&term.reset();terminalMessage('The session ended. Click + to start a new one.');renderTabs();}
+  }
+};
+$('termNew').onclick=newSession;
+$('termInfoBtn').onclick=()=>{const open=$('termInfo').hidden;$('termInfo').hidden=!open;$('termInfoBtn').setAttribute('aria-expanded',String(open));if(open){renderInfo();refreshSessions();}};
+document.addEventListener('click',e=>{if(!$('termInfo').hidden&&!$('termInfo').contains(e.target)&&!$('termInfoBtn').contains(e.target)&&!$('termEndDlg').open){$('termInfo').hidden=true;$('termInfoBtn').setAttribute('aria-expanded','false');}});
 function disconnectTerminal(){if(termSocket){const ws=termSocket;termSocket=null;ws.close();}terminalMessage('');if(term){term.reset();}}
 function openTerminal(toggle){
   if(!secureDashboard){
@@ -768,17 +928,25 @@ function openTerminal(toggle){
     return;
   }
   // The top icon toggles: an open terminal is hidden (it stays connected); a minimized one is restored.
-  if(toggle&&terminalOpen&&!terminalMinimized){terminalOpen=false;terminalState();return;}
+  if(toggle&&terminalOpen&&!terminalMinimized){terminalOpen=false;terminalState();termPolling(false);return;}
   if(!termSocket)connectTerminal();
-  terminalOpen=true;terminalMinimized=false;terminalState();
+  terminalOpen=true;terminalMinimized=false;terminalState();refreshSessions();termPolling(true);
   if(term)requestAnimationFrame(()=>{try{termFit.fit();}catch(e){}term.focus();});
+}
+// A whole browser tab for one session: /#terminal/<session>
+function openTerminalPage(name){
+  termPage=true;document.documentElement.classList.add('terminal-page');
+  for(const id of ['overview','logs','dockerView','ctView','dkView','vmView','filesView'])$(id).hidden=true;
+  if(termNameRe.test(name))termActive=name;
+  terminalOpen=true;terminalMinimized=false;terminalExpanded=false;terminalState();
+  connectTerminal();refreshSessions();termPolling(true);
 }
 $('terminalButton').addEventListener('click',event=>{event.preventDefault();openTerminal(true);});
 $('terminalMinimize').onclick=()=>{terminalMinimized=!terminalMinimized;terminalState();};
 $('terminalExpand').onclick=()=>{terminalExpanded=!terminalExpanded;terminalMinimized=false;terminalState();};
 $('terminalClose').onclick=()=>{
-  terminalOpen=false;terminalMinimized=false;terminalExpanded=false;
-  disconnectTerminal();terminalState();$('terminalButton').focus();
+  terminalOpen=false;terminalMinimized=false;terminalExpanded=false;termPolling(false);
+  $('termInfo').hidden=true;disconnectTerminal();terminalState();$('terminalButton').focus();
 };
 // Files and VMs are full pages served by Django; they run in same-origin frames and
 // call the Backend API with this page's session (window.authFetch).
@@ -791,6 +959,12 @@ async function loadFrame(frame,page,label){
 }
 const loadFiles=()=>loadFrame('filesFrame','files','the file manager');
 function navigate(){
+  if(termPage)return;
+  if(location.hash.startsWith('#terminal/')||location.hash==='#terminal'){
+    const name=decodeURIComponent(location.hash.slice(10)||'')||termActive;
+    if(!secureDashboard){location.assign('https://'+secureHost+'/#terminal/'+encodeURIComponent(name));return;}
+    openTerminalPage(name);return;
+  }
   const view=currentView(),terminalRequested=location.hash.endsWith('/terminal');
   if((view==='docker'||view==='containers'||view==='disks'||view==='vms'||view==='files'||terminalRequested)&&!secureDashboard){
     location.assign('https://'+secureHost+'/#'+view+(terminalRequested?'/terminal':''));
@@ -821,6 +995,6 @@ function navigate(){
 }
 $('logSearch').oninput=renderLogs;$('logFilter').onchange=renderLogs;
 $('reloadLogs').onclick=getLogs;window.addEventListener('hashchange',navigate);
-navigate();setInterval(getLogs,15000);setInterval(()=>{if(!$('overview').hidden&&!document.hidden)update();},3000);
+navigate();setInterval(()=>{if(!termPage)getLogs();},15000);setInterval(()=>{if(!$('overview').hidden&&!document.hidden)update();},3000);
 </script></body></html>
 

@@ -575,8 +575,48 @@ async def vm_console(ws: WebSocket, name: str):
 
 
 # -------------------------------------------------------------- terminal ---
+# Tabs are the administrator's tmux sessions (one tmux server per account).
+SESSION_NAME = _re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
+
+@app.get("/v1/terminal/sessions")
+def terminal_sessions():
+    return agent.require("GET", "/v1/terminal/sessions", timeout=15)
+
+
+@app.post("/v1/terminal/sessions")
+async def terminal_session_create(request: Request):
+    try:
+        data = await read_json(request, 1024)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    name = data.get("name") or ""
+    if not isinstance(name, str) or (name and not SESSION_NAME.fullmatch(name)):
+        return fail(400, "Use 1-32 letters, digits, - or _ (starting with a letter or digit).")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/terminal/sessions", {"name": name}, timeout=15)
+
+
+@app.post("/v1/terminal/sessions/{name}/rename")
+async def terminal_session_rename(name: str, request: Request):
+    try:
+        data = await read_json(request, 1024)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    to = data.get("name")
+    if not SESSION_NAME.fullmatch(name) or not isinstance(to, str) or not SESSION_NAME.fullmatch(to):
+        return fail(400, "Use 1-32 letters, digits, - or _ (starting with a letter or digit).")
+    return await asyncio.to_thread(agent.require, "POST", f"/v1/terminal/sessions/{name}/rename", {"name": to}, timeout=15)
+
+
+@app.post("/v1/terminal/sessions/{name}/close")
+async def terminal_session_close(name: str):
+    if not SESSION_NAME.fullmatch(name):
+        return fail(400, "Invalid session name.")
+    return await asyncio.to_thread(agent.require, "POST", f"/v1/terminal/sessions/{name}/close", {}, timeout=15)
+
+
 @app.websocket("/v1/terminal")
-async def terminal(ws: WebSocket, cols: int = 100, rows: int = 30):
+async def terminal(ws: WebSocket, cols: int = 100, rows: int = 30, session: str = ""):
     """Browser terminal: binary/text frames are keystrokes, {"type":"resize"} resizes.
     The agent runs the administrator's tmux session in a PTY."""
     try:
@@ -586,7 +626,11 @@ async def terminal(ws: WebSocket, cols: int = 100, rows: int = 30):
         return
     try:
         cols, rows = max(2, min(cols, 1000)), max(2, min(rows, 500))
-        writer.write(f"GET /v1/terminal?cols={cols}&rows={rows} HTTP/1.1\r\nHost: agent\r\n"
+        if session and not SESSION_NAME.fullmatch(session):
+            await ws.close(code=1008, reason="Invalid session name.")
+            return
+        extra = f"&session={session}" if session else ""
+        writer.write(f"GET /v1/terminal?cols={cols}&rows={rows}{extra} HTTP/1.1\r\nHost: agent\r\n"
                      "Connection: Upgrade\r\nUpgrade: valkyrie-pty\r\n\r\n".encode())
         await writer.drain()
         head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
