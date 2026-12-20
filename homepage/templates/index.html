@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>{{ title }}</title>
 <link rel="icon" href="/favicon.ico?v=2" type="image/svg+xml" sizes="any">
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e7edf7;background:#0b111b;font-size:13px;line-height:1.45;--muted:#9cacc1;--line:#263344;--panel:#131d2a;--accent:#73c8fa}*{box-sizing:border-box}body{margin:0}main{max-width:1360px;margin:0;padding:20px 24px;align-self:flex-start}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:24px;letter-spacing:-.035em;line-height:1.25;margin:4px 0}p{margin:0}.eyebrow{font-size:11px;letter-spacing:.17em;font-weight:750;color:var(--accent)}.muted{color:var(--muted);font-size:13px}.live{border:1px solid var(--line);padding:5px 10px;border-radius:100px;font-size:12px;display:flex;gap:8px;align-items:center}.dot{width:8px;height:8px;border-radius:50%;background:#69d3a0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat{padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.stat strong{display:block;font-size:22px;letter-spacing:-.03em}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 12px}input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 10px;min-height:32px}input{flex:1;min-width:150px}button{cursor:pointer}button:hover,a:hover{border-color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}.app{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;color:inherit;text-decoration:none;min-height:104px;display:flex;flex-direction:column;gap:10px;transition:border-color .2s}.app.offline,.app.unverified{opacity:.82}.app:focus-visible{outline:2px solid var(--accent)}.top{display:flex;align-items:center;gap:9px}.icon{height:32px;width:32px;flex:0 0 32px;border-radius:9px;background:#22374e;color:#a4dcff;display:grid;place-items:center;font-size:13px;font-weight:800}.name{font-size:13px;font-weight:650;overflow-wrap:anywhere}.category{font-size:12px;color:var(--muted)}.foot{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-top:auto}.status{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.06em;color:#8c9aab}.online .status{color:#69d3a0}.unverified .status{color:#f4c775}.port{font-size:12px;color:var(--muted)}footer{margin-top:18px;color:var(--muted);font-size:12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}.error{color:#ffb28b;margin:12px 0;font-size:13px}.empty{color:var(--muted);padding:30px 0}@media(max-width:500px){main{padding:28px 16px}.stats{gap:7px}.stat{padding:12px}.stat strong{font-size:24px}.grid{grid-template-columns:1fr}.toolbar select{max-width:155px}}
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e7edf7;background:#0b111b;font-size:13px;line-height:1.45;--muted:#9cacc1;--line:#263344;--panel:#131d2a;--accent:#73c8fa}*{box-sizing:border-box}body{margin:0}main{flex:1;min-width:0;margin:0;padding:20px 24px;align-self:flex-start}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:24px;letter-spacing:-.035em;line-height:1.25;margin:4px 0}p{margin:0}.eyebrow{font-size:11px;letter-spacing:.17em;font-weight:750;color:var(--accent)}.muted{color:var(--muted);font-size:13px}.live{border:1px solid var(--line);padding:5px 10px;border-radius:100px;font-size:12px;display:flex;gap:8px;align-items:center}.dot{width:8px;height:8px;border-radius:50%;background:#69d3a0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat{padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.stat strong{display:block;font-size:22px;letter-spacing:-.03em}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 12px}input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 10px;min-height:32px}input{flex:1;min-width:150px}button{cursor:pointer}button:hover,a:hover{border-color:var(--accent)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}.app{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;color:inherit;text-decoration:none;min-height:104px;display:flex;flex-direction:column;gap:10px;transition:border-color .2s}.app.offline,.app.unverified{opacity:.82}.app:focus-visible{outline:2px solid var(--accent)}.top{display:flex;align-items:center;gap:9px}.icon{height:32px;width:32px;flex:0 0 32px;border-radius:9px;background:#22374e;color:#a4dcff;display:grid;place-items:center;font-size:13px;font-weight:800}.name{font-size:13px;font-weight:650;overflow-wrap:anywhere}.category{font-size:12px;color:var(--muted)}.foot{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-top:auto}.status{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.06em;color:#8c9aab}.online .status{color:#69d3a0}.unverified .status{color:#f4c775}.port{font-size:12px;color:var(--muted)}footer{margin-top:18px;color:var(--muted);font-size:12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}.error{color:#ffb28b;margin:12px 0;font-size:13px}.empty{color:var(--muted);padding:30px 0}@media(max-width:500px){main{padding:28px 16px}.stats{gap:7px}.stat{padding:12px}.stat strong{font-size:24px}.grid{grid-template-columns:1fr}.toolbar select{max-width:155px}}
 .app:hover{background:#1a293a;transform:translateY(-2px)}.app{transition:transform .15s,border-color .15s}
 .app .icon{background:#203747;color:#9adaff}.app[data-group="Infrastructure"] .icon{background:#183c3a;color:#79edcd}
 .app[data-group="Media"] .icon{background:#362b51;color:#cdb7ff}.app[data-group="Automation"] .icon{background:#492d36;color:#ffb7bf}
@@ -78,7 +78,7 @@ body{padding-top:40px}
 .terminal-actions a,.terminal-actions button{display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:#b9cde2;text-decoration:none}
 .terminal-actions button:hover,.terminal-actions a:hover{background:#203247;color:#e7edf7}
 .terminal-actions button:focus-visible,.terminal-actions a:focus-visible{outline:2px solid var(--accent)}
-#terminalScreen{flex:1;width:100%;min-height:0;background:#080e17;padding:4px 0 0 8px;overflow:hidden}#terminalScreen .xterm{height:100%}
+#terminalScreen{flex:1;width:100%;min-height:0;background:#080e17;padding:0;overflow:hidden}#terminalScreen .xterm{height:100%;padding:4px 0 0 8px}
 #terminalStatus{position:absolute;inset:36px 0 0;display:grid;place-items:center;margin:0;color:var(--muted);background:#080e17cc;font-size:13px}
 @media(max-width:520px){.terminal-hint{display:none}:root{--terminal-height:45vh}.terminal-actions button,.terminal-actions a{width:36px}}
 
@@ -706,6 +706,8 @@ function terminalState(){
   $('terminalPanel').hidden=!terminalOpen;
   // Keep a minimized SSH frame mounted and rendered; only reduce its container's height.
   $('terminalButton').setAttribute('aria-expanded',String(terminalOpen));
+  const tLabel=terminalOpen&&!terminalMinimized?'Hide terminal panel':'Open terminal panel';
+  $('terminalButton').title=tLabel;$('terminalButton').setAttribute('aria-label',tLabel);
   const minLabel=terminalMinimized?'Restore terminal':'Minimize terminal';
   const maxLabel=terminalExpanded?'Restore terminal size':'Maximize terminal';
   $('terminalMinimize').title=minLabel;$('terminalMinimize').setAttribute('aria-label',minLabel);
@@ -725,13 +727,27 @@ async function connectTerminal(){
   terminalMessage('Connecting…');
   try{await xtermReady();}catch(e){terminalMessage('Could not load the terminal. Refresh the page.');return;}
   if(!term){
-    term=new Terminal({cursorBlink:true,fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',fontSize:13,
+    let size=13;try{size=Math.min(32,Math.max(8,+localStorage.getItem('valkyrie.terminalFont')||13));}catch(e){}
+    term=new Terminal({cursorBlink:true,fontFamily:'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',fontSize:size,
       theme:{background:'#080e17',foreground:'#d7e3f1',cursor:'#73c8fa',selectionBackground:'#2a4a66'},scrollback:5000});
     termFit=new FitAddon.FitAddon();term.loadAddon(termFit);term.open($('terminalScreen'));
+    // Ctrl (or Cmd) with + / - / 0 changes the terminal's text size instead of zooming the page.
+    term.attachCustomKeyEventHandler(e=>{
+      if(!(e.ctrlKey||e.metaKey)||e.altKey)return true;
+      const step={Equal:1,NumpadAdd:1,Minus:-1,NumpadSubtract:-1,Digit0:0,Numpad0:0}[e.code];
+      if(step===undefined)return true;
+      e.preventDefault();
+      if(e.type==='keydown'){
+        const next=step?Math.min(32,Math.max(8,term.options.fontSize+step)):13;
+        term.options.fontSize=next;try{localStorage.setItem('valkyrie.terminalFont',String(next));}catch(err){}
+        try{termFit.fit();}catch(err){}
+      }
+      return false;});
     term.onData(d=>{if(termSocket&&termSocket.readyState===1)termSocket.send(new TextEncoder().encode(d));});
     term.onResize(({cols,rows})=>{if(termSocket&&termSocket.readyState===1)termSocket.send(JSON.stringify({type:'resize',cols,rows}));});
     new ResizeObserver(()=>{if(terminalOpen&&!terminalMinimized)try{termFit.fit();}catch(e){}}).observe($('terminalScreen'));
   }
+  else term.reset();
   try{termFit.fit();}catch(e){}
   let proof='';try{proof=localStorage.getItem(proofKey)||'';}catch(e){}
   const ws=new WebSocket(`wss://${location.host}/__valkyrie/api/v1/terminal?cols=${term.cols}&rows=${term.rows}`,['valkyrie-terminal','valkyrie.'+proof]);
@@ -741,18 +757,18 @@ async function connectTerminal(){
   ws.onclose=()=>{if(termSocket===ws){termSocket=null;if(terminalOpen)terminalMessage('Disconnected. The tmux session is still running. Close and reopen the terminal to reconnect.');}};
 }
 function disconnectTerminal(){if(termSocket){const ws=termSocket;termSocket=null;ws.close();}terminalMessage('');if(term){term.reset();}}
-function openTerminal(){
+function openTerminal(toggle){
   if(!secureDashboard){
     location.assign('https://'+secureHost+'/#'+currentView()+'/terminal');
     return;
   }
-  if(!terminalOpen){
-    connectTerminal();
-    terminalOpen=true;
-  }
-  terminalMinimized=false;terminalState();
+  // The top icon toggles: an open terminal is hidden (it stays connected); a minimized one is restored.
+  if(toggle&&terminalOpen&&!terminalMinimized){terminalOpen=false;terminalState();return;}
+  if(!termSocket)connectTerminal();
+  terminalOpen=true;terminalMinimized=false;terminalState();
+  if(term)requestAnimationFrame(()=>{try{termFit.fit();}catch(e){}term.focus();});
 }
-$('terminalButton').addEventListener('click',event=>{event.preventDefault();openTerminal();});
+$('terminalButton').addEventListener('click',event=>{event.preventDefault();openTerminal(true);});
 $('terminalMinimize').onclick=()=>{terminalMinimized=!terminalMinimized;terminalState();};
 $('terminalExpand').onclick=()=>{terminalExpanded=!terminalExpanded;terminalMinimized=false;terminalState();};
 $('terminalClose').onclick=()=>{

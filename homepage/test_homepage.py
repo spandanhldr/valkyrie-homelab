@@ -144,6 +144,18 @@ class HomepageTests(unittest.TestCase):
         for bad in ('/static/xterm/LICENSE','/static/../homepage/settings.py','/static/xterm/missing.js'):
             self.assertEqual(c.get(bad).status_code,404,bad)
 
+    def test_terminal_panel_controls(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        # The header icon toggles; links to #.../terminal only open.
+        self.assertIn(b"openTerminal(true);",page)
+        self.assertIn(b"if(toggle&&terminalOpen&&!terminalMinimized)",page)
+        # Ctrl +/-/0 change the terminal font, not the page zoom.
+        self.assertIn(b'attachCustomKeyEventHandler',page)
+        self.assertIn(b"{Equal:1,NumpadAdd:1,Minus:-1,NumpadSubtract:-1,Digit0:0,Numpad0:0}",page)
+        # Padding sits on .xterm (which the fit addon subtracts), so columns never run under the scrollbar.
+        self.assertIn(b'#terminalScreen .xterm{height:100%;padding:4px 0 0 8px}',page)
+        self.assertNotIn(b'max-width:1360px',page)
+
     def test_files_page(self):
         r=Client(HTTP_HOST='valkyrie.local').get('/files/')
         self.assertEqual(r.status_code,200)
