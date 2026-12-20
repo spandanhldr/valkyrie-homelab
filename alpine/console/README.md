@@ -373,6 +373,8 @@ Enable restore again with the *Start again* box in **Saved projects** (or by upl
 
 Open **Containers** in the sidebar, or click a container on the Overview. The list on the left shows every container (running first); the right side has three tabs.
 
+**Saved projects · not started** (below the containers, with *All* or *Stopped*): Compose projects saved on the boot USB or a data disk for which Docker has no containers. This is normal right after a reboot: Docker keeps images and containers in RAM, so they are gone, while the project folder and its `compose.yaml` stay on the drive. Choose one to see where it is kept, tick *Start this project again after a reboot*, or press **Start** (password): it pulls the images and creates the containers, and they then appear in the list above.
+
 **Overview** shows the status, health, image, start time, restart policy, command, limits, published ports (with an *Open* link), volumes, networks, environment and labels. Values of variables whose names contain *pass*, *secret*, *token* or *key* are hidden until you click **Show secret values**.
 
 **Actions** (top right): **Start**, **Stop**, **Restart**, **Pause**/**Resume** and **Kill** work at once and need no password. Stop and restart give the container 10 seconds to exit before Docker forces it. **Remove** asks for the password; *Also delete its anonymous volumes* is off by default, and named volumes and host folders are never deleted.

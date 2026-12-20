@@ -376,6 +376,9 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) bool {
 		}
 	} else {
 		for _, p := range []string{folder, saved, marker} {
+			if _, err := os.Lstat(p); p == marker && os.IsNotExist(err) {
+				continue // started by hand (not marked for restore)
+			}
 			if err := m.trusted(p); err != nil {
 				return fail(err)
 			}

@@ -86,6 +86,13 @@ class HomepageTests(unittest.TestCase):
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
 
+    def test_containers_lists_idle_projects(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        view=page.split(b'<section id="ctView"',1)[1].split(b'</script>',1)[0]
+        for item in (b"api('compose/projects')", b"Saved projects \xc2\xb7 not started", b"function renderProject(pname)",
+                     b"action:'start',password", b"projects.filter(p=>!list.some(c=>c.project===p.name))"):
+            self.assertIn(item,view,item)
+
     def test_saved_projects(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="dockerView"',1)[1].split(b'</script>',1)[0]

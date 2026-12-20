@@ -297,6 +297,15 @@ func TestProjects(t *testing.T) {
 			t.Errorf("accepted %v", bad)
 		}
 	}
+	if err := m.Act("web", "usb", "restore-off"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Act("web", "usb", "start"); err != nil { // not marked for restore
+		t.Fatal(err)
+	}
+	if s := wait(m); s.Phase != "Installed" {
+		t.Fatalf("start without the restore flag: %+v", s)
+	}
 	*calls = nil
 	if err := m.Act("web", "usb", "stop"); err != nil {
 		t.Fatal(err)
