@@ -16,7 +16,7 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 SOURCE_ROOT=$(cd "$SRC/.." && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
-ALL_COMPONENTS="base docker portainer core homepage console vm"
+ALL_COMPONENTS="base docker portainer core homepage console vm shares"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
@@ -75,6 +75,7 @@ Components (installed in this order):
   homepage   Django dashboard pages, from this source folder (re-run to update)
   console    HTTPS sign-in on port 443 (port 80 redirects); the only way into the dashboard
   vm         Host packages for virtual machines (QEMU/KVM, UEFI, TPM, noVNC); checks VT-x, offers IOMMU
+  shares     File sharing (Samba/SMB, port 445, LAN only); shares and users are made on the dashboard
 EOF
 }
 
@@ -168,6 +169,7 @@ is_installed() {
         console)   [ -e /etc/runlevels/default/valkyrie-portal ] && [ -e /etc/runlevels/default/valkyrie-https ] \
                        && [ -f /etc/valkyrie-https/nginx.conf ] && ! grep -q ':9445' /etc/valkyrie-https/nginx.conf ;;
         vm)        id valvm >/dev/null 2>&1 && command -v qemu-system-x86_64 >/dev/null 2>&1 && [ ! -e /etc/init.d/valkyrie-vm ] ;;
+        shares)    command -v smbd >/dev/null 2>&1 && [ -s /etc/conf.d/samba ] && grep -q '^valshare:' /etc/group ;;
     esac
 }
 describe() {
@@ -179,6 +181,7 @@ describe() {
         homepage)  echo 'Dashboard pages (Django) from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443 (port 80 redirects to it)' ;;
         vm)        echo 'Virtual machine host packages: QEMU/KVM, UEFI, TPM, browser console; VT-x and IOMMU checks' ;;
+        shares)    echo 'File sharing over the LAN (Samba/SMB on port 445); shares and users made on the dashboard' ;;
     esac
 }
 short() { # one line for the 78-column checklist
@@ -190,6 +193,7 @@ short() { # one line for the 78-column checklist
         homepage)  echo 'Dashboard pages from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443' ;;
         vm)        echo 'Virtual machines: QEMU/KVM, UEFI, TPM, console' ;;
+        shares)    echo 'File sharing (SMB) for the LAN' ;;
     esac
 }
 selected() { case " $V_COMPONENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -287,7 +291,7 @@ Tab or arrow keys move between fields; Enter continues.
     done
 }
 deps_problem() { # prints the first unmet dependency of the selection, if any
-    for pair in portainer:docker core:base core:docker homepage:core console:core console:homepage vm:core; do
+    for pair in portainer:docker core:base core:docker homepage:core console:core console:homepage vm:core shares:core; do
         c=${pair%%:*}; d=${pair#*:}
         if selected "$c" && ! selected "$d" && ! is_installed "$d"; then
             echo "'$c' needs '$d'. Tick $d too, or install it first."; return 0
@@ -448,7 +452,7 @@ elif [ "$INTERACTIVE" = 1 ]; then
         if is_installed "$c"; then
             case "$c" in
                 portainer) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
-                homepage|console|vm|core) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
+                homepage|console|vm|core|shares) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
@@ -626,6 +630,12 @@ install_console() {
     step 'Console: HTTPS sign-in'
     sh "$STAGE/console/setup.sh"
     ok "Console ready: https://$V_HOST.local/"
+}
+
+install_shares() {
+    step 'File sharing (Samba)'
+    sh "$STAGE/shares/setup.sh"
+    ok "File sharing ready: create shares on https://$V_HOST.local/#shares"
 }
 
 install_vm() {

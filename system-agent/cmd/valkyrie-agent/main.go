@@ -31,6 +31,7 @@ import (
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
+	"valkyrie.local/system-agent/internal/shares"
 	"valkyrie.local/system-agent/internal/state"
 	"valkyrie.local/system-agent/internal/vm"
 )
@@ -47,6 +48,7 @@ type Agent struct {
 	Files   *files.Manager
 	Root    *RootFiles
 	VMs     *vm.Manager
+	Shares  *shares.Manager
 	Admin   string
 }
 
@@ -456,6 +458,7 @@ func main() {
 	a := &Agent{Auth: auth.New(*admin), Docker: docker.New(), Power: power.New(), Compose: compose.New(host),
 		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
 	a.Root = &RootFiles{Files: files.NewRootManager(*admin)}
+	a.Shares = shares.New(*admin)
 	go a.Root.Watch(ctx)
 	a.Boxes = &docker.Manager{C: a.Docker}
 	a.Disks = &disks.Manager{}
@@ -496,6 +499,7 @@ func main() {
 	a.FileRoutes(rs)
 	a.VMRoutes(rs)
 	a.TerminalRoutes(rs)
+	a.ShareRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

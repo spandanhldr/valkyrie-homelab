@@ -9,7 +9,7 @@ The unprivileged middle layer of Valkyrie. The browser calls this API (through t
 | Path | Purpose |
 | --- | --- |
 | `backend.py` | Entry point (`python3 backend.py`), serves `valkyrie_api` on `/run/valkyrie-api/api.sock` |
-| `valkyrie_api/main.py` | FastAPI routes under `/v1/`: health, metrics, overview, Docker (containers: details, logs, actions, edit, remove), disks, Compose, apps, files, VMs (with console websocket), terminal websocket, power, deployments; `/internal/verify` for the gateway |
+| `valkyrie_api/main.py` | FastAPI routes under `/v1/`: health, metrics, overview, Docker (containers: details, logs, actions, edit, remove), disks, Compose, apps, files, shares, VMs (with console websocket), terminal websocket, power; `/internal/verify` for the gateway |
 | `valkyrie_api/agent.py` | Client for the agent's Unix socket (JSON calls and streaming) |
 | `valkyrie_api/metrics.py` | CPU, GPU, RAM, storage and network sampling |
 | `valkyrie_api/discovery.py`, `apps.py` | App discovery (local ports, containers, VM forwards) and app cards (names, logos, hidden) |

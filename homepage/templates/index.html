@@ -182,7 +182,8 @@ body{padding-top:40px}
 .wpanel{background:#0f1723;border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
 .whead{display:flex;align-items:center;gap:9px}.whead h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .wicon{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex:none}.wicon svg{width:15px;height:15px}
-.wicon.vm{background:#2a2242;color:#d6c3ff}.wicon.ct{background:#14324a;color:#8fd0ff}
+.wicon.vm{background:#2a2242;color:#d6c3ff}.wicon.ct{background:#14324a;color:#8fd0ff}.wicon.sh{background:#13332b;color:#8fe3c0}
+.shc .shpath{font-family:ui-monospace,monospace;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wlink{margin-left:auto;color:var(--accent);text-decoration:none;font-size:12px}.wlink:hover{text-decoration:underline}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .wnote{margin:0;color:var(--muted);font-size:12.5px;padding:14px;border:1px dashed var(--line);border-radius:10px;text-align:center}
@@ -258,6 +259,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <nav id="sidebarNav" aria-label="Navigation">
 <a id="homeTab" aria-label="Overview" title="Overview" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="nav-label">Overview</span></a>
 <a id="filesTab" aria-label="Files" title="Files" href="#files"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="nav-label">Files</span></a>
+<a id="shareTab" aria-label="Shares" title="Shares" href="#shares"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span class="nav-label">Shares</span></a>
 <!-- Classic Docker whale mark from Simple Icons 15.0.0 (Docker trademark). -->
 <a id="installTab" aria-label="Docker install" title="Docker install" href="#docker"><svg class="docker-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.184-.186h-2.12a.186.186 0 00-.186.186v1.887c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></svg><span class="nav-label">Docker install</span></a>
 <a id="ctTab" aria-label="Containers" title="Containers" href="#containers"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span class="nav-label">Containers</span></a>
@@ -280,11 +282,15 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <div class="whead"><span class="wicon ct"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><h3>Containers</h3><span class="muted" id="ctCount"></span><a href="#containers" class="wlink">Manage →</a></div>
 <div class="wgrid" id="ctGrid"></div><p class="wnote" id="ctNote" hidden></p>
 <button type="button" class="wmore" id="ctMore" hidden></button></section>
+<section class="wpanel" id="shPanel" aria-label="Shares" hidden>
+<div class="whead"><span class="wicon sh"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></span><h3>Shares</h3><span class="muted" id="shCount"></span><a href="#shares" class="wlink">Manage →</a></div>
+<div class="wgrid" id="shGrid"></div></section>
 </div>
 </section>
 {% include "views/docker.html" %}
 {% include "views/containers.html" %}
 {% include "views/disks.html" %}
+{% include "views/shares.html" %}
 <section id="vmView" class="frameview" aria-label="Virtual machines" hidden>
 <iframe id="vmFrame" title="Virtual machine manager" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
 </section>
@@ -558,6 +564,18 @@ function renderVms(info){
     if(run&&v.started)tags.append(element('span',null,duration((Date.now()/1000)-v.started).replace('Up ','up ')));
     c.append(tags);return c;}));
 }
+function renderShares(info){
+  const panel=$('shPanel');panel.hidden=!info||!info.shares||!info.shares.length;if(panel.hidden)return;
+  const clients=info.shares.reduce((n,x)=>n+(x.clients||0),0);
+  $('shCount').textContent=info.shares.length+' shared · '+(clients?clients+' connected':'nobody connected')+(info.running?'':' · Samba stopped');
+  $('shGrid').replaceChildren(...info.shares.map(x=>{
+    const c=element('a','vmc shc'+(x.clients?' on':''));c.href='#shares';
+    const t=element('div','vmt'),i=element('div','vmi');i.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const st=element('span','vms');st.append(element('i'),x.clients?x.clients+' connected':'idle');t.append(i,element('span','vmn',x.name),st);
+    const tags=element('div','vmtags');tags.append(element('span','shpath',x.path),element('span',null,x.users+(x.users===1?' user':' users')));
+    if(x.guest)tags.append(element('span','slow','Guests read'));
+    c.append(t,tags);c.title='\\\\'+(info.host||location.hostname)+'\\'+x.name;return c;}));
+}
 let showStopped=false,showOffline=false;
 function shortImage(image){const name=(image||'').split('@')[0].split('/').pop();return name.length>32?name.slice(0,31)+'…':name;}
 function renderContainers(info){
@@ -626,8 +644,8 @@ const r=await authFetch('api/v1/overview');if(r.status===401){location.replace('
 let data={};try{data=await r.json();}catch(e){}
 if(!r.ok)throw Error(apiMissing(r,data)?data.error:(data.error||'The Backend API did not answer. Check `doas rc-service valkyrie-api status`.'));
 items=data.apps||[];editable=!!data.editable&&secureDashboard;
-if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#containers')?'Containers · ':location.hash.startsWith('#disks')?'Disks · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
-$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.docker);render();loadLogos();}catch(e){$('error').textContent=e.message||'Unable to refresh dashboard.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
+if(data.title){$('brand').textContent=data.title;document.title=(location.hash.startsWith('#docker')?'Docker install · ':location.hash.startsWith('#containers')?'Containers · ':location.hash.startsWith('#disks')?'Disks · ':location.hash.startsWith('#shares')?'Shares · ':location.hash.startsWith('#vms')?'Virtual machines · ':location.hash.startsWith('#files')?'Files · ':'')+data.title;document.querySelector('h1').textContent=data.title;}
+$('online').textContent=items.filter(x=>x.status!=='offline'&&!x.hidden).length;$('total').textContent=items.filter(x=>!x.hidden).length;$('hiddenCount').textContent=items.filter(x=>x.hidden).length;$('scanState').textContent=data.scanned_at?'Last scan '+new Date(data.scanned_at).toLocaleTimeString():'Waiting for first scan';$('error').textContent=data.error||'';$('liveDot').style.background=data.error?'#f4c775':'#69d3a0';renderSystem(data.system||null);renderVms(data.vms);renderContainers(data.docker);renderShares(data.shares);render();loadLogos();}catch(e){$('error').textContent=e.message||'Unable to refresh dashboard.';$('liveDot').style.background='#ff987e';renderSystem(null);}finally{fetching=false;}}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('refresh').addEventListener('click',update);
 const secureHost='{{ host }}';
 const secureDashboard=location.protocol==='https:'&&location.hostname===secureHost&&(location.port===''||location.port==='443');
@@ -671,7 +689,7 @@ if(secureDashboard){
 }
 function currentView(){
   const view=location.hash.slice(1).split('/')[0];
-  return ['docker','containers','disks','vms','files'].includes(view)?view:'overview';
+  return ['docker','containers','disks','shares','vms','files'].includes(view)?view:'overview';
 }
 let terminalOpen=false,terminalMinimized=false,terminalExpanded=false;
 function terminalState(){
@@ -911,7 +929,7 @@ function openTerminal(toggle){
 // A whole browser tab for one session: /#terminal/<session>
 function openTerminalPage(name){
   termPage=true;document.documentElement.classList.add('terminal-page');
-  for(const id of ['overview','dockerView','ctView','dkView','vmView','filesView'])$(id).hidden=true;
+  for(const id of ['overview','dockerView','ctView','dkView','shView','vmView','filesView'])$(id).hidden=true;
   if(termNameRe.test(name))termActive=name;
   terminalOpen=true;terminalMinimized=false;terminalExpanded=false;terminalState();
   connectTerminal();refreshSessions();termPolling(true);
@@ -933,6 +951,12 @@ async function loadFrame(frame,page,label){
   }catch(e){framesLoaded.delete(page);$(frame).srcdoc='<p style="font:14px system-ui;color:#ffb28b;padding:20px">Could not load '+label+'. Refresh to retry.</p>';}
 }
 const loadFiles=()=>loadFrame('filesFrame','files','the file manager');
+// "Share on the network…" in Files. The frame may not navigate this page itself (sandbox),
+// so it calls this; the navigation runs from this page's own task.
+window.openShares=path=>{
+  const hash=typeof path==='string'&&path.startsWith('/')&&path.length<4096?'#shares/new?path='+encodeURIComponent(path):'#shares';
+  setTimeout(()=>{location.hash=hash;},0);
+};
 function navigate(){
   if(termPage)return;
   if(location.hash.startsWith('#terminal/')||location.hash==='#terminal'){
@@ -941,28 +965,30 @@ function navigate(){
     openTerminalPage(name);return;
   }
   const view=currentView(),terminalRequested=location.hash.endsWith('/terminal');
-  if((view==='docker'||view==='containers'||view==='disks'||view==='vms'||view==='files'||terminalRequested)&&!secureDashboard){
-    location.assign('https://'+secureHost+'/#'+view+(terminalRequested?'/terminal':''));
+  if((view==='docker'||view==='containers'||view==='disks'||view==='shares'||view==='vms'||view==='files'||terminalRequested)&&!secureDashboard){
+    location.assign('https://'+secureHost+'/'+(view==='shares'&&!terminalRequested?location.hash:'#'+view+(terminalRequested?'/terminal':'')));
     return;
   }
   $('overview').hidden=view!=='overview';
   $('dockerView').hidden=view!=='docker';
   $('ctView').hidden=view!=='containers';
   $('dkView').hidden=view!=='disks';if(view!=='containers')window.containersView.close();
+  $('shView').hidden=view!=='shares';if(view!=='shares')window.sharesView.close();
   $('vmView').hidden=view!=='vms';
   $('filesView').hidden=view!=='files';
   document.documentElement.classList.toggle('frame-mode',['vms','files'].includes(view));
   document.documentElement.classList.toggle('files-mode',view==='files');
-  for(const [key,id] of [['overview','homeTab'],['docker','installTab'],['containers','ctTab'],['disks','diskTab'],['vms','vmTab'],['files','filesTab']]){
+  for(const [key,id] of [['overview','homeTab'],['docker','installTab'],['containers','ctTab'],['disks','diskTab'],['shares','shareTab'],['vms','vmTab'],['files','filesTab']]){
     if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
-  const prefix=view==='docker'?'Docker install · ':view==='containers'?'Containers · ':view==='disks'?'Disks · ':view==='vms'?'Virtual machines · ':view==='files'?'Files · ':'';
+  const prefix=view==='docker'?'Docker install · ':view==='containers'?'Containers · ':view==='disks'?'Disks · ':view==='shares'?'Shares · ':view==='vms'?'Virtual machines · ':view==='files'?'Files · ':'';
   document.title=prefix+$('brand').textContent;
   if(view==='overview')update();
   else if(view==='vms')loadFrame('vmFrame','vms','the VM manager');
   else if(view==='files')loadFiles();
   else if(view==='docker')window.dockerView.open();
   else if(view==='disks')window.disksView.open();
+  else if(view==='shares')window.sharesView.open(location.hash.slice(1).split('/').slice(1).join('/'));
   else if(view==='containers')window.containersView.open(location.hash.slice(1).split('/').slice(1).filter(x=>x!=='terminal'));
   if(terminalRequested){openTerminal();history.replaceState(null,'','#'+view);}
 }

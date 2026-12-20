@@ -24,7 +24,7 @@ import uvicorn
 
 from . import agent, apps, discovery, metrics, settings
 
-INVENTORY = {'docker': {'available': False, 'containers': []}, 'vms': None}
+INVENTORY = {'docker': {'available': False, 'containers': []}, 'vms': None, 'shares': None}
 
 
 def docker():
@@ -47,10 +47,30 @@ def vm_status():
     return None
 
 
+def share_summary():
+    """Shares for the overview: names, paths and connected clients (no user list)."""
+    try:
+        status, data = agent.call('GET', '/v1/shares', timeout=10)
+    except (OSError, ValueError, agent.http.client.HTTPException):
+        return None
+    if status != 200 or not isinstance(data.get('shares'), list):
+        return None
+    clients = data.get('clients') or {}
+    return {'installed': bool(data.get('installed')), 'running': bool(data.get('running')), 'host': data.get('host', ''),
+            'sessions': len(data.get('sessions') or []),
+            'shares': [{'name': x.get('name'), 'path': x.get('path'), 'guest': bool(x.get('guest')),
+                        'users': len(x.get('access') or {}), 'clients': int(clients.get(x.get('name'), 0) or 0)}
+                       for x in data['shares'] if isinstance(x, dict)]}
+
+
 def refresh_inventory(stop):
+    n = 0
     while not stop.is_set():
         INVENTORY['docker'] = docker()
         INVENTORY['vms'] = vm_status()
+        if n % 3 == 0:
+            INVENTORY['shares'] = share_summary()
+        n += 1
         stop.wait(5)
 
 
@@ -159,7 +179,7 @@ async def overview():
     snap = discovery.snapshot()
     built, _ = await asyncio.to_thread(apps.build, snap['services'], INVENTORY['docker'], INVENTORY['vms'])
     return {"version": 2, "title": snap['title'], "system": app.state.metrics, "docker": INVENTORY['docker'],
-            "vms": INVENTORY['vms'], "apps": built, "scanned_at": snap['scanned_at'], "error": snap['error'],
+            "vms": INVENTORY['vms'], "shares": INVENTORY['shares'], "apps": built, "scanned_at": snap['scanned_at'], "error": snap['error'],
             "editable": True}
 
 
@@ -617,6 +637,77 @@ async def vm_console(ws: WebSocket, name: str):
             await ws.close()
         except RuntimeError:
             pass
+
+
+# ---------------------------------------------------------------- shares ---
+SHARE_MODES = ("rw", "ro")
+
+
+@app.get("/v1/shares")
+def shares_status():
+    return agent.require("GET", "/v1/shares", timeout=15)
+
+
+def _share_body(data):
+    share = data.get("share")
+    if not isinstance(share, dict) or set(share) - {"name", "path", "comment", "access", "guest", "hidden"}:
+        raise ValueError("Invalid share.")
+    access = share.get("access") or {}
+    if (not isinstance(share.get("name"), str) or not isinstance(share.get("path"), str)
+            or not isinstance(share.get("comment", ""), str) or not isinstance(access, dict) or len(access) > 100
+            or not all(isinstance(k, str) and v in SHARE_MODES for k, v in access.items())
+            or not isinstance(share.get("guest", False), bool) or not isinstance(share.get("hidden", False), bool)):
+        raise ValueError("Invalid share.")
+    old = data.get("old", "")
+    if not isinstance(old, str):
+        raise ValueError("Invalid share.")
+    return {"share": {"name": share["name"], "path": share["path"], "comment": share.get("comment", ""), "access": access,
+                      "guest": share.get("guest", False), "hidden": share.get("hidden", False)}, "old": old}
+
+
+async def _shares_call(path, body):
+    result = await asyncio.to_thread(agent.require, "POST", path, body, timeout=90)
+    INVENTORY['shares'] = await asyncio.to_thread(share_summary)
+    return result
+
+
+@app.post("/v1/shares/save")
+async def shares_save(request: Request):
+    try:
+        data = await read_json(request, 16 * 1024)
+        body = _share_body(data)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter your password.")
+    body["password"] = data["password"]
+    return await _shares_call("/v1/shares/save", body)
+
+
+@app.post("/v1/shares/delete")
+async def shares_delete(request: Request):
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("name"), str) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter your password.")
+    return await _shares_call("/v1/shares/delete", {"name": data["name"], "password": data["password"]})
+
+
+@app.post("/v1/shares/users")
+async def shares_users(request: Request):
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    action, name, secret = data.get("action"), data.get("name"), data.get("secret", "")
+    if action not in ("create", "password", "delete") or not isinstance(name, str) or not isinstance(secret, str):
+        return fail(400, "Invalid request.")
+    if not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter your password.")
+    return await _shares_call("/v1/shares/users", {"action": action, "name": name, "secret": secret,
+                                                    "password": data["password"]})
 
 
 # -------------------------------------------------------------- terminal ---

@@ -1,0 +1,209 @@
+<section id="shView" hidden aria-labelledby="shTitle">
+<style>
+#shView{--ok:#69d3a0;--warn:#f4c775;--bad:#ff987e}
+#shView>header{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}#shView>header>div{flex:1;min-width:240px}
+#shView>header p{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.45}
+#shView .tools{display:flex;gap:6px;flex-wrap:wrap}
+#shView button.b,#shView a.b{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px;flex:none;text-decoration:none;cursor:pointer}
+#shView button.b:hover:not(:disabled),#shView a.b:hover{background:#1d2d41}#shView button.b:disabled{opacity:.4;cursor:default}
+#shView button.b.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}#shView button.b.danger{color:#ffb28b;border-color:#5a3328}
+#shView svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#shView .pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:#1a2636;color:var(--muted)}
+#shView .pill i{width:7px;height:7px;border-radius:50%;background:currentColor}#shView .pill.on{background:#14302a;color:var(--ok)}#shView .pill.off{background:#2a2414;color:var(--warn)}
+#shView h3.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
+#shView h3.sec .b{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+#shView .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+#shView .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
+#shView .card h4{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}#shView .card h4 .ico{width:30px;height:30px;border-radius:8px;background:#16283a;display:grid;place-items:center;color:#9cc7ef;flex:none}
+#shView .card h4 .ico svg{width:16px;height:16px}#shView .card .path{font:12px ui-monospace,monospace;color:#b8c7d8;overflow-wrap:anywhere}
+#shView .card .cmt{font-size:12px;color:var(--muted)}
+#shView .chips{display:flex;gap:5px;flex-wrap:wrap}#shView .chip{font-size:11.5px;border:1px solid #2a3b50;border-radius:6px;padding:2px 7px;color:#c9d6e6;background:#111c2a}
+#shView .chip.rw{border-color:#2f5a47;color:#9fe3c2}#shView .chip.guest{border-color:#5a4a28;color:#f4dca0}#shView .chip.hid{color:var(--muted)}
+#shView .addr{display:flex;flex-direction:column;gap:4px}
+#shView .addr div{display:flex;align-items:center;gap:6px;font-size:12px}#shView .addr span{color:var(--muted);width:72px;flex:none}
+#shView .addr code{flex:1;min-width:0;font:12px ui-monospace,monospace;background:#0b121c;border:1px solid #1d2a3a;border-radius:6px;padding:3px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6e2f0}
+#shView .addr button{min-height:24px;padding:2px 7px;font-size:11px}
+#shView .acts{display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:9px;margin-top:auto}
+#shView .live{font-size:12px;color:var(--ok)}#shView .live.idle{color:var(--muted)}
+#shView table{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#shView td,#shView th{text-align:left;padding:8px 10px;border-bottom:1px solid #1d2a3a}#shView th{color:var(--muted);font-weight:600;font-size:12px;background:#121d2b}
+#shView tr:last-child td{border-bottom:0}#shView td .b{margin-right:4px}
+#shView .empty{color:var(--muted);text-align:center;padding:34px 10px;background:var(--panel);border:1px dashed var(--line);border-radius:14px;font-size:13px}
+#shView .box{border:1px solid #5a4a28;background:#221d12;color:#f4dca0;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-top:14px}
+#shView .box code{background:#0b121c;padding:2px 6px;border-radius:5px;color:#e7edf7}
+#shView .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:14px}
+#shDialog{width:min(600px,96vw)}
+#shDialog .fields{display:grid;gap:11px}
+#shDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+#shDialog .fields input:not([type=checkbox]),#shDialog .fields select{width:100%;min-width:0}
+#shDialog .fields .chk{flex-direction:row;align-items:flex-start;gap:8px;color:#d6e2f0;font-size:12.5px;line-height:1.4}
+#shDialog .fields .chk input{width:15px;height:15px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+#shDialog .fields .chk small{display:block;color:var(--muted);font-size:11.5px}
+#shDialog .access{border:1px solid var(--line);border-radius:9px;overflow:hidden}
+#shDialog .access div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid #1d2a3a;font-size:13px;color:#d6e2f0}
+#shDialog .access div:last-child{border-bottom:0}#shDialog .access b{flex:1;font-weight:600}#shDialog .access select{width:150px!important;flex:none}
+#shDialog .hint{font-size:11.5px;color:var(--muted);line-height:1.45}
+#shDialog .warnbox{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:9px 12px;font-size:12px}
+#shDialog .pathrow{display:flex;gap:6px}#shDialog .pathrow input{flex:1}
+</style>
+<header><div><div class="eyebrow">FILE SHARING · SMB</div><h2 id="shTitle">Shares</h2>
+<p>Folders other computers on your network can open, with their own user names and passwords. Windows: <b>File Explorer</b> address bar. macOS: Finder → <b>Go → Connect to Server</b>. Linux, Android and iOS: any SMB file app.</p></div>
+<div class="tools"><span class="pill" id="shState">Checking…</span>
+<button type="button" class="b primary" id="shNew"></button><button type="button" class="b" id="shUserNew"></button><button type="button" class="b" id="shRefresh"></button></div></header>
+<div id="shMissing" class="box" hidden>File sharing is not installed on this server yet. Over SSH, run the installer and tick <b>shares</b>:<br><code>doas sh /tmp/valkyrie-source/alpine/install.sh</code></div>
+<p class="err" id="shErr" role="status"></p>
+<h3 class="sec">Shares</h3>
+<div class="grid" id="shList"><p class="empty">Reading shares…</p></div>
+<h3 class="sec">Share users</h3>
+<div id="shUsers"></div>
+<h3 class="sec">Connected now</h3>
+<div id="shSessions"></div>
+<p class="note" id="shNote"></p>
+<dialog class="ed" id="shDialog" aria-labelledby="shDlgTitle"><form id="shDlgForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="shDlgTitle"></h2><p id="shDlgText"></p></div></div>
+<div class="edbody"><div class="fields" id="shDlgFields"></div></div>
+<div class="edfoot"><span class="err" id="shDlgErr" role="status"></span><button type="button" id="shDlgCancel">Cancel</button><button type="submit" class="save" id="shDlgGo">Save</button></div>
+</form></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;};
+const icon=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.innerHTML=d;return s;};
+const I={share:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5m-2.5-2.5L12 11l2.5 2.5"/>',
+  add:'<path d="M12 5v14M5 12h14"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',refresh:'<path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',del:'<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',open:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'};
+const btn=(label,ic,cls)=>{const b=el('button','b'+(cls?' '+cls:''));b.type='button';if(ic)b.append(icon(I[ic]));b.append(label);return b;};
+$('shNew').append(icon(I.add),'New share');$('shUserNew').append(icon(I.user),'New share user');$('shRefresh').append(icon(I.refresh),'Refresh');
+let st=null,dlg=null,pendingPath=null;
+
+async function api(path,opts={}){
+  const o={...opts,headers:{...(opts.headers||{})}};
+  if(o.body!==undefined&&typeof o.body!=='string'){o.body=JSON.stringify(o.body);o.headers['Content-Type']='application/json';}
+  const r=await authFetch('api/v1/'+path,o);if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));
+  if(r.status===404&&!d.error)throw Error('File sharing needs the latest core update on the server (see the console guide).');
+  if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+
+async function load(){
+  try{st=await api('shares');$('shErr').textContent=st.error||'';}
+  catch(e){$('shErr').textContent=e.message;st=null;}
+  render();
+  if(pendingPath!==null&&st&&st.installed){const p=pendingPath;pendingPath=null;openShare(null,p);}
+}
+async function copy(text,b){try{await navigator.clipboard.writeText(text);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200);}catch(e){b.textContent='Select and copy';}}
+function addr(share){
+  const host=(st&&st.host)||location.hostname,box=el('div','addr');
+  for(const [label,text] of [['Windows','\\\\'+host+'\\'+share.name],['macOS, Linux','smb://'+host+'/'+encodeURIComponent(share.name).replace(/%20/g,'%20')]]){
+    const row=el('div'),c=el('code',null,text),b=btn('Copy');b.onclick=()=>copy(text,b);c.title=text;row.append(el('span',null,label),c,b);box.append(row);}
+  return box;}
+function render(){
+  const ok=!!st,installed=ok&&st.installed;
+  $('shMissing').hidden=!ok||installed;$('shNew').disabled=!installed;$('shUserNew').disabled=!installed;
+  const pill=$('shState');pill.replaceChildren(el('i'),!ok?'Unknown':!installed?'Not installed':st.running?'Running':'Stopped');
+  pill.className='pill '+(installed&&st.running?'on':'off');
+  pill.title=installed?(st.running?'Samba is serving the shares below.':'Samba starts when the first share is created.'):'';
+  // Shares
+  const list=$('shList');
+  if(!ok){list.replaceChildren();}
+  else if(!st.shares.length){list.replaceChildren(el('p','empty',installed?'No shares yet. Choose New share, or right-click a folder in Files and choose Share….':'—'));}
+  else list.replaceChildren(...st.shares.map(s=>{
+    const c=el('article','card'),h=el('h4'),ic=el('span','ico');ic.append(icon(I.share));h.append(ic,el('span',null,s.name));
+    c.append(h,el('div','path',s.path));if(s.comment)c.append(el('div','cmt',s.comment));
+    const chips=el('div','chips');
+    for(const [u,m] of Object.entries(s.access||{}).sort())chips.append(el('span','chip'+(m==='rw'?' rw':''),u+' · '+(m==='rw'?'read & write':'read-only')));
+    if(s.guest)chips.append(el('span','chip guest','Guests · read-only'));if(s.hidden)chips.append(el('span','chip hid','Hidden'));
+    c.append(chips,addr(s));
+    const n=(st.clients||{})[s.name]||0;c.append(el('div','live'+(n?'':' idle'),n?n+' connected now':'Nobody connected'));
+    const acts=el('div','acts'),e=btn('Edit','edit'),o=el('a','b'),d=btn('Delete','del','danger');
+    o.append(icon(I.open),'Open in Files');o.href='#files/'+encodeURIComponent(s.path);
+    e.onclick=()=>openShare(s);d.onclick=()=>openDelete(s);acts.append(e,o,d);c.append(acts);return c;}));
+  // Users
+  const users=$('shUsers');
+  if(!ok||!st.users.length){users.replaceChildren(el('p','empty',ok&&installed?'No share users yet. They have their own passwords and can only open the shares you give them.':'—'));}
+  else{const t=el('table'),hd=el('thead'),hr=el('tr');for(const x of ['User','Shares','']) hr.append(el('th',null,x));hd.append(hr);
+    const tb=el('tbody');for(const u of st.users){const tr=el('tr'),act=el('td'),p=btn('Change password','key'),d=btn('Delete','del','danger');
+      p.onclick=()=>openUser('password',u.name);d.onclick=()=>openUser('delete',u.name);act.append(p,d);act.style.textAlign='right';
+      tr.append(el('td',null,u.name),el('td',null,u.shares.length?u.shares.join(', '):'No shares'),act);tb.append(tr);}
+    t.append(hd,tb);users.replaceChildren(t);}
+  // Sessions
+  const ses=$('shSessions');
+  if(!ok||!st.sessions.length){ses.replaceChildren(el('p','empty',ok&&st.running?'No computer is connected.':'—'));}
+  else{const t=el('table'),hd=el('thead'),hr=el('tr');for(const x of ['Share','User','Computer','Protocol'])hr.append(el('th',null,x));hd.append(hr);
+    const tb=el('tbody');for(const s of st.sessions){const tr=el('tr');for(const x of [s.share,s.user||'guest',s.machine,s.protocol||'—'])tr.append(el('td',null,x));tb.append(tr);}
+    t.append(hd,tb);ses.replaceChildren(t);}
+  $('shNote').textContent=ok&&installed?`Only devices on ${st.allowed||'your home network'} can connect (SMB, port 445). Shares can be folders on a data disk (under ${(st.roots||['/mnt'])[0]}) or in your home folder. Files written over the network belong to your admin account, so you keep full access to them in Files. Open files right now: ${st.open_files||0}.`:'';
+}
+
+/* ---- dialogs ---- */
+function field(label,input,hint){const l=el('label');l.append(label,input);if(hint)l.append(el('span','hint',hint));return l;}
+function input(type,value,attrs={}){const i=el('input');i.type=type;if(value!==undefined)i.value=value;for(const [k,v] of Object.entries(attrs))i.setAttribute(k,v);return i;}
+function check(label,small,checked){const l=el('label','chk'),i=input('checkbox');i.checked=!!checked;const t=el('span');t.append(label);if(small)t.append(el('small',null,small));l.append(i,t);return [l,i];}
+function show(title,text,fields,go,goLabel,danger){
+  $('shDlgTitle').textContent=title;$('shDlgText').textContent=text||'';$('shDlgFields').replaceChildren(...fields);
+  $('shDlgErr').textContent='';$('shDlgGo').textContent=goLabel;$('shDlgGo').className='save'+(danger?' danger':'');$('shDlgGo').disabled=false;
+  dlg=go;$('shDialog').showModal();const f=$('shDlgFields').querySelector('input:not([type=checkbox]),select');if(f)f.focus();}
+function adminField(){const p=input('password','',{autocomplete:'current-password',id:'shAdminPw'});return [field('Your password (to confirm)',p),p];}
+
+function openShare(s,path){
+  const isNew=!s;s=s||{name:'',path:path||'',comment:'',access:{},guest:false,hidden:false};
+  const name=input('text',s.name,{maxlength:'32',placeholder:'media'}),pth=input('text',s.path,{placeholder:'/mnt/ssd/media',spellcheck:'false'}),cmt=input('text',s.comment,{maxlength:'100',placeholder:'Optional'});
+  if(isNew&&!s.name&&path)name.value=(path.split('/').filter(Boolean).pop()||'').replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,32);
+  const box=el('div','access'),sel={};
+  for(const u of st.users){const row=el('div'),sl=el('select');for(const [v,t] of [['','No access'],['ro','Read-only'],['rw','Read & write']]){const o=el('option',null,t);o.value=v;sl.append(o);}
+    sl.value=(s.access||{})[u.name]||'';sel[u.name]=sl;row.append(el('b',null,u.name),sl);box.append(row);}
+  if(!st.users.length)box.append(el('div',null,'No share users yet: create one with New share user, or allow guests below.'));
+  const [gl,g]=check('Guests on the network may read this share without a password','Anyone on your LAN can open and copy its files. Share users above still get the access you choose.',s.guest);
+  const [hl,hd]=check('Hidden','Not listed when someone browses the server; open it by its address.',s.hidden);
+  const [al,ap]=adminField();
+  show(isNew?'New share':'Edit share '+s.name,'Pick a folder on a data disk or in your home folder. Tip: right-click a folder in Files and choose Share….',[
+    field('Share name',name,'What people type after the server name, for example \\\\server\\media.'),
+    field('Folder',pth,'Full path on the server. The folder must exist; links are not followed.'),field('Description',cmt),
+    field('Who may connect',box),gl,hl,al],async()=>{
+      const access={};for(const [u,sl] of Object.entries(sel))if(sl.value)access[u]=sl.value;
+      const password=ap.value;ap.value='';
+      if(!name.value.trim())throw Error('Enter a share name.');if(!pth.value.trim())throw Error('Enter the folder.');
+      if(!password)throw Error('Enter your password.');
+      await api('shares/save',{method:'POST',body:{share:{name:name.value.trim(),path:pth.value.trim(),comment:cmt.value.trim(),access,guest:g.checked,hidden:hd.checked},old:isNew?'':s.name,password}});
+    },isNew?'Create share':'Save');
+}
+function openDelete(s){
+  const [al,ap]=adminField();
+  show('Delete share '+s.name+'?','Computers can no longer open it. The folder and its files are not touched.',[el('div','warnbox',s.path),al],async()=>{
+    const password=ap.value;ap.value='';if(!password)throw Error('Enter your password.');
+    await api('shares/delete',{method:'POST',body:{name:s.name,password}});},'Delete share',true);
+}
+function openUser(action,name){
+  const fields=[],nm=input('text',name||'',{maxlength:'32',placeholder:'family',autocapitalize:'none',spellcheck:'false'});
+  const p1=input('password','',{autocomplete:'new-password',minlength:'8'}),p2=input('password','',{autocomplete:'new-password'});
+  if(action==='create')fields.push(field('User name',nm,'Lowercase letters, digits, - or _. This is a separate account for file sharing only: it cannot sign in to the server.'));
+  if(action!=='delete')fields.push(field(action==='create'?'Share password':'New share password',p1,'At least 8 characters. Used on the other computers when they connect.'),field('Repeat it',p2));
+  if(action==='delete')fields.push(el('div','warnbox','The account and its share password are removed, and it loses access to every share. Files are not touched.'));
+  const [al,ap]=adminField();fields.push(al);
+  const title=action==='create'?'New share user':action==='password'?'Change the share password of '+name:'Delete share user '+name+'?';
+  show(title,action==='create'?'Give it access to shares when you create or edit them.':'',fields,async()=>{
+    const user=action==='create'?nm.value.trim():name;
+    if(action!=='delete'){if(p1.value.length<8)throw Error('The share password needs at least 8 characters.');if(p1.value!==p2.value)throw Error('The two passwords differ.');}
+    const password=ap.value;ap.value='';if(!password)throw Error('Enter your password.');
+    const secret=action==='delete'?'':p1.value;p1.value='';p2.value='';
+    await api('shares/users',{method:'POST',body:{action,name:user,secret,password}});
+  },action==='create'?'Create user':action==='password'?'Change password':'Delete user',action==='delete');
+}
+$('shDlgCancel').onclick=()=>$('shDialog').close();
+$('shDialog').addEventListener('close',()=>{for(const i of $('shDlgFields').querySelectorAll('input[type=password]'))i.value='';});
+$('shDlgForm').onsubmit=async ev=>{ev.preventDefault();if(!dlg)return;
+  $('shDlgGo').disabled=true;$('shDlgErr').textContent='Working…';
+  try{await dlg();$('shDialog').close();await load();}
+  catch(e){$('shDlgErr').textContent=e.message;$('shDlgGo').disabled=false;}};
+$('shNew').onclick=()=>openShare(null,'');
+$('shUserNew').onclick=()=>openUser('create');
+$('shRefresh').onclick=load;
+let timer=0;
+window.sharesView={
+  // #shares, or #shares/new?path=/mnt/ssd/media (from the file manager)
+  open(rest){const m=(rest||'').match(/^new\?path=(.+)$/);pendingPath=m?decodeURIComponent(m[1]):null;
+    if(m)history.replaceState(null,'','#shares');load();clearInterval(timer);timer=setInterval(()=>{if(!$('shView').hidden&&!document.hidden&&!$('shDialog').open)load();},10000);},
+  close(){clearInterval(timer);}};
+})();
+</script>
+</section>

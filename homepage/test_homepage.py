@@ -86,6 +86,22 @@ class HomepageTests(unittest.TestCase):
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
 
+    def test_shares_view(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        view=page.split(b'<section id="shView"',1)[1].split(b'</script>',1)[0]
+        for item in (b"api('shares')", b"api('shares/save'", b"api('shares/delete'", b"api('shares/users'", b"id:'shAdminPw'",
+                     b"'\\\\\\\\'+host", b"'smb://'+host", b'Guests on the network may read', b'not installed on this server yet'):
+            self.assertIn(item,view,item)
+        # Share data is written with textContent, never as HTML.
+        self.assertNotIn(b'innerHTML',view.replace(b's.innerHTML=d;return s',b''))
+        self.assertIn(b'id="shareTab"',page)
+        self.assertIn(b'renderShares(data.shares)',page)
+        self.assertIn(b'href="#shares" class="wlink"',page)
+        files=(Path(__file__).parent/'pages'/'files.html').read_bytes()
+        self.assertIn(b"host.openShares('/'+rel)",files)
+        self.assertIn(b"window.openShares=path=>",page)
+        self.assertIn(b"host.authFetch('api/v1/shares')",files)
+
     def test_containers_view(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="ctView"',1)[1].split(b'</section>\n<section',1)[0]
@@ -95,7 +111,7 @@ class HomepageTests(unittest.TestCase):
             self.assertIn(item,view)
         # Values from Docker are written with textContent, never as HTML.
         self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
-        self.assertIn(b"['docker','containers','disks','vms','files']",page)
+        self.assertIn(b"['docker','containers','disks','shares','vms','files']",page)
         self.assertIn(b'href="#containers" class="wlink"',page)
         self.assertIn(b"location.hash='#containers/'+encodeURIComponent(c.name)",page)
 

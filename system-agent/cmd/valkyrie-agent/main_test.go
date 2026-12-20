@@ -12,6 +12,7 @@ import (
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
+	"valkyrie.local/system-agent/internal/shares"
 )
 
 const apiUID = 1234
@@ -109,5 +110,39 @@ func TestComposeDeployNeedsPassword(t *testing.T) {
 	}
 	if w := call(s, apiUID, "GET", "/v1/compose/status", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"phase":"Ready"`) {
 		t.Fatalf("status: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestSharesNeedPassword(t *testing.T) {
+	ran := []string{}
+	m := shares.New("nobody")
+	m.StateFile = t.TempDir() + "/shares.json"
+	m.Run = func(_ context.Context, _ []byte, name string, args ...string) ([]byte, error) {
+		ran = append(ran, name)
+		return nil, nil
+	}
+	a := &Agent{Auth: &auth.Verifier{Check: func(_ context.Context, p []byte) bool { return string(p) == "right" }}, Shares: m}
+	s := rpc.New(apiUID)
+	a.ShareRoutes(s)
+	if w := call(s, apiUID, "GET", "/v1/shares", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"shares":[]`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/v1/shares/save", `{"share":{"name":"a","path":"/mnt/a","guest":true},"password":"wrong"}`},
+		{"/v1/shares/delete", `{"name":"a","password":"wrong"}`},
+		{"/v1/shares/users", `{"action":"create","name":"alice","secret":"long enough","password":"wrong"}`},
+	} {
+		if w := call(s, apiUID, "POST", c.path, c.body); w.Code != 403 {
+			t.Errorf("%s without the right password: %d", c.path, w.Code)
+		}
+	}
+	if len(ran) != 0 {
+		t.Fatal("commands ran without a password:", ran)
+	}
+	if w := call(s, apiUID, "POST", "/v1/shares/users", `{"action":"create","name":"alice","secret":"long enough","password":"right","extra":1}`); w.Code != 400 {
+		t.Fatal("unknown field accepted", w.Code)
+	}
+	if w := call(s, apiUID, "POST", "/v1/shares/users", `{"action":"shell","name":"alice","password":"right"}`); w.Code != 400 {
+		t.Fatal("unknown action accepted", w.Code)
 	}
 }

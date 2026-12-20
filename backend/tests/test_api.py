@@ -84,6 +84,39 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
 
+    def test_shares(self):
+        sent = []
+        def record(status, reply):
+            def handler(body, raw):
+                sent.append(body)
+                return status, reply
+            return handler
+        listing = {'installed': True, 'running': True, 'host': 'odin.local', 'shares': [
+            {'name': 'media', 'path': '/mnt/ssd/media', 'access': {'alice': 'rw'}, 'guest': False}],
+            'users': [{'name': 'alice', 'shares': ['media']}], 'sessions': [{'user': 'alice'}], 'clients': {'media': 2}}
+        routes = {('GET', '/v1/shares'): (200, listing),
+                  ('POST', '/v1/shares/save'): record(200, {'ok': True}),
+                  ('POST', '/v1/shares/delete'): record(200, {'ok': True}),
+                  ('POST', '/v1/shares/users'): record(409, {'ok': False, 'error': 'alice is the only user of share media.'})}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/shares').json()['users'][0]['name'], 'alice')
+            share = {'name': 'media', 'path': '/mnt/ssd/media', 'access': {'alice': 'rw'}}
+            self.assertEqual(c.post('/v1/shares/save', json={'share': share, 'password': 'pw'}).status_code, 200)
+            self.assertEqual(sent[-1], {'share': {**share, 'comment': '', 'guest': False, 'hidden': False}, 'old': '', 'password': 'pw'})
+            for bad in ({'share': share}, {'share': {**share, 'access': {'alice': 'admin'}}, 'password': 'pw'},
+                        {'share': {**share, 'shell': 'x'}, 'password': 'pw'}, {'share': 'media', 'password': 'pw'},
+                        {'share': {**share, 'guest': 'yes'}, 'password': 'pw'}):
+                self.assertEqual(c.post('/v1/shares/save', json=bad).status_code, 400, bad)
+            r = c.post('/v1/shares/users', json={'action': 'delete', 'name': 'alice', 'password': 'pw'})
+            self.assertEqual((r.status_code, r.json()['error']), (409, 'alice is the only user of share media.'))
+            self.assertEqual(c.post('/v1/shares/users', json={'action': 'sudo', 'name': 'alice', 'password': 'pw'}).status_code, 400)
+            self.assertEqual(c.post('/v1/shares/delete', json={'name': 'media'}).status_code, 400)
+            # The overview summary has counts, not user names.
+            summary = main.share_summary()
+            self.assertEqual(summary['shares'], [{'name': 'media', 'path': '/mnt/ssd/media', 'guest': False, 'users': 1, 'clients': 2}])
+            self.assertNotIn('alice', str(summary))
+
     def test_files_root_mode(self):
         sent = []
         def record(status, reply):

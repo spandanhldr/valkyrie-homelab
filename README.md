@@ -18,7 +18,7 @@ New server? Two steps:
    wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
    ```
 
-   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, shows a plan, then installs Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console and the virtual machine host in the right order. Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
+   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, shows a plan, then installs Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order. Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
 
 The guides below explain each part in depth, and how to do it by hand.
 
@@ -33,6 +33,7 @@ The guides below explain each part in depth, and how to do it by hand.
 | [Virtual machines](alpine/vm/README.md) | QEMU/KVM, Windows, networking modes, browser console. |
 | [06 · Disk management](docs/06-disk-management.md) | The Disks page: safeguards, every operation, preparing an SSD, troubleshooting. |
 | [07 · File manager](docs/07-file-manager.md) | Browsing the whole server, Open as root (password, time limit, safeguards, log), RAM and lbu. |
+| [08 · File sharing](docs/08-file-sharing.md) | SMB shares for Windows, macOS, Linux and phones: share users, per-user read/write, guests, connecting, security. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
 If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
@@ -59,18 +60,19 @@ These values only appear in the examples. Your server can use any hostname, admi
 | --- | --- | --- |
 | SSH | `ssh admin@valkyrie.local` | OpenSSH on TCP 22 (SFTP for WinSCP/FileZilla) |
 | Dashboard | [https://valkyrie.local/](https://valkyrie.local/) ([HTTP redirects to HTTPS](http://valkyrie.local/)) | nginx 443 → session gateway; sign in with the Alpine password of admin |
-| Live host resources | [#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage, GPU (when available) and network cards; VMs and containers below Apps ([details](docs/03-homepage.md#live-host-resources)) |
+| Live host resources | [#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage, GPU (when available) and network cards; VMs, containers and shares below Apps ([details](docs/03-homepage.md#live-host-resources)) |
 | Apps | [#overview](https://valkyrie.local/#overview) | Auto-discovered web app cards with logos; rename, change logo, port/path or hide ([details](docs/03-homepage.md#4-customize-app-cards)) |
 | Docker install | [#docker](https://valkyrie.local/#docker) | Compose upload to RAM, USB or SSD with reboot restore ([guide](alpine/console/README.md#5-install-your-first-docker-application)) |
 | Containers | [#containers](https://valkyrie.local/#containers) | Every container: start/stop/restart/pause/kill, live logs, edit all settings (image, command, environment, ports, volumes, network, restart policy, limits, devices, labels), remove ([guide](alpine/console/README.md#9-manage-containers)) |
 | Files | [#files](https://valkyrie.local/#files) | The whole server as the admin user (opens in the home folder), and **Open as root** with the password: previews, copy/move, drag-and-drop folder uploads, downloads ([guide](docs/07-file-manager.md)) |
+| Shares | [#shares](https://valkyrie.local/#shares) | SMB file sharing (Samba, TCP 445, LAN only): share users with their own passwords, per-user read-only or read & write, optional guest read; *Share on the network…* in Files; live connections, also on the Overview ([guide](docs/08-file-sharing.md)) |
 | Disks | [#disks](https://valkyrie.local/#disks) | GPT/MBR tables, partitions (types, names, flags, primary/extended/logical), format, resize, labels, checks, mount (also at boot), SMART health; boot disk protected ([guide](docs/06-disk-management.md)) |
 | Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
 | Terminal | Header terminal button | tmux shells as admin in tabs, reconnectable, full-window at `#terminal/<name>` ([details](alpine/console/README.md#4-terminal)) |
 | Reboot / power off | Header buttons | Each asks for the password again |
 | Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 
-Everything except SSH and Portainer goes through the one HTTPS address; the old ports 9444–9447 are retired. Configure LAN DNS or a client hosts entry for `valkyrie.local` if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
+Everything except SSH, Portainer and file sharing (SMB on TCP 445, only once a share exists) goes through the one HTTPS address; the old ports 9444–9447 are retired. Configure LAN DNS or a client hosts entry for `valkyrie.local` if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
 
 ## How it works
 
@@ -92,7 +94,7 @@ flowchart TD
 - **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory and container management, disk management, Compose installs, files and terminal as admin, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
 - **Homepage releases** are packed by the installer from your source copy and left on the boot USB. The agent health-checks a new release, keeps the last two and keeps the running one if the new one fails. Nothing is downloaded automatically; everything is installed only by you, over SSH ([core](alpine/core/README.md)).
 
-Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Docker install, Containers, Virtual machines and Disks and can collapse to an icon rail ([navigation](docs/03-homepage.md#collapsible-navigation)).
+Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Shares, Docker install, Containers, Virtual machines and Disks and can collapse to an icon rail ([navigation](docs/03-homepage.md#collapsible-navigation)).
 
 ## Repository map
 

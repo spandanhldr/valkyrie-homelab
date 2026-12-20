@@ -33,7 +33,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .name{display:flex;align-items:center;gap:10px;min-width:0}.name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fi{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;flex:none;background:#1d2a3b;color:#a9bdd1}
 .fi.dir{background:#173048;color:#7fd0ff}.fi.img{background:#2d2542;color:#cdb7ff}.fi.arc{background:#3a2e17;color:#f4c775}.fi.code{background:#173a33;color:#84e3b6}.fi.iso{background:#2a2242;color:#d6c3ff}
-.link{font-size:11px;color:var(--muted)}.size,.date{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px}
+.link{font-size:11px;color:var(--muted)}.shared{font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#8fe3c0;background:#13332b;border-radius:5px;padding:1px 6px;margin-left:6px;flex:none}.size,.date{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12.5px}
 .acts{display:flex;justify-content:flex-end;gap:2px;opacity:0;transition:opacity .12s}.item:hover .acts,.item.sel .acts,.item:focus-within .acts{opacity:1}
 .empty{padding:40px;text-align:center;color:var(--muted)}.empty svg{width:34px;height:34px;color:#4d6178;margin-bottom:8px}
 .foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:12px}
@@ -288,9 +288,21 @@ async function learnHome(){
  api('/api/list',{path:'mnt'},true).then(m=>{diskEntries=m.entries.filter(e=>e.type==='dir');renderPlaces();}).catch(()=>{});
 }
 function goHome(){return open_(homeRel||'');}
+/* ---- network shares: badge shared folders, "Share…" opens the Shares page ---- */
+let sharedPaths=new Map();
+function sharedAt(abs){return sharedPaths.get(abs)||[];}
+async function loadShares(){
+ try{const r=await host.authFetch('api/v1/shares');if(!r.ok)return;const d=await r.json();const m=new Map();
+  for(const x of d.shares||[]){if(!m.has(x.path))m.set(x.path,[]);m.get(x.path).push(x.name);}
+  sharedPaths=m;if(data)render();}catch(e){}
+}
+// The frame is sandboxed without top navigation: the dashboard opens the Shares page for it.
+function shareFolder(rel){host.openShares('/'+rel);}
+function manageShares(){host.openShares('');}
 async function start(){
  $('app').hidden=false;applyLayout();
  try{await learnHome();}catch(e){toast(e.message);return;}
+ loadShares();setInterval(()=>{if(!document.hidden)loadShares();},30000);
  const h=hashPath();
  if(h===null||!(await open_(h)))if(connected)await goHome();
 }
@@ -391,6 +403,7 @@ function row(e){
  const c1=el('div','cell c-check');c1.append(cb);
  const n=el('div','cell name'),k=kind(e),ic=el('span','fi '+k);ic.innerHTML=svg(k);const label=el('span',null,e.name);label.title=e.name;n.append(ic,label);
  if(e.link)n.append(el('span','link',e.type==='broken'?'broken link':'link'));
+ if(e.type==='dir'){const sh=sharedAt('/'+join(cwd,e.name));if(sh.length){const t=el('span','shared','SHARED');t.title='Shared on the network as '+sh.join(', ');n.append(t);}}
  const acts=el('div','cell acts');
  const act=(title,icon,fn,cls)=>{const b=el('button','icon'+(cls?' '+cls:''));b.title=title;b.setAttribute('aria-label',title+' '+e.name);b.innerHTML=icon;b.onclick=ev=>{ev.stopPropagation();fn();};acts.append(b);};
  act('Download','<svg viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg>',()=>download(e.name));
@@ -454,13 +467,15 @@ function menuAt(x,y,e){
  function item(label,key,fn,disabled=false){const b=el('button',null,label);b.type='button';b.setAttribute('role','menuitem');if(key)b.append(el('small',null,key));b.disabled=disabled;b.onclick=()=>{closeMenu();fn();};menu.append(b);}
  function line(){menu.append(el('hr'));}
  if(e&&sel.size===1){item(e.type==='dir'?'Open':'Preview','Enter',()=>activate(e));
-  if(e.type==='dir'&&!rootToken&&!legacy)item('Open as root','',()=>askRoot(join(cwd,e.name)));line();}
+  if(e.type==='dir'&&!rootToken&&!legacy)item('Open as root','',()=>askRoot(join(cwd,e.name)));
+  if(e.type==='dir'&&!legacy)item(sharedAt('/'+join(cwd,e.name)).length?'Shared… (manage)':'Share on the network…','',()=>sharedAt('/'+join(cwd,e.name)).length?manageShares():shareFolder(join(cwd,e.name)));line();}
  if(sel.size&&e){item('Cut','Ctrl+X',()=>capture('move'),!data.writable);item('Copy','Ctrl+C',()=>capture('copy'));}
  item('Paste','Ctrl+V',paste,$('pasteSel').disabled);line();
  if(e&&sel.size){item('Rename','F2',()=>renameItem(e.name),sel.size!==1||!data.writable);item('Download','',()=>$('dlSel').click());item('Delete','Del',()=>removeItems([...sel]),!data.writable);item('Properties','',()=>{infoOpen=true;applyLayout();saveLayout();});}
  else{item('Select all','Ctrl+A',()=>{visible().forEach(e=>sel.add(e.name));syncSel();},!visible().length);item('New folder','',()=>$('newFolder').click(),!data.writable);item('Upload files','',()=>$('upFiles').click(),!data.writable);item('Upload folder','',()=>$('upFolder').click(),!data.writable);item('Refresh','F5',refresh);}
  if(rootToken){line();item('Leave root mode','',lockRoot);}
  else if(!e&&!legacy){line();item('Open this folder as root','',()=>askRoot(cwd));}
+ if(!e&&!legacy&&cwd)item('Share this folder on the network…','',()=>shareFolder(cwd));
  menu.hidden=false;menu.style.left=Math.max(5,Math.min(x,innerWidth-menu.offsetWidth-5))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-menu.offsetHeight-5))+'px';menu.querySelector('button:not(:disabled)')?.focus();
 }
 function placeMenu(x,y,path){

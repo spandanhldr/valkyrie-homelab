@@ -101,7 +101,7 @@ What happens:
 1. **Main menu**: *Install or update components*, *Show what is installed and running* (components and services), or *Show the last installation log*.
 2. **This server**: hostname, admin user and LAN IP in one form, with the current values filled in.
 3. **Pre-flight checks** (shown on the plan screen): Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP. A failed check opens a window that explains the fix, then the installer stops.
-4. **Components**: a checklist. New components are ticked; installed `core`, `homepage`, `console` and `vm` appear as *update* lines (unticked); `base`, `docker` and `portainer` are listed as already installed and kept. If a ticked component needs another one, it says which.
+4. **Components**: a checklist. New components are ticked; installed `core`, `homepage`, `console`, `vm` and `shares` appear as *update* lines (unticked); `base`, `docker` and `portainer` are listed as already installed and kept. If a ticked component needs another one, it says which.
 5. **Two questions only when they apply**: replacing the old services (servers from before the system agent), and whether to turn on IOMMU for VM passthrough (default: leave off).
 6. **Ready to install**: the plan and the check results. Choose **Install**.
 7. **Components** are installed in order: `base` → `docker` → `portainer` → `core` → `homepage` → `console` → `vm`, each in a window that scrolls its output (“Installing core (3 of 5)”). Everything is also written to `/var/log/valkyrie-install.log`. The core step builds and tests the system agent (a few minutes). If a step fails, the window shows the last lines of the log; the installer then stops and prints the error. Fix it and run the installer again: finished parts are skipped.
@@ -127,6 +127,7 @@ On your PC or phone (same network):
 | `https://<hostname>.local:9443/` | Portainer. **Create its admin account within 5 minutes** of installation, otherwise run `doas rc-service portainer-usb restart` and try again. |
 | `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the console guide](console/README.md#5-install-your-first-docker-application)). |
 | `https://<hostname>.local/#vms` | Create and run virtual machines from ISO files with a browser console (see [the VM guide](vm/README.md)). |
+| `https://<hostname>.local/#shares` | SMB file sharing, if the `shares` component is installed ([guide](../docs/08-file-sharing.md)). |
 | `https://<hostname>.local/#files` | File manager for the whole server as the admin user (opens in your home folder), with **Open as root** after a password check ([guide](../docs/07-file-manager.md)). |
 | Terminal button in the header | A tmux shell as the admin user. |
 
@@ -158,7 +159,7 @@ See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file i
 The installer is safe to run again at any time:
 
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
-- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `core`, `homepage`, `console` or `vm` it offers an *update* line (plain mode: *Update its files*). The certificate is never replaced.
+- Finished components are detected. `base` and `docker` are skipped; `portainer` is **never** reinstalled. For an installed `core`, `homepage`, `console`, `vm` or `shares` it offers an *update* line (plain mode: *Update its files*). The certificate is never replaced.
 - **Add a component later**: run it again and tick the new one.
 - **Update** after getting newer sources (run `get.sh` again, or copy newer matching folders): run it again and tick the *update* lines for **core**, **homepage** and **console** as wanted. In plain mode (`--plain`) answer `y` to *Update its files*. Services restart for a few seconds and everybody is signed out; restarting the agent shuts running VMs down cleanly first.
 - **The dashboard never updates by itself**: nothing is downloaded by the server. A homepage update keeps the previous release on the USB and keeps it running if the new one fails its health check.
@@ -176,6 +177,7 @@ The installer is safe to run again at any time:
 | `homepage` | Django, and a release packed from your source copy's `homepage/` via [homepage/setup.sh](homepage/setup.sh); the agent checks it and runs it as `valhome` | 127.0.0.1:80 (not on the LAN) | Last two releases in `/media/usb/valkyrie-home/` |
 | `console` | Self-signed certificate, session gateway, nginx via [console/setup.sh](console/setup.sh). Guide: [console/README.md](console/README.md) | 80→443, 443 | Certificate and service files in `/etc` |
 | `vm` | KVM module, QEMU, OVMF, swtpm, noVNC, dnsmasq, `valvm` account via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | – | Modules list; VM disks on the SSD |
+| `shares` | Samba (`smbd` only) for SMB file sharing, `valshare` group, Avahi `_smb._tcp` announcement via [shares/setup.sh](shares/setup.sh). Needs `core`. Samba starts with the first share. Guide: [docs/08-file-sharing.md](../docs/08-file-sharing.md) | 445 (only while a share exists; LAN only) | Shares in `/etc/valkyrie-shares/`, share passwords in `/var/lib/samba/private` (saved with lbu) |
 
 The dashboard and console are for your **local network only**. Do not forward these ports on your router.
 

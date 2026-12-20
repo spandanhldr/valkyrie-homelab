@@ -1,6 +1,6 @@
 # 07 · File manager
 
-[Home](../README.md) · [Previous: Disk management](06-disk-management.md) · [Console](../alpine/console/README.md)
+[Home](../README.md) · [Previous: Disk management](06-disk-management.md) · [Next: File sharing](08-file-sharing.md) · [Console](../alpine/console/README.md)
 
 Open **Files** in the dashboard sidebar (`https://<hostname>.local/#files`). It works like a desktop file manager (Linux Mint's Nemo, Windows Explorer) on the whole server.
 
@@ -41,6 +41,10 @@ Enter **your own** password (the admin user's Alpine password; root has no passw
 
 > [!WARNING]
 > Root can break the server: a wrong change in `/etc`, `/boot` or `/media/usb` can stop it from booting. Prefer your own account, and keep root mode short.
+
+## Sharing a folder on the network
+
+Right-click a folder → **Share on the network…** opens the Shares page with the folder filled in; shared folders show a green **SHARED** badge. See [08 · File sharing](08-file-sharing.md).
 
 ## RAM, the boot USB and lbu
 
