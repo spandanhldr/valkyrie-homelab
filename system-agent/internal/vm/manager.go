@@ -31,6 +31,7 @@ type Manager struct {
 	lvChecked time.Time
 	lvErr     error
 	models    []string
+	videos    map[string]bool // video models this QEMU build offers (nil: unknown)
 }
 
 func New() *Manager {
@@ -265,6 +266,7 @@ func (m *Manager) Create(in CreateInput) error {
 		return fmt.Errorf("CPUs: 1 to %d.", caps.CPUs)
 	}
 	hw := preset(in, caps)
+	hw.Video = m.videoFor(hw.Video)
 	if err := m.checkHardware(hw, caps, false); err != nil {
 		return err
 	}

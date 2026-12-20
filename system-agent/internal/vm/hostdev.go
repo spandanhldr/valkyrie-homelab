@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"log"
 	"bufio"
 	"os"
 	"path/filepath"
@@ -184,8 +185,20 @@ func (m *Manager) CPUModels() []string {
 	}
 	out, err := virsh("domcapabilities", "--virttype", typ)
 	models := []string{}
+	var videos map[string]bool
 	if err == nil {
 		if dom, err := ParseXML([]byte(out)); err == nil {
+			// Alpine ships some QEMU devices as separate packages: list what this build has.
+			if v := dom.Find("devices/video"); v != nil {
+				for _, e := range v.All("enum") {
+					if e.Attr("name") == "modelType" {
+						videos = map[string]bool{}
+						for _, val := range e.All("value") {
+							videos[strings.TrimSpace(val.Text)] = true
+						}
+					}
+				}
+			}
 			if cpu := dom.Find("cpu"); cpu != nil {
 				for _, mode := range cpu.All("mode") {
 					if mode.Attr("name") != "custom" {
@@ -203,8 +216,26 @@ func (m *Manager) CPUModels() []string {
 	sort.Strings(models)
 	if err == nil {
 		m.lvMu.Lock()
-		m.models = models
+		m.models, m.videos = models, videos
 		m.lvMu.Unlock()
 	}
 	return models
+}
+
+// videoFor returns want if this QEMU build offers it, else the closest model it does offer.
+func (m *Manager) videoFor(want string) string {
+	m.CPUModels() // fills the cache
+	m.lvMu.Lock()
+	videos := m.videos
+	m.lvMu.Unlock()
+	if want == "none" || videos == nil || videos[want] {
+		return want
+	}
+	for _, alt := range []string{"virtio", "vga", "bochs", "qxl", "ramfb"} {
+		if videos[alt] {
+			log.Printf("VMs: video model %s is not available in this QEMU build, using %s", want, alt)
+			return alt
+		}
+	}
+	return want
 }

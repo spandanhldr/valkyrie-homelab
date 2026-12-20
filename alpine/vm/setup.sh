@@ -13,7 +13,9 @@ need_settings host
 archive=$ARCHIVE
 iommu_mode=${VALKYRIE_IOMMU:-ask}
 # Checked against Alpine by the backend workflow (alpine-dependencies job).
-VM_PACKAGES="libvirt-daemon libvirt-daemon-openrc libvirt-qemu libvirt-common-drivers libvirt-client qemu-system-x86_64 qemu-img dnsmasq iproute2 iptables ip6tables ebtables"
+# Alpine splits QEMU devices into packages: the display cards the hardware editor offers
+# (virtio, virtio-vga, QXL) and USB passthrough/redirection are not in qemu-system-x86_64.
+VM_PACKAGES="libvirt-daemon libvirt-daemon-openrc libvirt-qemu libvirt-common-drivers libvirt-client qemu-system-x86_64 qemu-img qemu-hw-display-virtio-gpu qemu-hw-display-virtio-gpu-pci qemu-hw-display-virtio-vga qemu-hw-display-qxl qemu-hw-usb-host qemu-hw-usb-redirect dnsmasq iproute2 iptables ip6tables ebtables"
 VM_OPTIONAL="ovmf swtpm novnc pciutils hwdata-pci"
 
 say()  { printf '%s\n' "$*"; }
@@ -171,6 +173,8 @@ mv "$conf.new" "$conf"
 for svc in virtlogd libvirtd; do
     [ -x "/etc/init.d/$svc" ] && rc-update add "$svc" default
 done
+# QEMU modules may have been added: let libvirt probe QEMU again (running VMs keep running).
+rm -rf /var/cache/libvirt/qemu/capabilities
 rc-service libvirtd restart >/dev/null 2>&1 || rc-service libvirtd start
 i=0
 until virsh -q -c qemu:///system version >/dev/null 2>&1; do
