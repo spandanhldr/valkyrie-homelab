@@ -1,6 +1,6 @@
 # 05 · Operations, troubleshooting and recovery
 
-[Home](../README.md) · [Previous: Console and Docker install](04-docker-installer.md)
+[Home](../README.md) · [Previous: Console and Docker install](04-docker-installer.md) · [Next: Disk management](06-disk-management.md)
 
 ## How the services fit together
 

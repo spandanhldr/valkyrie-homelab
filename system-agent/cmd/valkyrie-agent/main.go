@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"os/user"
 	"slices"
@@ -24,6 +25,7 @@ import (
 	"valkyrie.local/system-agent/internal/auth"
 	"valkyrie.local/system-agent/internal/compose"
 	"valkyrie.local/system-agent/internal/deploy"
+	"valkyrie.local/system-agent/internal/disks"
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/files"
 	"valkyrie.local/system-agent/internal/launcher"
@@ -40,6 +42,7 @@ type Agent struct {
 	Auth    *auth.Verifier
 	Docker  *docker.Client
 	Boxes   *docker.Manager
+	Disks   *disks.Manager
 	Power   *power.Controller
 	History deploy.Paths
 	Compose *compose.Manager
@@ -240,6 +243,62 @@ func (a *Agent) ContainerRoutes(s *rpc.Server) {
 	})
 }
 
+// DiskRoutes: listing and SMART need the session; every change needs the password,
+// and destructive ones also the disk's name (checked in package disks).
+func (a *Agent) DiskRoutes(s *rpc.Server) {
+	refuse := func(w http.ResponseWriter, err error) {
+		var r *disks.Refused
+		if errors.As(err, &r) {
+			rpc.JSON(w, 409, rpc.Error(r.Msg))
+			return
+		}
+		rpc.JSON(w, 500, rpc.Error("Could not read the disks."))
+	}
+	s.Handle("GET /v1/disks", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		list, err := disks.Scan(r.Context())
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"disks": list, "fstypes": []string{"ext4", "xfs", "btrfs", "vfat", "exfat", "ntfs", "swap"}})
+	})
+	s.Handle("GET /v1/disks/{name}/smart", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !disks.ValidDevice(name) {
+			rpc.JSON(w, 400, rpc.Error("Unknown disk."))
+			return
+		}
+		list, err := disks.Scan(r.Context())
+		if err == nil {
+			var out []byte
+			if out, err = disks.Smart(r.Context(), list, name); err == nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(200)
+				w.Write(out)
+				return
+			}
+		}
+		refuse(w, err)
+	})
+	s.Handle("POST /v1/disks/op", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			disks.Op
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, 4096, &body, &body.Password) {
+			return
+		}
+		if err := a.Disks.Start(r.Context(), body.Op); err != nil {
+			refuse(w, err)
+			return
+		}
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
+	s.Handle("GET /v1/disks/job", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Disks.Status())
+	})
+}
+
 func (a *Agent) ComposeRoutes(s *rpc.Server) {
 	s.Handle("GET /v1/compose/storage", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		rpc.JSON(w, 200, a.Compose.Available())
@@ -366,7 +425,19 @@ func main() {
 	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
 		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
 	a.Boxes = &docker.Manager{C: a.Docker}
+	a.Disks = &disks.Manager{}
+	if _, err := exec.LookPath("lbu"); err == nil {
+		a.Disks.Lbu = a.Disks.LbuCommit
+	}
+	// Only for tests on virtual disks: VALKYRIE_DISK_TEST_LOOPS=loop0,loop1
+	for _, l := range strings.Split(os.Getenv("VALKYRIE_DISK_TEST_LOOPS"), ",") {
+		if strings.HasPrefix(l, "loop") && disks.ValidDevice(l) {
+			disks.TestLoops[l] = true
+		}
+	}
 	defer a.Files.Stop()
+	// Disks kept mounted at boot first: VM disks and Compose projects may live on them.
+	disks.MountPersisted(ctx, log.Printf)
 	a.VMs.Prepare()
 	go a.VMs.Autostart()
 	if *repo != "" {
@@ -390,6 +461,7 @@ func main() {
 	a.Routes(rs)
 	a.ComposeRoutes(rs)
 	a.ContainerRoutes(rs)
+	a.DiskRoutes(rs)
 	a.FileRoutes(rs)
 	a.VMRoutes(rs)
 	a.TerminalRoutes(rs)

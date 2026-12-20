@@ -256,6 +256,50 @@ def container_networks():
     return agent.require("GET", "/v1/docker/networks", timeout=15)
 
 
+# ----------------------------------------------------------------- disks ---
+DISK_NAME = _re.compile(r"^(sd[a-z]{1,3}|vd[a-z]{1,3}|xvd[a-z]{1,3}|hd[a-z]|nvme[0-9]{1,3}n[0-9]{1,3}|mmcblk[0-9]{1,3}|loop[0-9]{1,3})$")
+DISK_FIELDS = {"kind": str, "device": str, "table": str, "start": int, "size": int, "fstype": str, "label": str,
+               "dir": str, "persist": bool, "read_only": bool, "repair": bool, "forget": bool, "confirm": str, "password": str}
+
+
+@app.get("/v1/disks")
+def disk_list():
+    return agent.require("GET", "/v1/disks", timeout=60)
+
+
+@app.get("/v1/disks/job")
+def disk_job():
+    return agent.require("GET", "/v1/disks/job")
+
+
+@app.get("/v1/disks/{name}/smart")
+def disk_smart(name: str):
+    if not DISK_NAME.fullmatch(name):
+        return fail(400, "Unknown disk.")
+    return agent.require("GET", "/v1/disks/" + name + "/smart", timeout=40, limit=4 << 20)
+
+
+@app.post("/v1/disks/op")
+async def disk_op(request: Request):
+    """Every disk change carries the password; the agent re-checks all safeguards."""
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    body = {}
+    for key, kind in DISK_FIELDS.items():
+        if key in data:
+            value = data[key]
+            if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
+                return fail(400, "Invalid " + key + ".")
+            if kind is not int and not isinstance(value, kind):
+                return fail(400, "Invalid " + key + ".")
+            body[key] = value
+    if not isinstance(body.get("password"), str):
+        return fail(400, "Enter your password.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/disks/op", body, timeout=120)
+
+
 # ----------------------------------------------------------------- power ---
 @app.post("/v1/power")
 async def power(request: Request):

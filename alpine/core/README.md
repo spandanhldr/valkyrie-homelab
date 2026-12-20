@@ -8,7 +8,7 @@ The **core** component installs the two services that do the work behind the das
 | --- | --- | --- | --- |
 | Django frontend ([homepage/](../../homepage/)) | `valhome` | `127.0.0.1:80` | Dashboard pages and static files only |
 | Backend API ([backend/valkyrie_api/](../../backend/valkyrie_api/)) | `valapi` | `/run/valkyrie-api/api.sock` (0600) | Resource metrics, app discovery and cards, and every API request from the browser |
-| System agent ([system-agent/](../../system-agent/)) | root | `/run/valkyrie-agent/agent.sock` (0660 root:valapi) | Only explicitly permitted operations: PAM password check, Docker inventory and container management, Compose installs, files (as bubun), terminal (as bubun), VMs (QEMU as `valvm`), reboot/power-off, the homepage launcher |
+| System agent ([system-agent/](../../system-agent/)) | root | `/run/valkyrie-agent/agent.sock` (0660 root:valapi) | Only explicitly permitted operations: PAM password check, Docker inventory and container management, disk management, Compose installs, files (as bubun), terminal (as bubun), VMs (QEMU as `valvm`), reboot/power-off, the homepage launcher |
 | Alpine Linux | | | Docker, hardware, OS |
 
 The browser reaches the API only through the [console](../console/README.md) gateway. The agent accepts a request only from the API's user (checked with `SO_PEERCRED`) and only on its fixed routes; anything else is refused. Reboot, power-off and Docker installs carry the password, which the agent checks itself.
@@ -25,7 +25,7 @@ doas sh /tmp/valkyrie-source/alpine/install.sh
 
 It needs `base` and `docker`, and the sibling folders `backend/` and `system-agent/` from the same revision as `alpine/`. [setup.sh](setup.sh):
 
-1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2`.
+1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
 2. Creates the system accounts `valapi` (only in its own group, never in `docker`) and `valhome`.
 3. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and writes the LAN address to `/etc/valkyrie-install/ip`.
 4. Builds the agent from the copied source with Go (installed temporarily, removed afterwards), without downloads, after running its tests.
@@ -71,7 +71,7 @@ class C(http.client.HTTPConnection):
 c=C('localhost'); c.request('GET','/v1/health'); print(c.getresponse().read())"
 ```
 
-Expected: `b'{"version":2,"ok":true,"agent":true}'`. Then sign in at `https://valkyrie.local/` and check Overview, Files, Docker install, Containers, Virtual machines and the terminal.
+Expected: `b'{"version":2,"ok":true,"agent":true}'`. Then sign in at `https://valkyrie.local/` and check Overview, Files, Docker install, Containers, Virtual machines, Disks and the terminal.
 
 Finally reboot once and repeat the checks: `doas reboot`.
 

@@ -1,0 +1,257 @@
+<section id="dkView" hidden aria-labelledby="dkTitle">
+<style>
+#dkView{--ok:#69d3a0;--warn:#f4c775;--bad:#ff987e}
+#dkView>header{display:flex;align-items:flex-start;gap:12px}#dkView>header>div{flex:1}
+#dkView .disk{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px}
+#dkView .dhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#dkView .dhead h3{margin:0;font-size:15px}#dkView .dhead p{margin:2px 0 0;color:var(--muted);font-size:12px}
+#dkView .dhead .ico{width:34px;height:34px;border-radius:9px;background:#16283a;display:grid;place-items:center;color:#9cc7ef;flex:none}
+#dkView .badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:20px;background:#1a2636;color:var(--muted)}
+#dkView .badge.lock{background:#2a2414;color:#f4dca0}#dkView .badge.use{background:#14302a;color:var(--ok)}#dkView .badge.bad{background:#3a2220;color:var(--bad)}
+#dkView .tools{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+#dkView button.b{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px;flex:none}
+#dkView button.b:hover:not(:disabled){background:#1d2d41}#dkView button.b:disabled{opacity:.4;cursor:default}
+#dkView button.b.danger{color:#ffb28b;border-color:#5a3328}
+#dkView svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#dkView .ico svg{width:18px;height:18px}
+#dkView .map{display:flex;height:58px;margin:12px 0 10px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#0b121c}
+#dkView .seg{position:relative;border-right:2px solid #0b121c;min-width:30px;cursor:pointer;display:flex;flex-direction:column;justify-content:center;padding:0 8px;overflow:hidden;color:#fff;font-size:11px;line-height:1.3;background:#0f1824}
+#dkView .seg:last-child{border-right:0}
+#dkView .seg .bar{position:absolute;left:0;right:0;top:0;height:5px;background:var(--c)}
+#dkView .seg .use{position:absolute;left:0;top:5px;bottom:0;background:var(--c);opacity:.25}
+#dkView .seg b,#dkView .seg span{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#dkView .seg span{color:#b8c7d8}
+#dkView .seg.free{background:repeating-linear-gradient(135deg,#0f1824 0 6px,#131e2c 6px 12px);color:var(--muted)}
+#dkView .seg[aria-selected=true]{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
+#dkView table{width:100%;border-collapse:collapse;font-size:12px}
+#dkView td,#dkView th{text-align:left;padding:7px 8px;border-bottom:1px solid #1d2a3a;white-space:nowrap}#dkView th{color:var(--muted);font-weight:600}
+#dkView td.wrap{white-space:normal;overflow-wrap:anywhere}
+#dkView tbody tr{cursor:pointer}#dkView tbody tr:hover{background:#142133}#dkView tbody tr[aria-selected=true]{background:#16283a}
+#dkView .sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:7px;vertical-align:-1px}
+#dkView .tablewrap{overflow-x:auto}
+#dkView .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#dkView .acts .what{font-size:12px;color:var(--muted);margin-right:4px}
+#dkView .note{color:var(--muted);font-size:12px}#dkView .lockmsg{font-size:12px;color:#f4dca0;margin:8px 0 0}
+#dkView .empty{color:var(--muted);text-align:center;padding:50px 10px}
+#dkDialog .fields{display:grid;gap:10px}
+#dkDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+#dkDialog .fields input:not([type=checkbox]):not([type=radio]),#dkDialog .fields select{width:100%;min-width:0;flex:none}
+#dkDialog .fields .inline{display:flex;gap:6px}#dkDialog .fields .inline input{flex:1}#dkDialog .fields .inline select{width:90px;flex:none}
+#dkDialog .fields .chk{flex-direction:row;align-items:center;gap:8px;color:#d6e2f0}
+#dkDialog .fields .chk input{width:15px;height:15px;min-width:0;flex:none;margin:0;accent-color:var(--accent)}
+#dkDialog .warnbox{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:9px 12px;font-size:12px}
+#dkDialog .infobox{border:1px solid var(--line);background:#0f1824;border-radius:9px;padding:9px 12px;font-size:12px;color:#c9d6e6}
+#dkDialog .steps{list-style:none;padding:0;margin:4px 0 0;font-size:12px;color:var(--muted)}
+#dkDialog .steps li::before{content:"✓ ";color:#69d3a0}#dkDialog .steps li.now::before{content:"… ";color:var(--accent)}#dkDialog .steps li.fail::before{content:"✗ ";color:#ff987e}
+#dkDialog details{font-size:12px}#dkDialog pre{max-height:220px;overflow:auto;background:#070c14;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:11px;white-space:pre-wrap;color:#c9dbef}
+#dkDialog .smart table{width:100%;border-collapse:collapse;font-size:12px}#dkDialog .smart td,#dkDialog .smart th{text-align:left;padding:5px 6px;border-bottom:1px solid #1d2a3a}
+#dkDialog .smart .kvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+#dkDialog .smart .kvs div{background:#0f1824;border:1px solid var(--line);border-radius:8px;padding:7px 9px}#dkDialog .smart .kvs span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+#dkDialog.wide{width:min(760px,96vw)}
+</style>
+<header><div><h2 id="dkTitle">Disks</h2><p class="muted">Partition, format, resize, check and mount your disks. Every change asks for your server password; anything that erases data also asks you to type the disk's name. The disk Valkyrie boots from is protected.</p></div>
+<button type="button" class="b" id="dkRefresh" style="display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px">Refresh</button></header>
+<div id="dkList"><p class="empty">Reading disks…</p></div>
+<dialog class="ed" id="dkDialog" aria-labelledby="dkDlgTitle"><form id="dkDlgForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="dkDlgTitle"></h2><p id="dkDlgText"></p></div></div>
+<div class="edbody"><div class="fields" id="dkDlgFields"></div><ul class="steps" id="dkDlgSteps" hidden></ul><details id="dkDlgOut" hidden><summary>Command output</summary><pre id="dkDlgOutText"></pre></details></div>
+<div class="edfoot"><span class="err" id="dkDlgErr" role="status"></span><button type="button" id="dkDlgCancel">Cancel</button><button type="submit" class="save" id="dkDlgGo">Apply</button></div>
+</form></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;};
+const icon=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.innerHTML=d;return s;};
+const I={disk:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h.01M11 17h.01"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  add:'<path d="M12 5v14M5 12h14"/>',del:'<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',fmt:'<path d="M4 20h16M6 16 16 6l3 3L9 19H6z"/>',
+  resize:'<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>',mount:'<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>',umount:'<path d="M12 21V9m-5 5 5-5 5 5M5 3h14"/>',
+  label:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',check:'<path d="m5 13 4 4L19 7"/>',heart:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>'};
+const btn=(label,ic,cls)=>{const b=el('button','b'+(cls?' '+cls:''));b.type='button';if(ic)b.append(icon(I[ic]));b.append(label);return b;};
+const COLORS={ext4:'#4a8fd6',ext3:'#4a8fd6',ext2:'#4a8fd6',xfs:'#b06ad6',btrfs:'#d6a14a',vfat:'#5fc48a',exfat:'#49b7b0',ntfs:'#d6634a',swap:'#c45f8f'};
+const FSNAME={ext4:'ext4',xfs:'XFS',btrfs:'Btrfs',vfat:'FAT32',exfat:'exFAT',ntfs:'NTFS',swap:'swap',ext3:'ext3',ext2:'ext2'};
+const MiB=1048576;
+let disks=[],sel={},dlg=null,jobTimer=0;
+function size(b){if(!(b>0))return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<u.length-1){b/=1000;i++;}return (b>=100||i===0?Math.round(b):b.toFixed(1))+' '+u[i];}
+async function api(path,opts={}){
+  const o={...opts,headers:{...(opts.headers||{})}};
+  if(o.body!==undefined&&typeof o.body!=='string'){o.body=JSON.stringify(o.body);o.headers['Content-Type']='application/json';}
+  const r=await authFetch('api/v1/'+path,o);if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+
+async function load(){
+  try{const d=await api('disks');disks=d.disks||[];render();}
+  catch(e){$('dkList').replaceChildren(el('p','empty',e.message));}}
+$('dkRefresh').onclick=load;
+
+function render(){
+  if(!disks.length){$('dkList').replaceChildren(el('p','empty','No disks found.'));return;}
+  $('dkList').replaceChildren(...disks.map(renderDisk));}
+function items(d){
+  const out=[];
+  if(d.whole)out.push({kind:'part',p:d.whole,start:0,size:d.size});
+  for(const p of d.parts)out.push({kind:'part',p,start:p.start,size:p.size});
+  for(const g of d.free)out.push({kind:'free',g,start:g.start,size:g.size});
+  if(!d.whole&&!d.parts.length&&!d.free.length)out.push({kind:'none',start:0,size:d.size});
+  return out.sort((a,b)=>a.start-b.start);}
+function renderDisk(d){
+  const box=el('article','disk');box.setAttribute('aria-label',d.name);
+  const head=el('div','dhead'),ic=el('div','ico');ic.append(icon(I.disk));
+  const title=el('div');title.append(el('h3',null,(d.model||'Disk')+' · '+d.name),el('p',null,[d.path,size(d.size),d.transport,d.rotational?'hard disk':'SSD',d.table==='gpt'?'GPT':d.table==='dos'?'MBR':d.whole?'no partition table':'empty'].filter(Boolean).join(' · ')));
+  head.append(ic,title);
+  if(d.protected){const b=el('span','badge lock');b.append(icon(I.lock),'Protected');b.title=d.reason;head.append(b);}
+  else if(d.in_use)head.append(el('span','badge use','In use'));
+  const tools=el('div','tools');
+  const health=btn('Health','heart');health.onclick=()=>smart(d);
+  const table=btn('New partition table…','table','danger');table.disabled=d.protected||d.in_use;table.title=d.in_use?'Unmount every partition first':'';table.onclick=()=>openOp('table',d);
+  const wipe=btn('Wipe…','del','danger');wipe.disabled=d.protected||d.in_use||(!d.table&&!d.whole);wipe.onclick=()=>openOp('wipe',d);
+  tools.append(health,table,wipe);head.append(tools);
+  box.append(head);
+  if(d.protected)box.append(el('p','lockmsg',d.reason+' Nothing on it can be changed here.'));
+  const list=items(d),total=d.size||1;
+  const map=el('div','map');map.setAttribute('role','listbox');map.setAttribute('aria-label','Partitions of '+d.name);
+  const tb=el('tbody');
+  list.forEach(it=>{
+    const key=it.kind==='part'?it.p.name:it.kind==='free'?'free:'+it.start:'none';
+    const selected=sel[d.name]===key;
+    const seg=el('div','seg'+(it.kind!=='part'?' free':''));seg.setAttribute('role','option');seg.setAttribute('aria-selected',selected);seg.tabIndex=0;
+    seg.style.flex=Math.max(it.size/total,0.06)+' 1 0';
+    const c=it.kind==='part'?(COLORS[it.p.fstype]||'#6b7a8c'):'transparent';seg.style.setProperty('--c',c);
+    if(it.kind==='part'){seg.append(el('i','bar'));if(it.p.fs_size){const u=el('i','use');u.style.width=Math.min(100,it.p.fs_used/it.p.fs_size*100)+'%';seg.append(u);}
+      seg.append(el('b',null,it.p.name+(it.p.label?' · '+it.p.label:'')),el('span',null,(FSNAME[it.p.fstype]||it.p.fstype||'no filesystem')+' · '+size(it.size)));}
+    else seg.append(el('b',null,it.kind==='free'?'Unallocated':(d.table?'Empty':'No partition table')),el('span',null,size(it.size)));
+    seg.title=seg.textContent;
+    const pick=()=>{sel[d.name]=key;render();};seg.onclick=pick;seg.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
+    map.append(seg);
+    const tr=el('tr');tr.setAttribute('aria-selected',selected);tr.onclick=pick;
+    if(it.kind==='part'){const p=it.p;const name=el('td');const sw=el('span','sw');sw.style.setProperty('--c',c);name.append(sw,p.name);
+      const where=p.swap?'swap (active)':p.mounts.join(', ')||(p.persisted?'not mounted (kept at boot: '+p.persisted+')':'—');
+      tr.append(name,el('td',null,FSNAME[p.fstype]||p.fstype||'—'),el('td','wrap',p.label||p.partlabel||'—'),el('td',null,size(p.size)),
+        el('td',null,p.fs_size?size(p.fs_used)+' ('+Math.round(p.fs_used/p.fs_size*100)+'%)':'—'),el('td','wrap',where+(p.persisted&&p.mounts.length?' · at boot':'')));}
+    else{const n=el('td');const sw=el('span','sw');sw.style.setProperty('--c','#2a3647');n.append(sw,it.kind==='free'?'unallocated':'—');tr.append(n,el('td',null,'—'),el('td',null,''),el('td',null,size(it.size)),el('td',null,''),el('td',null,''));}
+    tb.append(tr);});
+  const t=el('table'),th=el('thead'),hr=el('tr');['Partition','Filesystem','Label','Size','Used','Mounted at'].forEach(x=>hr.append(el('th',null,x)));th.append(hr);t.append(th,tb);
+  const wrap=el('div','tablewrap');wrap.append(t);
+  box.append(map,wrap,actions(d,list));
+  return box;}
+function actions(d,list){
+  const bar=el('div','acts');const key=sel[d.name];
+  const it=list.find(x=>(x.kind==='part'?x.p.name:x.kind==='free'?'free:'+x.start:'none')===key);
+  if(d.protected){bar.append(el('span','what','Read-only: this disk is protected.'));return bar;}
+  if(!it){bar.append(el('span','what','Select a partition or unallocated space above.'));return bar;}
+  if(it.kind==='free'){bar.append(el('span','what','Unallocated '+size(it.size)+':'));const b=btn('New partition…','add');b.onclick=()=>openOp('create',d,null,it.g);bar.append(b);return bar;}
+  if(it.kind==='none'){bar.append(el('span','what',d.table?'':'Create a partition table to add partitions.'));return bar;}
+  const p=it.p,busy=p.mounts.length>0||p.swap||p.holders.length>0,whole=p===d.whole;
+  bar.append(el('span','what',p.name+':'));
+  const add=(label,ic,kind,ok,why,cls)=>{const b=btn(label,ic,cls);b.disabled=!ok;if(!ok&&why)b.title=why;b.onclick=()=>openOp(kind,d,p);bar.append(b);};
+  const unm='Unmount it first';
+  if(p.mounts.length||(!p.mounts.length&&p.persisted))add('Unmount…','umount','unmount',p.mounts.every(m=>m.startsWith('/mnt/')),'Only /mnt folders can be unmounted here');
+  if(!p.mounts.length)add('Mount…','mount','mount',!!p.fstype&&p.fstype!=='swap'&&!busy,p.fstype?'':'No filesystem');
+  add('Format…','fmt','format',!busy,unm,'danger');
+  if(!whole){add('Resize…','resize','resize',!busy&&!['vfat','exfat','swap'].includes(p.fstype),busy?unm:'Not supported for '+(FSNAME[p.fstype]||p.fstype),'danger');add('Delete…','del','delete',!busy,unm,'danger');}
+  add('Label…','label','label',!!p.fstype&&(!busy||p.fstype==='btrfs'),p.fstype?unm:'No filesystem');
+  add('Check…','check','check',!!p.fstype&&p.fstype!=='swap'&&!busy,p.fstype?unm:'No filesystem');
+  return bar;}
+
+/* ------------------------------------------------------------- dialogs --- */
+function field(label,input,hint){const l=el('label');l.append(label,input);if(hint)l.append(el('span','note',hint));return l;}
+function inp(attrs={}){const i=el('input');Object.assign(i,{spellcheck:false,autocomplete:'off'},attrs);return i;}
+function chk(label,on){const l=el('label','chk');const c=el('input');c.type='checkbox';c.checked=!!on;l.append(c,label);return [l,c];}
+function sizeInput(bytes,max){
+  const wrap=el('div','inline'),n=inp({type:'number',min:1,step:'any'}),u=el('select');[['MiB',1],['GiB',1024]].forEach(([l,v])=>{const o=el('option',null,l);o.value=v;u.append(o);});
+  const big=bytes>=10*1024*MiB;u.value=big?1024:1;n.value=big?+(bytes/MiB/1024).toFixed(2):Math.floor(bytes/MiB);
+  u.onchange=()=>{const mib=Math.round(+n.dataset.mib||0);if(mib)n.value=+(mib/u.value).toFixed(2);};n.oninput=()=>{n.dataset.mib=n.value*u.value;};n.dataset.mib=Math.floor(bytes/MiB);
+  wrap.append(n,u);wrap.bytes=()=>Math.round(n.value*u.value)*MiB;return wrap;}
+function fsSelect(value){const s=el('select');[['ext4','ext4 (Linux, Docker, VMs — recommended)'],['xfs','XFS (Linux, large files)'],['btrfs','Btrfs (Linux, snapshots)'],['exfat','exFAT (Windows, macOS, cameras)'],['ntfs','NTFS (Windows)'],['vfat','FAT32 (everything, max 4 GB per file)'],['swap','swap']].forEach(([v,l])=>{const o=el('option',null,l);o.value=v;s.append(o);});s.value=value||'ext4';return s;}
+function openOp(kind,d,p,gap){
+  const F={};const fields=[];const destroys=['table','wipe','format','resize','delete'].includes(kind);
+  const what=p?p.name+(p.label?' ('+p.label+')':''):d.name;
+  let title='',text='',warn='',info='';
+  switch(kind){
+    case 'table':title=`New partition table on ${d.name}`;warn=`Every partition and all data on ${d.name} (${size(d.size)}) will be lost.`;
+      F.table=el('select');[['gpt','GPT (recommended)'],['dos','MBR (old computers, max 4 partitions, 2 TB)']].forEach(([v,l])=>{const o=el('option',null,l);o.value=v;F.table.append(o);});fields.push(field('Type',F.table));break;
+    case 'wipe':title=`Wipe ${d.name}`;warn=`The partition table and every filesystem signature on ${d.name} are erased. The data becomes unreadable for normal tools.`;break;
+    case 'create':title=`New partition on ${d.name}`;info=`Free space: ${size(gap.size)}. The partition starts at the beginning of the free space.`;
+      F.size=sizeInput(gap.size);F.fs=fsSelect('ext4');const none=el('option',null,'No filesystem (leave unformatted)');none.value='';F.fs.append(none);F.label=inp({maxLength:32,placeholder:'e.g. data'});
+      fields.push(field('Size',F.size,'At most '+Math.floor(gap.size/MiB)+' MiB.'),field('Filesystem',F.fs),field('Label (optional)',F.label));break;
+    case 'delete':title=`Delete ${what}`;warn=`The partition and all data on it are deleted.`;break;
+    case 'format':title=`Format ${what}`;warn=`All data on ${p.name} (${size(p.size)}) will be erased.`;F.fs=fsSelect(p.fstype==='vfat'||COLORS[p.fstype]?p.fstype:'ext4');F.label=inp({maxLength:32,value:p.label||''});
+      fields.push(field('Filesystem',F.fs),field('Label (optional)',F.label));break;
+    case 'resize':{const next=d.parts.filter(q=>q.start>p.start).map(q=>q.start)[0]??(d.size-(d.table==='gpt'?33*d.sector:0));const max=Math.floor((next-p.start)/MiB)*MiB;
+      title=`Resize ${what}`;warn='Back up important data first. Shrinking stops before anything is changed if the data does not fit.';
+      info=`Now ${Math.round(p.size/MiB)} MiB. At most ${Math.floor(max/MiB)} MiB (up to the next partition or the end of the disk).`+(p.fstype==='xfs'?' XFS can only grow.':'')+(p.fs_used?` ${size(p.fs_used)} used.`:'');
+      F.size=sizeInput(p.size);fields.push(field('New size',F.size));break;}
+    case 'label':title=`Label of ${what}`;F.label=inp({maxLength:32,value:p.label||''});fields.push(field('Label',F.label,p.fstype==='vfat'?'FAT32 labels are uppercase, at most 11 characters.':''));break;
+    case 'check':{title=`Check ${what}`;info='A read-only check reports problems without changing anything. A repair fixes them.';const [l,c]=chk('Repair problems that are found',false);F.repair=c;if(p.fstype!=='btrfs')fields.push(l);else info+=' Btrfs repair is only offered over SSH.';break;}
+    case 'mount':{title=`Mount ${what}`;const base=(p.label||'disk-'+p.name).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32)||'disk';
+      F.dir=inp({value:base,maxLength:32});const [l1,c1]=chk('Mount it again at every boot',true),[l2,c2]=chk('Read-only',false);F.persist=c1;F.ro=c2;
+      fields.push(field('Folder in /mnt',F.dir,'It is mounted at /mnt/<name>. Use “ssd” for Docker install’s SSD storage.'),l1,l2);break;}
+    case 'unmount':{title=`Unmount ${what}`;info=p.mounts.length?'Containers, VMs or shells using '+p.mounts.join(', ')+' must be stopped first.':'It is not mounted now.';
+      const [l,c]=chk('Also stop mounting it at boot',!p.mounts.length);F.forget=c;if(p.persisted)fields.push(l);break;}
+  }
+  if(warn){const w=el('div','warnbox',warn);fields.unshift(w);}
+  if(info)fields.push(el('div','infobox',info));
+  if(destroys){F.confirm=inp({placeholder:d.name,maxLength:40});fields.push(field(`Type ${d.name} to confirm`,F.confirm));}
+  F.password=inp({type:'password',maxLength:512,autocomplete:'current-password'});fields.push(field('Server password',F.password));
+  dlg={kind,d,p,gap,F};
+  $('dkDialog').classList.remove('wide');
+  $('dkDlgTitle').textContent=title;$('dkDlgText').textContent=text;$('dkDlgFields').replaceChildren(...fields);$('dkDlgFields').hidden=false;
+  $('dkDlgSteps').hidden=true;$('dkDlgOut').hidden=true;$('dkDlgErr').textContent='';$('dkDlgErr').className='err';
+  $('dkDlgGo').hidden=false;$('dkDlgGo').disabled=false;$('dkDlgGo').textContent={table:'Create table',wipe:'Wipe',create:'Create',delete:'Delete',format:'Format',resize:'Resize',label:'Save',check:'Check',mount:'Mount',unmount:'Unmount'}[kind];
+  $('dkDlgGo').className='save'+(destroys?' danger':'');$('dkDlgCancel').textContent='Cancel';
+  $('dkDialog').showModal();(F.confirm&&!F.table&&!F.fs&&!F.size?F.confirm:$('dkDlgFields').querySelector('input,select'))?.focus();}
+$('dkDlgCancel').onclick=()=>$('dkDialog').close();
+$('dkDialog').addEventListener('close',()=>{clearTimeout(jobTimer);if(dlg&&dlg.F&&dlg.F.password)dlg.F.password.value='';});
+$('dkDlgForm').onsubmit=async e=>{
+  e.preventDefault();if(!dlg||!dlg.F)return;const {kind,d,p,gap,F}=dlg;
+  const body={kind,device:p?p.name:d.name,password:F.password.value};
+  if(!body.password){$('dkDlgErr').textContent='Enter your server password.';return;}
+  if(F.confirm)body.confirm=F.confirm.value.trim();
+  if(F.confirm&&body.confirm!==d.name){$('dkDlgErr').textContent=`Type ${d.name} to confirm.`;return;}
+  if(kind==='table')body.table=F.table.value;
+  if(kind==='create'){body.device=d.name;body.start=gap.start;body.size=Math.min(F.size.bytes(),Math.floor(gap.size/MiB)*MiB);body.fstype=F.fs.value;body.label=F.label.value.trim();}
+  if(kind==='format'){body.fstype=F.fs.value;body.label=F.label.value.trim();}
+  if(kind==='resize')body.size=F.size.bytes();
+  if(kind==='label')body.label=F.label.value.trim();
+  if(kind==='check')body.repair=!!(F.repair&&F.repair.checked);
+  if(kind==='mount'){body.dir=F.dir.value.trim();body.persist=F.persist.checked;body.read_only=F.ro.checked;}
+  if(kind==='unmount')body.forget=!!(F.forget&&F.forget.checked);
+  F.password.value='';$('dkDlgGo').disabled=true;$('dkDlgErr').textContent='Checking…';
+  try{await api('disks/op',{method:'POST',body});$('dkDlgFields').hidden=true;$('dkDlgSteps').hidden=false;$('dkDlgErr').textContent='';$('dkDlgCancel').textContent='Close';pollJob();}
+  catch(err){$('dkDlgErr').textContent=err.message;$('dkDlgGo').disabled=false;}};
+async function pollJob(){
+  clearTimeout(jobTimer);let j;
+  try{j=await api('disks/job');}catch(e){$('dkDlgErr').textContent=e.message;jobTimer=setTimeout(pollJob,1500);return;}
+  $('dkDlgSteps').replaceChildren(...j.steps.map((s,i)=>el('li',i===j.steps.length-1?(j.running?'now':j.error?'fail':''):'',s)));
+  if(j.output){$('dkDlgOut').hidden=false;$('dkDlgOutText').textContent=j.output;}
+  if(j.running){jobTimer=setTimeout(pollJob,800);return;}
+  $('dkDlgGo').hidden=true;
+  if(j.error){$('dkDlgErr').textContent=j.error;$('dkDlgOut').open=true;}
+  else{$('dkDlgErr').className='note';$('dkDlgErr').textContent=dlg.kind==='check'?'No problems reported. See the command output for details.':'Done.';}
+  await load();}
+
+/* ---------------------------------------------------------------- SMART --- */
+async function smart(d){
+  dlg={kind:'smart'};$('dkDialog').classList.add('wide');
+  $('dkDlgTitle').textContent='Health of '+d.name;$('dkDlgText').textContent=(d.model||'')+' · '+size(d.size);
+  $('dkDlgFields').hidden=false;$('dkDlgFields').replaceChildren(el('p','note','Reading SMART data…'));$('dkDlgSteps').hidden=true;$('dkDlgOut').hidden=true;
+  $('dkDlgErr').textContent='';$('dkDlgGo').hidden=true;$('dkDlgCancel').textContent='Close';$('dkDialog').showModal();
+  try{
+    const s=await api('disks/'+encodeURIComponent(d.name)+'/smart');const box=el('div','smart');
+    const ok=s.smart_status?s.smart_status.passed:undefined;
+    if(ok===undefined&&!s.model_name){$('dkDlgFields').replaceChildren(el('p','note','No SMART data: '+((s.smartctl&&s.smartctl.messages||[]).map(m=>m.string).join(' ')||'the disk does not report its health.')+' USB adapters often hide it; virtual disks have none.'));return;}
+    const kv=(k,v)=>{const x=el('div');x.append(el('span',null,k),document.createTextNode(v??'—'));return x;};
+    const kvs=el('div','kvs');
+    kvs.append(kv('Overall',ok===true?'PASSED':ok===false?'FAILING — back up now':'Not available'),kv('Model',s.model_name),kv('Serial',s.serial_number),kv('Firmware',s.firmware_version),
+      kv('Temperature',s.temperature?s.temperature.current+' °C':null),kv('Powered on',s.power_on_time?s.power_on_time.hours+' hours':null),kv('Power cycles',s.power_cycle_count));
+    const nv=s.nvme_smart_health_information_log;
+    if(nv)kvs.append(kv('Life used',nv.percentage_used+'%'),kv('Spare',nv.available_spare+'%'),kv('Media errors',nv.media_errors),kv('Data written',size((nv.data_units_written||0)*512000)));
+    box.append(kvs);
+    const attrs=s.ata_smart_attributes&&s.ata_smart_attributes.table;
+    if(attrs&&attrs.length){const t=el('table'),h=el('tr');['ID','Attribute','Value','Worst','Threshold','Raw'].forEach(x=>h.append(el('th',null,x)));const th=el('thead');th.append(h);const tb=el('tbody');
+      attrs.forEach(a=>{const tr=el('tr');[a.id,a.name.replace(/_/g,' '),a.value,a.worst,a.thresh,a.raw&&a.raw.string].forEach(v=>tr.append(el('td',null,String(v??''))));if(a.when_failed)tr.style.color='#ff987e';tb.append(tr);});t.append(th,tb);box.append(t);}
+    $('dkDlgFields').replaceChildren(box);
+  }catch(e){$('dkDlgFields').replaceChildren(el('p','err',e.message));}}
+
+window.disksView={open(){load();}};
+})();
+</script>
+</section>

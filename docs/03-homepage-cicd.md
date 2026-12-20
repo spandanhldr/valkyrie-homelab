@@ -30,7 +30,7 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 1. Open [https://valkyrie.local/](https://valkyrie.local/) and sign in.
 2. Click the double-left chevron at the top of the sidebar to switch to a 48 CSS-pixel icon-only rail.
-3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Docker install**, **Containers**, **Virtual machines**, **Deployment logs**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
+3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Docker install**, **Containers**, **Virtual machines**, **Disks**, **Deployment logs**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
 4. Click the double-right chevron to expand it again. The choice is saved in the browser's local storage.
 
 ### Docker install, files, VMs and terminal

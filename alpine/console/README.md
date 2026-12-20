@@ -177,7 +177,7 @@ The boot USB is normally FAT and cannot preserve Linux ownership/permissions per
 
 ### 6.3 Make an existing SSD available
 
-Docker install supports a mounted block device with ext4, XFS or Btrfs. The expected mount path is /mnt/ssd. It will not partition or format a disk for you.
+Docker install supports a mounted block device with ext4, XFS or Btrfs. The expected mount path is /mnt/ssd. Docker install does not partition or format disks; the easiest way is the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms) (format if needed, then **Mount…** with folder `ssd` and *Mount it again at every boot*). The manual steps over SSH follow.
 
 On the server, identify the actual SSD and its filesystem:
 

@@ -44,7 +44,7 @@ class HomepageTests(unittest.TestCase):
     def test_sidebar_order_and_docker_mark(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         sidebar = page.split(b'id="sidebarNav"', 1)[1].split(b'</nav>', 1)[0]
-        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="logTab"')
+        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="diskTab"', b'id="logTab"')
         positions = [sidebar.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertIn(b'class="docker-mark"', sidebar)
@@ -90,9 +90,18 @@ class HomepageTests(unittest.TestCase):
             self.assertIn(item,view)
         # Values from Docker are written with textContent, never as HTML.
         self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
-        self.assertIn(b"['docker','containers','deployments','vms','files']",page)
+        self.assertIn(b"['docker','containers','disks','deployments','vms','files']",page)
         self.assertIn(b'href="#containers" class="wlink"',page)
         self.assertIn(b"location.hash='#containers/'+encodeURIComponent(c.name)",page)
+
+    def test_disks_view(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        view=page.split(b'<section id="dkView"',1)[1].split(b'</section>',1)[0]
+        for item in (b"api('disks')", b"api('disks/op'", b"api('disks/job')", b"'/smart'", b'Type ${d.name} to confirm', b'Mount it again at every boot',
+                     b"['table','wipe','format','resize','delete']", b'Server password'):
+            self.assertIn(item,view)
+        self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
+        self.assertIn(b'href="#disks"',page)
 
     def test_overview_section_order(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content

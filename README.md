@@ -25,6 +25,7 @@ The guides below explain each part in depth, and how to do it by hand.
 | [Core services](alpine/core/README.md) | System agent and Backend API: what they do, install, verify, migration from the old services, troubleshooting. |
 | [04 · Console, Docker install, terminal and power](alpine/console/README.md) | HTTPS sign-in, session security, Compose installs on RAM/USB/SSD, reboot restore, terminal, reboot and power-off. |
 | [Virtual machines](alpine/vm/README.md) | QEMU/KVM, Windows, networking modes, browser console. |
+| [06 · Disk management](docs/06-disk-management.md) | The Disks page: safeguards, every operation, preparing an SSD, troubleshooting. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
 If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
@@ -57,6 +58,7 @@ These are the reference server's values and appear in the examples. Your server 
 | Docker install | [#docker](https://valkyrie.local/#docker) | Compose upload to RAM, USB or SSD with reboot restore ([guide](alpine/console/README.md#5-install-your-first-docker-application)) |
 | Containers | [#containers](https://valkyrie.local/#containers) | Every container: start/stop/restart/pause/kill, live logs, edit all settings (image, command, environment, ports, volumes, network, restart policy, limits, devices, labels), remove ([guide](alpine/console/README.md#9-manage-containers)) |
 | Files | [#files](https://valkyrie.local/#files) | The admin user's home folder: previews, copy/move, drag-and-drop folder uploads, downloads |
+| Disks | [#disks](https://valkyrie.local/#disks) | Partition tables, partitions, format, resize, labels, checks, mount (also at boot), SMART health; boot disk protected ([guide](docs/06-disk-management.md)) |
 | Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
 | Terminal | Header terminal button | tmux shell as bubun, reconnectable ([details](alpine/console/README.md#4-terminal)) |
 | Reboot / power off | Header buttons | Each asks for the password again |
@@ -82,10 +84,10 @@ flowchart TD
 
 - **Django** serves only HTML pages and static files. The browser calls the API directly through the gateway.
 - **Backend API** (unprivileged `valapi`) collects metrics, discovers apps, keeps app card edits and answers every dashboard request. It cannot touch the host itself.
-- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory and container management, Compose installs, files and terminal as bubun, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
+- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory and container management, disk management, Compose installs, files and terminal as bubun, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
 - **Homepage releases** come from your fork's `deploy/homepage` branch through a read-only deploy key. The agent checks every two minutes, health-checks a new release, keeps the last two on the USB and rolls back a broken one. The homepage branch can never install or run root services; those are installed only by you, over SSH ([core](alpine/core/README.md)).
 
-Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Docker install, Containers, Virtual machines and Deployment logs and can collapse to an icon rail ([navigation](docs/03-homepage-cicd.md#collapsible-navigation)).
+Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Docker install, Containers, Virtual machines, Disks and Deployment logs and can collapse to an icon rail ([navigation](docs/03-homepage-cicd.md#collapsible-navigation)).
 
 ## Repository map
 

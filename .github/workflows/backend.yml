@@ -34,7 +34,16 @@ jobs:
       - name: Resolve and import the core packages on Alpine 3.25
         shell: bash
         run: |
-          packages=$(sed -n 's/^PACKAGES="\(.*\)"$/\1/p' alpine/core/setup.sh)
+          packages=$(sed -n 's/^PACKAGES="\(.*\)"$/\1/p; s/^DISK_PACKAGES="\(.*\)"$/\1/p' alpine/core/setup.sh | tr '\n' ' ')
           test -n "$packages"
-          docker run --rm alpine:3.25 sh -ec 'apk add --no-cache $1 nginx py3-django; python3 -IB -c "import fastapi, uvicorn, psutil, aiohttp, websockets, django"; command -v tmux' sh "$packages"
+          docker run --rm alpine:3.25 sh -ec '
+            apk add --no-cache $1 nginx py3-django
+            python3 -IB -c "import fastapi, uvicorn, psutil, aiohttp, websockets, django"
+            # every tool the system agent runs
+            for c in tmux git blkid sfdisk wipefs partx swaplabel mkswap mount umount mkfs.ext4 e2fsck resize2fs e2label \
+                     mkfs.xfs xfs_repair xfs_growfs xfs_admin mkfs.btrfs btrfs mkfs.vfat fsck.vfat fatlabel \
+                     mkfs.exfat fsck.exfat exfatlabel mkntfs ntfsresize ntfslabel ntfsfix smartctl; do
+              command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }
+            done
+            blkid -p -o export /dev/null >/dev/null 2>&1 || test $? -eq 2  # util-linux blkid (supports -p), not busybox' sh "$packages"
 # Tests only. Installation of trusted infrastructure is an explicit local operation.

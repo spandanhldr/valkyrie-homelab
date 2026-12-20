@@ -115,6 +115,29 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/v1/docker/containers/bad%20name').status_code, 400)
             self.assertEqual(c.get('/v1/docker/job').json()['phase'], 'Done')
 
+    def test_disks(self):
+        sent = []
+        def op(body, raw):
+            sent.append(body)
+            return (202, {'ok': True}) if body.get('password') == 'right' else (409, {'ok': False, 'error': 'This disk is protected'})
+        routes = {('GET', '/v1/disks'): (200, {'disks': [{'name': 'sdb'}]}),
+                  ('GET', '/v1/disks/job'): (200, {'running': False, 'steps': []}),
+                  ('GET', '/v1/disks/sdb/smart'): (200, {'smart_status': {'passed': True}}),
+                  ('POST', '/v1/disks/op'): op}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/disks').json()['disks'][0]['name'], 'sdb')
+            self.assertTrue(c.get('/v1/disks/sdb/smart').json()['smart_status']['passed'])
+            self.assertEqual(c.get('/v1/disks/sdb1x/smart').status_code, 400)
+            r = c.post('/v1/disks/op', json={'kind': 'format', 'device': 'sdb2', 'fstype': 'ext4', 'confirm': 'sdb', 'password': 'right', 'extra': 'dropped'})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(sent[-1], {'kind': 'format', 'device': 'sdb2', 'fstype': 'ext4', 'confirm': 'sdb', 'password': 'right'})
+            self.assertEqual(c.post('/v1/disks/op', json={'kind': 'wipe', 'device': 'sda', 'confirm': 'sda', 'password': 'x'}).status_code, 409)
+            self.assertEqual(c.post('/v1/disks/op', json={'kind': 'create', 'size': '5', 'password': 'right'}).status_code, 400)
+            self.assertEqual(c.post('/v1/disks/op', json={'kind': 'create', 'size': True, 'password': 'right'}).status_code, 400)
+            self.assertEqual(c.post('/v1/disks/op', json={'kind': 'mount'}).status_code, 400)
+            self.assertFalse(c.get('/v1/disks/job').json()['running'])
+
     def test_file_ops_and_tickets(self):
         a, b = self.client({('POST', '/v1/files/list'): (200, {'path': '', 'entries': []}),
                             ('POST', '/v1/files/stat'): lambda body, raw: (200, {'kind': 'file', 'name': 'a.txt'}) if body['path'] == 'a.txt' else (400, {'error': 'Not found: /nope'})})

@@ -14,6 +14,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | Files | List, read, upload, rename, move, copy, delete, zip, inside the admin user's home only, done by a helper process running as that user |
 | Terminal | A pseudo-terminal with `tmux new-session -A -s valkyrie` as the admin user |
 | VMs | Create, start, stop, edit, delete QEMU VMs (QEMU runs as `valvm`); ISOs; console relay to the VM's VNC socket |
+| Disks | List disks from sysfs and blkid; partition tables, partitions, filesystems, resize, labels, checks, mounts kept at boot, SMART. Protected: the boot disk and disks in use by the system. Changes need the password; destructive ones also the disk name ([guide](../docs/06-disk-management.md)) |
 | Power | Reboot and power-off, after a password check, never during a Compose install |
 | Homepage | Downloads releases from `deploy/homepage` with the read-only deploy key, runs Django as `valhome` on `127.0.0.1:80`, health-checks, rolls back, keeps two releases on the USB |
 
