@@ -21,10 +21,11 @@ The examples use the reference server (`valkyrie`, admin `bubun`, `192.168.1.100
 6. [Choose and prepare storage](#6-choose-and-prepare-storage)
 7. [Create a persistent application and test reboot restore](#7-create-a-persistent-application-and-test-reboot-restore)
 8. [Update, stop or restore projects](#8-update-stop-or-restore-projects)
-9. [How a Docker install runs](#9-how-a-docker-install-runs)
-10. [Reboot and power off](#10-reboot-and-power-off)
-11. [Troubleshooting](#11-troubleshooting)
-12. [Files on the server](#12-files-on-the-server)
+9. [Manage containers](#9-manage-containers)
+10. [How a Docker install runs](#10-how-a-docker-install-runs)
+11. [Reboot and power off](#11-reboot-and-power-off)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Files on the server](#13-files-on-the-server)
 
 ## 1. Install or update
 
@@ -317,25 +318,54 @@ To start the demo manually without enabling future automatic restore:
 doas docker compose -p demo-persistent -f /media/usb/valkyrie-stacks/demo-persistent/compose.yaml up -d
 ```
 
-Enable restore again by uploading the same project with Start after reboot checked. There is currently no separate stop/delete/migrate control on the Docker install page. Use Portainer or trusted SSH commands for advanced management. Never remove volumes or bind-mounted directories unless you intend to delete that application data.
+Enable restore again by uploading the same project with Start after reboot checked. To stop, start, edit or remove the containers of a project, use the [Containers page](#9-manage-containers); to change the project itself, upload its edited Compose file again. Never remove volumes or bind-mounted directories unless you intend to delete that application data.
 
-## 9. Understand progress and authentication
+## 9. Manage containers
 
-| Stage | What the server runs |
+Open **Containers** in the sidebar, or click a container on the Overview. The list on the left shows every container (running first); the right side has three tabs.
+
+**Overview** shows the status, health, image, start time, restart policy, command, limits, published ports (with an *Open* link), volumes, networks, environment and labels. Values of variables whose names contain *pass*, *secret*, *token* or *key* are hidden until you click **Show secret values**.
+
+**Actions** (top right): **Start**, **Stop**, **Restart**, **Pause**/**Resume** and **Kill** work at once and need no password. Stop and restart give the container 10 seconds to exit before Docker forces it. **Remove** asks for the password; *Also delete its anonymous volumes* is off by default, and named volumes and host folders are never deleted.
+
+**Logs** shows the last 100 to 5,000 lines and follows new output every 2 seconds. Error output (stderr) is shown in orange. You can filter lines, show timestamps, turn wrapping off, and **Download** the lines on screen as a `.log` file.
+
+**Edit** changes everything about the container:
+
+| Section | Settings |
 | --- | --- |
-| Validate | `docker compose config --quiet` against uploaded YAML |
-| Pull images | `docker compose pull --ignore-buildable` |
-| Start services | `docker compose up -d --wait --wait-timeout 120` |
+| General | Name, image, command, entrypoint, working folder, user, hostname, TTY, keep standard input open |
+| Ports | Host port (empty: Docker picks one), container port, TCP/UDP/SCTP, host IP |
+| Volumes | Host folder, named volume or RAM (tmpfs), container path, read-only |
+| Environment | Name/value rows, or **Edit as text** to paste a `.env` file |
+| Network | Network mode (bridge, host, none or your Docker networks), extra networks, DNS servers, extra hosts |
+| Restart and resources | Restart policy (and maximum retries for *on failure*), memory limit in MB, CPU limit in cores |
+| Security and devices | Privileged, add/drop capabilities, devices such as `/dev/dri` |
+| Labels | Name/value rows |
 
-The service adds the project name, file path, and plain progress output options to those Compose commands. The bar represents the number of completed stages, not the exact percentage of image bytes. Each command can run up to 30 minutes before termination; startup waits up to 120 seconds for the Compose readiness condition. At restore, it validates the saved file, uses local images when available and starts the project, pulling missing images as needed. Only one job runs at a time.
+**Save and recreate…** asks for the password and offers *Pull the latest version of the image first* (this is also how you update a container to a newer image). Docker cannot change most settings of an existing container, so, like Portainer, the system agent:
 
-One self-contained .yaml or .yml file up to 256 KiB can be uploaded. Additional .env files, build directories, configs or included Compose files are not uploaded by this UI. If a Compose file requires them, arrange them securely on the server or use another deployment workflow. The latest live output is kept in RAM (up to 65,536 characters), rather than a durable per-job history.
+1. downloads the image if needed;
+2. stops the container and renames it to `<name>-valkyrie-old`;
+3. creates the new container with your settings and joins the extra networks;
+4. starts it (if the old one was running);
+5. removes the old container.
 
-The password dialog checks the current Alpine password for bubun through PAM. This is different from the Portainer admin password or the root password. There is no password stored in project files by the installer. The temporary credential for reading live status is held by the running page, expires after one hour, and is replaced when another authorized watcher signs in; it cannot install another app. Each new install requires the password.
+If Docker refuses the settings or the new container does not start, the new one is deleted and the old one gets its name back and is started again; the dialog shows Docker's reason. Settings the form does not show (health checks, log options, sysctls, ulimits, security options) are kept. Anonymous volumes are reused, so their data stays.
 
-If you close the page, installation continues on the server. Return to Docker install, click **View latest output**, and enter your password again. A service restart or machine reboot interrupts current in-memory work, so wait until a deployment completes before restarting.
+> [!IMPORTANT]
+> Anything stored inside the container but not in a volume is lost when it is recreated, exactly as with `docker compose up` after a change. Containers of a Compose project show a warning: the next Docker install of that project replaces your changes with the Compose file.
 
-## 9. How a Docker install runs
+Check from the server, for example:
+
+```sh
+doas docker inspect NAME --format '{{.Config.Image}} {{json .HostConfig.PortBindings}} {{.HostConfig.RestartPolicy.Name}}'
+doas docker ps -a --filter name=valkyrie-old
+```
+
+The second command should list nothing once an edit has finished. If an edit was interrupted by a reboot, a stopped `<name>-valkyrie-old` container may remain: rename it back with `doas docker rename NAME-valkyrie-old NAME` (if no new `NAME` exists) or remove it.
+
+## 10. How a Docker install runs
 
 | Stage | What the system agent runs |
 | --- | --- |
@@ -349,11 +379,11 @@ One self-contained `.yaml` or `.yml` file up to 256 KiB can be uploaded. `.env` 
 
 Every install asks for the Alpine password of bubun again. No password is stored.
 
-## 10. Reboot and power off
+## 11. Reboot and power off
 
 The header has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the bubun password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Problem | Check |
 | --- | --- |
@@ -368,7 +398,7 @@ The header has **Reboot** and **Power off** buttons. Each opens a dialog that as
 
 Logs: `/var/log/valkyrie-portal.log`, `/var/log/valkyrie-https.log`, `/var/log/valkyrie-api.log`, `/var/log/valkyrie-agent.log`.
 
-## 12. Files on the server
+## 13. Files on the server
 
 | Path | Purpose | On the boot USB |
 | --- | --- | --- |

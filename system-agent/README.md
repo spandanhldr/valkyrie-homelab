@@ -9,7 +9,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | Area | Operations |
 | --- | --- |
 | Sign-in | PAM password check through `/etc/valkyrie-install/auth.py` (5 tries per minute) |
-| Docker | Read-only, sanitized container inventory and stats |
+| Docker | Sanitized container inventory and stats; per container: details, logs, start/stop/restart/kill/pause/resume, edit (rebuilds the container with the new settings, restoring the old one on failure) and remove. Edit and remove need the password |
 | Compose | Install a validated project to RAM, USB or SSD; restore marked projects at start |
 | Files | List, read, upload, rename, move, copy, delete, zip, inside the admin user's home only, done by a helper process running as that user |
 | Terminal | A pseudo-terminal with `tmux new-session -A -s valkyrie` as the admin user |

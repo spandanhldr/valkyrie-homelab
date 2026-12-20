@@ -79,6 +79,42 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
 
+    def test_container_management(self):
+        sent = []
+        def record(status, reply):
+            def handler(body, raw):
+                sent.append(body)
+                return status, reply
+            return handler
+        def update(body, raw):
+            sent.append(body)
+            return (202, {'ok': True}) if body['password'] == 'right' else (403, {'ok': False, 'error': 'Incorrect password'})
+        routes = {('GET', '/v1/docker/containers/web'): (200, {'name': 'web', 'spec': {'image': 'nginx'}}),
+                  ('GET', '/v1/docker/containers/web/logs?tail=200&since=2026-12-19T10%3A00%3A00Z'): (200, {'lines': [{'t': 'x', 's': 'out', 'x': 'hi'}]}),
+                  ('POST', '/v1/docker/containers/web/action'): record(200, {'ok': True}),
+                  ('POST', '/v1/docker/containers/web/update'): update,
+                  ('POST', '/v1/docker/containers/web/remove'): record(202, {'ok': True}),
+                  ('GET', '/v1/docker/job'): (200, {'running': False, 'phase': 'Done'}),
+                  ('GET', '/v1/docker/containers'): (200, {'available': True, 'containers': []})}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/docker/containers/web').json()['spec']['image'], 'nginx')
+            self.assertEqual(c.get('/v1/docker/containers/web/logs?tail=200&since=2026-12-19T10:00:00Z').json()['lines'][0]['x'], 'hi')
+            self.assertEqual(c.get('/v1/docker/containers/web/logs?tail=9000').status_code, 400)
+            self.assertEqual(c.get('/v1/docker/containers/web/logs?since=a%26b').status_code, 400)
+            self.assertEqual(c.post('/v1/docker/containers/web/restart', json={}).json(), {'ok': True})
+            self.assertEqual(sent[-1], {'action': 'restart'})
+            self.assertEqual(c.post('/v1/docker/containers/web/update', json={'spec': {'name': 'web'}, 'pull': 1, 'password': 'right', 'x': 1}).status_code, 200)
+            self.assertEqual(sent[-1], {'spec': {'name': 'web'}, 'pull': True, 'password': 'right'})
+            self.assertEqual(c.post('/v1/docker/containers/web/update', json={'spec': {}, 'password': 'wrong'}).status_code, 403)
+            self.assertEqual(c.post('/v1/docker/containers/web/update', json={'spec': 'x', 'password': 'right'}).status_code, 400)
+            self.assertEqual(c.post('/v1/docker/containers/web/remove', json={'password': 'right', 'volumes': True}).status_code, 200)
+            self.assertEqual(sent[-1], {'volumes': True, 'password': 'right'})
+            self.assertEqual(c.post('/v1/docker/containers/web/exec', json={}).status_code, 404)
+            self.assertEqual(c.post('/v1/docker/containers/..%2Fx/start', json={}).status_code, 404)
+            self.assertEqual(c.get('/v1/docker/containers/bad%20name').status_code, 400)
+            self.assertEqual(c.get('/v1/docker/job').json()['phase'], 'Done')
+
     def test_file_ops_and_tickets(self):
         a, b = self.client({('POST', '/v1/files/list'): (200, {'path': '', 'entries': []}),
                             ('POST', '/v1/files/stat'): lambda body, raw: (200, {'kind': 'file', 'name': 'a.txt'}) if body['path'] == 'a.txt' else (400, {'error': 'Not found: /nope'})})

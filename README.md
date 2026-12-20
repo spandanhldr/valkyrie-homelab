@@ -55,6 +55,7 @@ These are the reference server's values and appear in the examples. Your server 
 | Live host resources | [#overview](https://valkyrie.local/#overview) | Animated CPU, RAM, storage, GPU (when available) and network cards; VMs and containers below Apps ([details](docs/03-homepage-cicd.md#live-host-resources)) |
 | Apps | [#overview](https://valkyrie.local/#overview) | Auto-discovered web app cards with logos; rename, change logo, port/path or hide ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
 | Docker install | [#docker](https://valkyrie.local/#docker) | Compose upload to RAM, USB or SSD with reboot restore ([guide](alpine/console/README.md#5-install-your-first-docker-application)) |
+| Containers | [#containers](https://valkyrie.local/#containers) | Every container: start/stop/restart/pause/kill, live logs, edit all settings (image, command, environment, ports, volumes, network, restart policy, limits, devices, labels), remove ([guide](alpine/console/README.md#9-manage-containers)) |
 | Files | [#files](https://valkyrie.local/#files) | The admin user's home folder: previews, copy/move, drag-and-drop folder uploads, downloads |
 | Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
 | Terminal | Header terminal button | tmux shell as bubun, reconnectable ([details](alpine/console/README.md#4-terminal)) |
@@ -81,10 +82,10 @@ flowchart TD
 
 - **Django** serves only HTML pages and static files. The browser calls the API directly through the gateway.
 - **Backend API** (unprivileged `valapi`) collects metrics, discovers apps, keeps app card edits and answers every dashboard request. It cannot touch the host itself.
-- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory, Compose installs, files and terminal as bubun, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
+- **System agent** (root) accepts only the API's user, on fixed routes: PAM password check, Docker inventory and container management, Compose installs, files and terminal as bubun, VMs (QEMU runs as `valvm`), reboot/power-off, and the homepage launcher. Dangerous actions carry the password, which the agent checks.
 - **Homepage releases** come from your fork's `deploy/homepage` branch through a read-only deploy key. The agent checks every two minutes, health-checks a new release, keeps the last two on the USB and rolls back a broken one. The homepage branch can never install or run root services; those are installed only by you, over SSH ([core](alpine/core/README.md)).
 
-Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Docker install, Virtual machines and Deployment logs and can collapse to an icon rail ([navigation](docs/03-homepage-cicd.md#collapsible-navigation)).
+Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dashboard tab; a login lasts up to 24 hours (8 idle) and ends at sign-out, gateway restart or reboot ([details](alpine/console/README.md#3-session-security)). The sidebar lists Overview, Files, Docker install, Containers, Virtual machines and Deployment logs and can collapse to an icon rail ([navigation](docs/03-homepage-cicd.md#collapsible-navigation)).
 
 ## Repository map
 

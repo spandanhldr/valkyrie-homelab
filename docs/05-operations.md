@@ -12,7 +12,7 @@
 | `valkyrie-https` | nginx on 80/443 | `doas rc-service valkyrie-https status` |
 | Django | Started by the agent as `valhome` | `/var/log/valkyrie-home.log` |
 
-If the agent is down, nobody can sign in (passwords are checked by the agent) and the dashboard pages are missing. If the API is down, sign-in fails closed and the dashboard reports *Backend API unavailable*. Details: [core](../alpine/core/README.md#troubleshooting), [console](../alpine/console/README.md#11-troubleshooting).
+If the agent is down, nobody can sign in (passwords are checked by the agent) and the dashboard pages are missing. If the API is down, sign-in fails closed and the dashboard reports *Backend API unavailable*. Details: [core](../alpine/core/README.md#troubleshooting), [console](../alpine/console/README.md#12-troubleshooting).
 
 ## Daily health checks
 

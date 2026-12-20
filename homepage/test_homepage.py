@@ -44,7 +44,7 @@ class HomepageTests(unittest.TestCase):
     def test_sidebar_order_and_docker_mark(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         sidebar = page.split(b'id="sidebarNav"', 1)[1].split(b'</nav>', 1)[0]
-        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="vmTab"', b'id="logTab"')
+        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="logTab"')
         positions = [sidebar.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertIn(b'class="docker-mark"', sidebar)
@@ -81,6 +81,18 @@ class HomepageTests(unittest.TestCase):
         self.assertNotIn(b'dockerFrame',page)
         for path in ('/embedded','/install/ram/0/demo','/power/reboot'):
             self.assertEqual(c.post(path).status_code,404)
+
+    def test_containers_view(self):
+        page=Client(HTTP_HOST='valkyrie.local').get('/').content
+        view=page.split(b'<section id="ctView"',1)[1].split(b'</section>\n<section',1)[0]
+        for item in (b"'docker/containers/'+enc(name)+'/logs?tail='", b"'docker/containers/'+enc(dlg.target)+'/'+dlg.kind", b"api('docker/job')",
+                     b"api('docker/networks')", b'id="ctDlgPassword"', b'Pull the latest version of the image first', b'Also delete its anonymous volumes'):
+            self.assertIn(item,view)
+        # Values from Docker are written with textContent, never as HTML.
+        self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
+        self.assertIn(b"['docker','containers','deployments','vms','files']",page)
+        self.assertIn(b'href="#containers" class="wlink"',page)
+        self.assertIn(b"location.hash='#containers/'+encodeURIComponent(c.name)",page)
 
     def test_overview_section_order(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content

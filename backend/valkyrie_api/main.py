@@ -192,6 +192,70 @@ async def edit_app(request: Request):
     return {"ok": True}
 
 
+# ------------------------------------------------------------ containers ---
+import re as _re
+CONTAINER_NAME = _re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
+CONTAINER_ACTIONS = {"start", "stop", "restart", "kill", "pause", "unpause"}
+
+
+def container_path(name, suffix=""):
+    if not CONTAINER_NAME.fullmatch(name):
+        raise agent.AgentError(400, "Invalid container name.")
+    return "/v1/docker/containers/" + name + suffix
+
+
+@app.get("/v1/docker/containers/{name}")
+def container_detail(name: str):
+    return agent.require("GET", container_path(name), timeout=15)
+
+
+@app.get("/v1/docker/containers/{name}/logs")
+def container_logs(name: str, tail: int = 500, since: str = ""):
+    if not 1 <= tail <= 5000 or len(since) > 40 or not _re.fullmatch(r"[0-9T:.+Z-]*", since):
+        return fail(400, "Invalid request.")
+    query = "?tail=%d" % tail + ("&since=" + quote(since, safe="") if since else "")
+    return agent.require("GET", container_path(name, "/logs") + query, timeout=20, limit=16 << 20)
+
+
+@app.post("/v1/docker/containers/{name}/{action}")
+async def container_change(name: str, action: str, request: Request):
+    """start/stop/restart/kill/pause/unpause need the session only; edit and remove carry
+    the password, which the agent checks."""
+    try:
+        data = await read_json(request, 512 * 1024)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if action in CONTAINER_ACTIONS:
+        result = await asyncio.to_thread(agent.require, "POST", container_path(name, "/action"), {"action": action}, timeout=70)
+    elif action == "update":
+        if not isinstance(data.get("spec"), dict) or not isinstance(data.get("password"), str):
+            return fail(400, "Send the new settings and your password.")
+        body = {"spec": data["spec"], "pull": bool(data.get("pull")), "password": data["password"]}
+        result = await asyncio.to_thread(agent.require, "POST", container_path(name, "/update"), body, timeout=60)
+    elif action == "remove":
+        if not isinstance(data.get("password"), str):
+            return fail(400, "Enter your password.")
+        body = {"volumes": bool(data.get("volumes")), "password": data["password"]}
+        result = await asyncio.to_thread(agent.require, "POST", container_path(name, "/remove"), body, timeout=30)
+    else:
+        return fail(404, "Unknown action.")
+    INVENTORY['docker'] = await asyncio.to_thread(docker)  # show the change at once
+    return result
+
+
+@app.get("/v1/docker/job")
+def container_job():
+    job = agent.require("GET", "/v1/docker/job")
+    if not job.get("running"):
+        INVENTORY['docker'] = docker()  # the edit or removal has finished: list it at once
+    return job
+
+
+@app.get("/v1/docker/networks")
+def container_networks():
+    return agent.require("GET", "/v1/docker/networks", timeout=15)
+
+
 # ----------------------------------------------------------------- power ---
 @app.post("/v1/power")
 async def power(request: Request):

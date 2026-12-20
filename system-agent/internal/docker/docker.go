@@ -1,6 +1,6 @@
-// Package docker talks to the local Docker Engine with fixed, read-only requests and
-// returns a sanitized view: no environment, commands, mounts or labels other than the
-// Compose project ever leave the agent.
+// Package docker talks to the local Docker Engine. The inventory (docker.go) is a
+// sanitized read-only view for the overview; container management (manage.go) is a
+// fixed set of operations on validated container names.
 package docker
 
 import (
@@ -109,6 +109,7 @@ func Sanitize(in []raw) []Container {
 // Client wraps the Docker socket. Requests are built here; callers pass no paths.
 type Client struct {
 	HTTP  *http.Client
+	Long  *http.Client // management requests: no overall timeout (stop, pull, logs)
 	mu    sync.Mutex
 	stats map[string]usage
 }
@@ -119,11 +120,12 @@ type usage struct {
 }
 
 func New() *Client {
-	return &Client{HTTP: &http.Client{Timeout: 8 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", Socket)
-		}}}, stats: map[string]usage{}}
+	transport := &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", Socket)
+	}}
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{HTTP: &http.Client{Timeout: 8 * time.Second, CheckRedirect: noRedirect, Transport: transport},
+		Long: &http.Client{CheckRedirect: noRedirect, Transport: transport}, stats: map[string]usage{}}
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, limit int64, v any) error {

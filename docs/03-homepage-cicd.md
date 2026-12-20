@@ -22,7 +22,7 @@ The Backend API measures them (`backend/valkyrie_api/metrics.py`, with `psutil`)
 | GPU | Intel/AMD: world-readable files under `/sys/class/drm/card*`. NVIDIA: `nvidia-smi`, if installed in `/usr/bin` | **AMD** (`amdgpu`): busy %, clock, VRAM, temperature, power. **Intel** (`i915`): busy % estimated from RC6 sleep residency, plus clock; integrated GPUs have no dedicated VRAM, so that row is hidden. **NVIDIA**: busy %, VRAM, temperature, power, clock (the proprietary driver is rarely available on Alpine). The first GPU fills the ring; further GPUs appear as bars below it. If the driver exposes no busy figure, the ring shows clock speed as a share of the maximum. |
 | Network | Byte counters of physical interfaces, rate from the change between requests | Loopback and virtual `veth*`, `docker*`, `br-*`, `tun*`, `tap*`, `wg*` interfaces are excluded to avoid double counting container traffic. |
 
-The Overview is arranged from top to bottom: **Host resources**, **Apps**, then **Virtual machines** and **Containers** side by side (stacked on narrow screens). Containers lists running containers first with state or health, image, CPU, memory, uptime, Compose project and clickable published ports; stopped containers are folded under *Show N stopped*. The data comes from the agent's read-only Docker inventory; neither Django nor the API touches the Docker socket.
+The Overview is arranged from top to bottom: **Host resources**, **Apps**, then **Virtual machines** and **Containers** side by side (stacked on narrow screens). Containers lists running containers first with state or health, image, CPU, memory, uptime, Compose project and clickable published ports; stopped containers are folded under *Show N stopped*. Click a container to open it on the **Containers** page (logs, actions, editing; see the [console guide](../alpine/console/README.md#9-manage-containers)). The data comes from the agent's Docker inventory; neither Django nor the API touches the Docker socket.
 
 To check the data on the server without a browser, see [core · Verify](../alpine/core/README.md#verify); the dashboard reads it from `/__valkyrie/api/v1/overview`.
 
@@ -30,7 +30,7 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 1. Open [https://valkyrie.local/](https://valkyrie.local/) and sign in.
 2. Click the double-left chevron at the top of the sidebar to switch to a 48 CSS-pixel icon-only rail.
-3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Docker install**, **Virtual machines**, **Deployment logs**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
+3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Docker install**, **Containers**, **Virtual machines**, **Deployment logs**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
 4. Click the double-right chevron to expand it again. The choice is saved in the browser's local storage.
 
 ### Docker install, files, VMs and terminal

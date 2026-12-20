@@ -1,0 +1,342 @@
+<section id="ctView" hidden aria-labelledby="ctTitle">
+<style>
+#ctView{--ok:#69d3a0;--warn:#f4c775;--bad:#ff987e}
+#ctView .ctx{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
+#ctView .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+#ctView input:not([type=checkbox]),#ctView select,#ctView textarea{min-width:0;width:100%;max-width:none;color:#e7edf7;flex:none}
+#ctView textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0d1520;border:1px solid var(--line);border-radius:7px;padding:8px;resize:vertical}
+#ctView .list{padding:10px;display:flex;flex-direction:column;gap:6px;position:sticky;top:56px}
+#ctView .list .tools{display:flex;gap:6px;min-width:0}#ctView .list .tools input{width:auto!important;flex:1 1 0!important;min-width:0}#ctView .list .tools select{width:auto;flex:none}
+#ctView input[type=checkbox]{flex:none!important;width:15px!important;height:15px;min-width:0!important;min-height:0;padding:0;margin:0;accent-color:var(--accent)}
+#ctView .items{display:flex;flex-direction:column;gap:3px;max-height:calc(100vh - 200px);overflow:auto}
+#ctView .item{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:9px;color:inherit;text-decoration:none;border:1px solid transparent;min-width:0}
+#ctView .item:hover{background:#17243a}#ctView .item[aria-current]{background:#16283a;border-color:#2c4a68}
+#ctView .item b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ctView .item small{display:block;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctView .item>div{min-width:0;flex:1}
+#ctView .dot{width:8px;height:8px;border-radius:50%;flex:none;background:#5b6b80}#ctView .dot.run{background:var(--ok);box-shadow:0 0 8px #69d3a066}#ctView .dot.warn{background:var(--warn)}#ctView .dot.bad{background:var(--bad)}
+#ctView .detail{padding:16px;min-height:300px}
+#ctView .dhead{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+#ctView .dhead h3{margin:0;font-size:18px;overflow-wrap:anywhere}#ctView .dhead p{margin:2px 0 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#ctView .pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:#1a2636;color:var(--muted)}
+#ctView .pill.run{color:var(--ok);background:#14302a}#ctView .pill.bad{color:var(--bad);background:#3a2220}#ctView .pill.warn{color:var(--warn);background:#36301c}
+#ctView .acts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+#ctView .acts button,#ctView .bar button,#ctView .rowsx button,#ctView .foot button{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px}
+#ctView .acts button:hover,#ctView .bar button:hover,#ctView .rowsx button:hover{background:#1d2d41}
+#ctView .acts button:disabled{opacity:.45;cursor:default}
+#ctView .acts .danger,#ctView .foot .danger{color:#ffb28b;border-color:#5a3328}
+#ctView .primary{background:#1f4f73!important;border-color:#2c6a98!important;color:#fff!important}
+#ctView svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#ctView .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:16px 0 14px}
+#ctView .tabs a{padding:8px 12px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:600}
+#ctView .tabs a[aria-current]{color:#e7edf7;border-color:var(--accent)}
+#ctView .note{font-size:12px;color:var(--muted)}#ctView .warnbox{border:1px solid #5a4a24;background:#2a2414;color:#f4dca0;border-radius:9px;padding:9px 12px;font-size:12px;margin-bottom:12px}
+#ctView .err{color:#ffb28b;font-size:12px;min-height:16px}
+#ctView .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+#ctView .kv{background:#0f1824;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+#ctView .kv span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700;margin-bottom:3px}
+#ctView .kv div{overflow-wrap:anywhere}#ctView code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c9dbef}
+#ctView h4{margin:18px 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#ctView table{width:100%;border-collapse:collapse;font-size:12px}#ctView td,#ctView th{text-align:left;padding:6px 8px;border-bottom:1px solid #1d2a3a;overflow-wrap:anywhere;vertical-align:top}#ctView th{color:var(--muted);font-weight:600}
+#ctView .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+#ctView .bar input[type=search]{width:200px;flex:1;max-width:320px}#ctView .bar select{width:auto}
+#ctView .bar label{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#c9d6e6}
+#ctView .bar input[type=checkbox],#ctView .chk input{width:15px;height:15px;min-height:0;margin:0;accent-color:var(--accent)}
+#ctView .logs{background:#070c14;border:1px solid var(--line);border-radius:10px;height:calc(100vh - 330px);min-height:260px;overflow:auto;padding:8px 10px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfe0f0}
+#ctView .logs div{white-space:pre;min-height:1.5em}#ctView .logs.wrap div{white-space:pre-wrap;overflow-wrap:anywhere}
+#ctView .logs .e{color:#ffb7a0}#ctView .logs time{color:#5f7690;margin-right:10px;user-select:none}#ctView .logs mark{background:#5b4a14;color:#fff3c4}
+#ctView .sec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:#0f1824}
+#ctView .sec>h4{margin:0 0 10px;display:flex;align-items:center;gap:8px}#ctView .sec>h4 small{text-transform:none;letter-spacing:0;font-weight:400}
+#ctView .f{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+#ctView .f label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+#ctView .chk{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;color:#d6e2f0!important}
+#ctView .rowsx{display:flex;flex-direction:column;gap:6px}
+#ctView .rowx{display:grid;gap:6px;align-items:center}
+#ctView .rowx button.rm{width:30px;padding:0;justify-content:center;color:var(--muted)}
+#ctView .rowshead{display:grid;gap:6px;font-size:11px;color:var(--muted)}
+#ctView .foot{display:flex;gap:8px;align-items:center;position:sticky;bottom:0;background:var(--panel);padding:10px 0 2px;border-top:1px solid var(--line)}
+#ctView .foot .err{flex:1}
+#ctView .empty{color:var(--muted);text-align:center;padding:60px 10px}
+#ctView .steps{list-style:none;padding:0;margin:8px 0 0;font-size:12px;color:var(--muted)}#ctView .steps li::before{content:"✓ ";color:var(--ok)}#ctView .steps li.now::before{content:"… ";color:var(--accent)}#ctView .steps li.fail::before{content:"✗ ";color:var(--bad)}
+@media(max-width:900px){#ctView .ctx{grid-template-columns:1fr}#ctView .list{position:static}#ctView .items{max-height:240px}}
+</style>
+<header><div><h2 id="ctTitle">Containers</h2><p class="muted">Start, stop, edit and read the logs of every container. Editing and removing ask for your server password.</p></div></header>
+<div class="ctx">
+<nav class="card list" aria-label="Containers">
+<div class="tools"><input type="search" id="ctSearch" placeholder="Search containers" aria-label="Search containers"><select id="ctShow" aria-label="Show"><option value="all">All</option><option value="running">Running</option><option value="stopped">Stopped</option></select></div>
+<div class="items" id="ctItems"></div><p class="note" id="ctListNote"></p>
+</nav>
+<div class="card detail" id="ctDetail"><p class="empty">Choose a container.</p></div>
+</div>
+<dialog class="ed" id="ctDialog" aria-labelledby="ctDlgTitle"><form id="ctDlgForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="ctDlgTitle">Apply changes</h2><p id="ctDlgText"></p></div></div>
+<div class="edbody">
+<label class="switch" id="ctDlgOptRow"><input type="checkbox" id="ctDlgOpt"><span id="ctDlgOptText"></span></label>
+<div class="row" style="grid-template-columns:1fr"><label>Server password<input id="ctDlgPassword" type="password" maxlength="512" autocomplete="current-password"></label></div>
+<ul class="steps" id="ctDlgSteps" hidden></ul>
+</div>
+<div class="edfoot"><span class="err" id="ctDlgErr" role="status"></span><button type="button" id="ctDlgCancel">Cancel</button><button type="submit" class="save" id="ctDlgGo">Apply</button></div>
+</form></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;};
+const icon=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.innerHTML=d;return s;};
+const ICONS={start:'<path d="M7 4v16l13-8z"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',restart:'<path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/>',
+  pause:'<path d="M8 5v14M16 5v14"/>',unpause:'<path d="M7 4v16l13-8z"/>',kill:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',remove:'<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',download:'<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',add:'<path d="M12 5v14M5 12h14"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>'};
+const btn=(label,ic,cls)=>{const b=el('button',cls);b.type='button';if(ic)b.append(icon(ICONS[ic]));b.append(label);return b;};
+let list=[],name='',tab='overview',detail=null,options={networks:[],images:[]},logTimer=0,logLines=[],lastTs='',jobTimer=0,dlg=null;
+async function api(path,opts={}){
+  const o={...opts,headers:{...(opts.headers||{})}};
+  if(o.body!==undefined&&typeof o.body!=='string'){o.body=JSON.stringify(o.body);o.headers['Content-Type']='application/json';}
+  const r=await authFetch('api/v1/'+path,o);if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+const enc=encodeURIComponent;
+function state(c){if(/unhealthy/i.test(c.status||'')||c.health==='unhealthy')return 'bad';if(c.state==='running'||c.running)return c.paused||c.state==='paused'?'warn':'run';if(/restarting/.test(c.state||c.status))return 'warn';return '';}
+
+/* ------------------------------------------------------------------ list --- */
+async function loadList(){
+  try{const d=await api('docker/containers');list=d.containers||[];$('ctListNote').textContent=d.available?'':'Docker is not answering.';}
+  catch(e){$('ctListNote').textContent=e.message;}
+  renderList();}
+function renderList(){
+  const q=$('ctSearch').value.trim().toLowerCase(),show=$('ctShow').value;
+  const items=list.filter(c=>(!q||(c.name+' '+c.image+' '+(c.project||'')).toLowerCase().includes(q))&&(show==='all'||(show==='running')===(c.state==='running')))
+    .sort((a,b)=>(a.state!=='running')-(b.state!=='running')||a.name.localeCompare(b.name));
+  $('ctItems').replaceChildren(...items.map(c=>{const a=el('a','item');a.href='#containers/'+enc(c.name);if(c.name===name)a.setAttribute('aria-current','page');
+    const box=el('div');box.append(el('b',null,c.name),el('small',null,c.image+(c.project?' · '+c.project:'')));a.append(el('span','dot '+state(c)),box);a.title=c.status;return a;}));
+  if(!items.length&&list.length)$('ctItems').replaceChildren(el('p','note','No containers match.'));
+  if(!list.length&&!$('ctListNote').textContent)$('ctListNote').textContent='No containers yet. Install one from Docker install.';}
+$('ctSearch').oninput=renderList;$('ctShow').onchange=renderList;
+
+/* ---------------------------------------------------------------- detail --- */
+function when(s){if(!s||s.startsWith('0001'))return '—';const t=new Date(s);return isNaN(t)?'—':t.toLocaleString();}
+function ago(s){if(!s||s.startsWith('0001'))return '';const sec=(Date.now()-new Date(s))/1000;if(!(sec>0))return '';const d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60);return (d?d+'d ':'')+(d||h?h+'h ':'')+m+'m';}
+async function loadDetail(){
+  clearTimeout(logTimer);
+  if(!name){$('ctDetail').replaceChildren(el('p','empty',list.length?'Choose a container on the left.':'No containers yet.'));return;}
+  try{detail=await api('docker/containers/'+enc(name));}
+  catch(e){detail=null;$('ctDetail').replaceChildren(el('p','empty',e.message));return;}
+  if(tab==='edit'&&!options.networks.length)try{options=await api('docker/networks');}catch(e){}
+  renderDetail();}
+function renderDetail(){
+  const d=detail,box=$('ctDetail'),st=d.paused?'paused':d.health==='unhealthy'?'unhealthy':d.status;
+  const head=el('div','dhead'),title=el('div');const pill=el('span','pill '+state(d),st);
+  const h=el('h3',null,d.name);title.append(h,el('p',null,d.image+' · '+d.id+(d.project?' · Compose project '+d.project:'')));
+  const acts=el('div','acts');
+  const add=(label,ic,action,show,cls)=>{if(!show)return;const b=btn(label,ic,cls);b.onclick=()=>act(action,b);acts.append(b);};
+  add('Start','start','start',!d.running);add('Stop','stop','stop',d.running&&!d.paused);add('Restart','restart','restart',d.running);
+  add('Pause','pause','pause',d.running&&!d.paused);add('Resume','unpause','unpause',d.paused);add('Kill','kill','kill',d.running);
+  add('Remove','remove','remove',true,'danger');
+  head.append(title,pill,acts);
+  const tabs=el('nav','tabs');for(const [k,label] of [['overview','Overview'],['logs','Logs'],['edit','Edit']]){const a=el('a',null,label);a.href='#containers/'+enc(d.name)+'/'+k;if(k===tab)a.setAttribute('aria-current','page');tabs.append(a);}
+  const body=el('div');body.id='ctBody';const err=el('p','err');err.id='ctActErr';err.setAttribute('role','status');
+  box.replaceChildren(head,err,tabs,body);
+  if(tab==='logs')renderLogs(body);else if(tab==='edit')renderEdit(body);else renderOverview(body);}
+async function act(action,button){
+  if(action==='remove')return openDialog('remove');
+  const doing={start:'Starting',stop:'Stopping',restart:'Restarting',kill:'Killing',pause:'Pausing',unpause:'Resuming'}[action];
+  $('ctActErr').textContent='';$('ctActErr').className='note';$('ctActErr').textContent=doing+' '+name+'…'+(action==='stop'||action==='restart'?' (a container that ignores the stop signal is forced after 10 seconds)':'');
+  document.querySelectorAll('#ctDetail .acts button').forEach(b=>b.disabled=true);
+  try{await api('docker/containers/'+enc(name)+'/'+action,{method:'POST',body:{}});await Promise.all([loadDetail(),loadList()]);}
+  catch(e){$('ctActErr').className='err';$('ctActErr').textContent=e.message;document.querySelectorAll('#ctDetail .acts button').forEach(b=>b.disabled=false);}}
+function kv(label,value,mono){const k=el('div','kv');k.append(el('span',null,label));const v=el('div');if(mono&&value&&value!=='—')v.append(el('code',null,value));else v.textContent=value||'—';k.append(v);return k;}
+function table(headers,rows){const t=el('table'),hr=el('tr');headers.forEach(x=>hr.append(el('th',null,x)));const th=el('thead');th.append(hr);const tb=el('tbody');
+  rows.forEach(r=>{const tr=el('tr');r.forEach(c=>{const td=el('td');if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td);});tb.append(tr);});t.append(th,tb);return t;}
+function shellJoin(a){return (a||[]).map(x=>x===''||/[\s"'\\]/.test(x)?'"'+x.replace(/(["\\])/g,'\\$1')+'"':x).join(' ');}
+function renderOverview(body){
+  const d=detail,s=d.spec;
+  const g=el('div','grid2');
+  g.append(kv('Status',(d.paused?'paused':d.status)+(d.running&&d.started_at?' · up '+ago(d.started_at):'')+(!d.running&&d.exit_code?' · exit code '+d.exit_code:'')),
+    kv('Health',d.health||'no health check'),kv('Image',d.image,true),kv('Image ID',d.image_id,true),kv('Created',when(d.created)),
+    kv(d.running?'Started':'Last stopped',when(d.running?d.started_at:d.finished_at)),kv('Restart policy',s.restart+(s.restart==='on-failure'&&s.restart_retries?' · max '+s.restart_retries:'')+(d.restart_count?' · restarted '+d.restart_count+'×':'')),
+    kv('Command',shellJoin([...(s.entrypoint||[]),...(s.cmd||[])])||'—',true),kv('Resources',(s.memory_mb?s.memory_mb+' MB':'No memory limit')+' · '+(s.cpus?s.cpus+' CPU':'no CPU limit')));
+  if(d.project)g.append(kv('Compose',d.project+(d.service?' / '+d.service:'')));
+  body.replaceChildren(g);
+  body.append(el('h4',null,'Ports'));
+  if((s.ports||[]).length){body.append(table(['Host','Container','Protocol',''],s.ports.map(p=>{let link='';if(p.proto==='tcp'&&p.host&&!/^127\.|^::1$/.test(p.host_ip)){link=el('a',null,'Open ↗');link.href=`http://${location.hostname}:${p.host}/`;link.target='_blank';link.rel='noopener noreferrer';}
+    return [(p.host_ip?p.host_ip+':':'')+(p.host||'any'),String(p.guest),p.proto,link];})));}else body.append(el('p','note','No published ports.'));
+  body.append(el('h4',null,'Volumes'));
+  if((s.mounts||[]).length)body.append(table(['Type','Source','Container path','Mode'],s.mounts.map(m=>[m.type,m.source||(m.type==='volume'?'(anonymous)':'—'),m.target,m.read_only?'read-only':'read-write'])));else body.append(el('p','note','No volumes.'));
+  body.append(el('h4',null,'Networks'));
+  if(d.networks.length)body.append(table(['Network','IP address','Gateway','MAC'],d.networks.map(n=>[n.name,n.ip||'—',n.gateway||'—',n.mac||'—'])));else body.append(el('p','note','Network mode: '+s.network+'.'));
+  body.append(el('h4',null,'Environment'));
+  const env=s.env||[];
+  if(env.length){const reveal=btn('Show values',null);let shown=false;const t=el('div');
+    const draw=()=>{t.replaceChildren(table(['Name','Value'],env.map(e=>{const i=e.indexOf('=');const k=i<0?e:e.slice(0,i),v=i<0?'':e.slice(i+1);return [k,shown||!/(pass|secret|token|key|pwd)/i.test(k)?v:'••••••'];})));reveal.textContent=shown?'Hide secret values':'Show secret values';};
+    reveal.onclick=()=>{shown=!shown;draw();};draw();const bar=el('div','bar');bar.append(reveal);body.append(bar,t);}
+  else body.append(el('p','note','No environment variables.'));
+  const labels=Object.entries(s.labels||{});
+  body.append(el('h4',null,'Labels'));
+  body.append(labels.length?table(['Label','Value'],labels.sort().map(([k,v])=>[k,v])):el('p','note','No labels.'));}
+
+/* ------------------------------------------------------------------ logs --- */
+const ANSI=/\x1b\[[0-9;?]*[ -\/]*[@-~]/g;
+function renderLogs(body){
+  const bar=el('div','bar');
+  const tail=el('select');for(const n of [100,500,1000,5000]){const o=el('option',null,'Last '+n+' lines');o.value=n;if(n===500)o.selected=true;tail.append(o);}tail.setAttribute('aria-label','Lines');
+  const mk=(label,on)=>{const l=el('label');const c=el('input');c.type='checkbox';c.checked=on;l.append(c,label);return [l,c];};
+  const [fl,follow]=mk('Follow',true),[tl,stamps]=mk('Timestamps',false),[wl,wrap]=mk('Wrap lines',true);
+  const search=el('input');search.type='search';search.placeholder='Filter lines';search.setAttribute('aria-label','Filter log lines');
+  const dl=btn('Download','download');
+  bar.append(tail,search,fl,tl,wl,dl);
+  const view=el('div','logs wrap');view.setAttribute('role','log');view.tabIndex=0;
+  const status=el('p','note');
+  body.replaceChildren(bar,view,status);
+  const draw=()=>{const q=search.value.toLowerCase(),atBottom=view.scrollHeight-view.scrollTop-view.clientHeight<40;
+    const lines=q?logLines.filter(l=>l.x.toLowerCase().includes(q)):logLines;
+    view.replaceChildren(...lines.slice(-5000).map(l=>{const div=el('div',l.s==='err'?'e':'');if(stamps.checked&&l.t){const t=el('time',null,new Date(l.t).toLocaleString());t.dateTime=l.t;div.append(t);}
+      const text=l.x.replace(ANSI,'');if(q){const i=text.toLowerCase().indexOf(q);div.append(text.slice(0,i),el('mark',null,text.slice(i,i+q.length)),text.slice(i+q.length));}else div.append(text);return div;}));
+    if(!lines.length)view.replaceChildren(el('div',null,q?'No lines match.':'No log output yet.'));
+    if(atBottom||!q)view.scrollTop=view.scrollHeight;
+    status.textContent=(q?lines.length+' of ':'')+logLines.length+' lines'+(follow.checked?' · following':'');};
+  const fetchLogs=async(reset)=>{
+    clearTimeout(logTimer);if(tab!=='logs'||$('ctView').hidden)return;
+    try{const d=await api('docker/containers/'+enc(name)+'/logs?tail='+tail.value+(reset||!lastTs?'':'&since='+enc(lastTs)));
+      logLines=reset?d.lines:logLines.concat(d.lines);if(logLines.length>20000)logLines=logLines.slice(-20000);
+      const last=[...logLines].reverse().find(l=>l.t);if(last)lastTs=last.t;draw();}
+    catch(e){status.textContent=e.message;}
+    if(follow.checked)logTimer=setTimeout(()=>fetchLogs(false),2000);};
+  tail.onchange=()=>{lastTs='';fetchLogs(true);};search.oninput=draw;stamps.onchange=draw;wrap.onchange=()=>view.classList.toggle('wrap',wrap.checked);
+  follow.onchange=()=>{if(follow.checked)fetchLogs(false);else{clearTimeout(logTimer);draw();}};
+  dl.onclick=()=>{const blob=new Blob([logLines.map(l=>(l.t?l.t+' ':'')+(l.s==='err'?'[stderr] ':'')+l.x.replace(ANSI,'')).join('\n')+'\n'],{type:'text/plain'});
+    const a=el('a');a.href=URL.createObjectURL(blob);a.download=name+'-'+new Date().toISOString().slice(0,19).replace(/:/g,'')+'.log';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);};
+  logLines=[];lastTs='';fetchLogs(true);}
+
+/* ------------------------------------------------------------------ edit --- */
+function shellSplit(s){const out=[];let cur='',q='',any=false;for(let i=0;i<s.length;i++){const c=s[i];
+    if(q==="'"){if(c==="'")q='';else cur+=c;continue;}
+    if(q==='"'){if(c==='"')q='';else if(c==='\\'&&i+1<s.length&&'"\\'.includes(s[i+1]))cur+=s[++i];else cur+=c;continue;}
+    if(c==="'"||c==='"'){q=c;any=true;continue;}if(c==='\\'&&i+1<s.length){cur+=s[++i];any=true;continue;}
+    if(/\s/.test(c)){if(cur||any)out.push(cur);cur='';any=false;continue;}cur+=c;}
+  if(q)throw Error('A quote is not closed in the command.');if(cur||any)out.push(cur);return out;}
+const csv=s=>s.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
+function field(label,input,full){const l=el('label');l.append(label,input);if(full)l.style.gridColumn='1/-1';return l;}
+function inp(value,attrs={}){const i=el('input');Object.assign(i,{value:value??'',spellcheck:false,autocomplete:'off'},attrs);return i;}
+function check(label,on){const l=el('label','chk');const c=el('input');c.type='checkbox';c.checked=!!on;l.append(c,label);return [l,c];}
+function rows(cols,values,make){
+  const wrap=el('div','rowsx'),head=el('div','rowshead'),grid=cols.map(c=>c[1]).join(' ')+' 30px';head.style.gridTemplateColumns=grid;cols.forEach(c=>head.append(el('span',null,c[0])));head.append(el('span'));
+  const box=el('div','rowsx'),addRow=v=>{const r=el('div','rowx');r.style.gridTemplateColumns=grid;r.append(...make(v||{}));const rm=btn('','x','rm');rm.title='Remove';rm.setAttribute('aria-label','Remove');rm.onclick=()=>{r.remove();head.hidden=!box.children.length;};r.append(rm);box.append(r);head.hidden=false;};
+  (values||[]).forEach(addRow);head.hidden=!box.children.length;const add=btn('Add','add');add.onclick=()=>{addRow();box.lastChild.querySelector('input,select').focus();};
+  const tools=el('div','bar');tools.append(add);wrap.append(head,box,tools);wrap.rowsBox=box;return wrap;}
+function sel(options,value){const s=el('select');for(const [v,l] of options){const o=el('option',null,l);o.value=v;s.append(o);}if(value!==undefined&&![...s.options].some(o=>o.value===value)){const o=el('option',null,value);o.value=value;s.append(o);}s.value=value??s.options[0].value;return s;}
+let form=null;
+function renderEdit(body){
+  const s=detail.spec,f={};form=f;const secs=[];
+  const sec=(title,hint,...content)=>{const d=el('section','sec'),h=el('h4',null,title);if(hint)h.append(el('small','note',hint));d.append(h,...content);secs.push(d);return d;};
+  if(detail.project)secs.push(Object.assign(el('div','warnbox'),{textContent:`This container belongs to the Compose project “${detail.project}”. Changes made here are replaced when the project is deployed again from its Compose file; edit the file in Docker install to make them permanent.`}));
+  const images=el('datalist');images.id='ctImages';options.images.forEach(i=>{const o=el('option');o.value=i;images.append(o);});
+  f.name=inp(s.name,{maxLength:128});f.image=inp(s.image,{maxLength:255});f.image.setAttribute('list','ctImages');
+  f.cmd=inp(shellJoin(s.cmd),{placeholder:'Image default'});f.entry=inp(shellJoin(s.entrypoint),{placeholder:'Image default'});
+  f.workdir=inp(s.working_dir,{placeholder:'Image default'});f.user=inp(s.user,{placeholder:'Image default (e.g. 1000:1000)'});f.hostname=inp(s.hostname,{placeholder:'Container ID'});
+  const [ttyL,tty]=check('Allocate a terminal (TTY)',s.tty),[stdL,stdin]=check('Keep standard input open',s.stdin);f.tty=tty;f.stdin=stdin;
+  const g1=el('div','f');g1.append(field('Name',f.name),field('Image',f.image),field('Command',f.cmd,true),field('Entrypoint',f.entry,true),field('Working folder',f.workdir),field('User',f.user),field('Hostname',f.hostname),ttyL,stdL,images);
+  sec('General','Command and entrypoint: separate arguments with spaces; quote arguments that contain spaces.',g1);
+  f.ports=rows([['Host port','minmax(70px,1fr)'],['Container port','minmax(70px,1fr)'],['Protocol','90px'],['Host IP (optional)','minmax(90px,1.4fr)']],s.ports,p=>[
+    inp(p.host||'',{type:'number',min:0,max:65535,placeholder:'any'}),inp(p.guest||'',{type:'number',min:1,max:65535}),sel([['tcp','TCP'],['udp','UDP'],['sctp','SCTP']],p.proto||'tcp'),inp(p.host_ip,{placeholder:'all addresses'})]);
+  sec('Ports','Host port empty = Docker picks a free one.',f.ports);
+  f.mounts=rows([['Type','100px'],['Host folder or volume name','minmax(120px,1.4fr)'],['Container path','minmax(120px,1.2fr)'],['Read-only','80px']],s.mounts,m=>{
+    const c=el('input');c.type='checkbox';c.checked=!!m.read_only;c.style.cssText='width:16px;height:16px;justify-self:center;accent-color:var(--accent)';
+    return [sel([['bind','Host folder'],['volume','Volume'],['tmpfs','RAM (tmpfs)']],m.type||'bind'),inp(m.source,{placeholder:'/mnt/ssd/app or volume name'}),inp(m.target,{placeholder:'/data'}),c];});
+  sec('Volumes','Data outside these is lost when the container is recreated.',f.mounts);
+  const envPairs=(s.env||[]).map(e=>{const i=e.indexOf('=');return i<0?{k:e,v:''}:{k:e.slice(0,i),v:e.slice(i+1)};});
+  f.env=rows([['Name','minmax(100px,1fr)'],['Value','minmax(120px,2fr)']],envPairs,e=>[inp(e.k,{placeholder:'NAME'}),inp(e.v)]);
+  const envText=el('textarea');envText.rows=8;envText.hidden=true;envText.setAttribute('aria-label','Environment as text');f.envText=envText;
+  const envToggle=btn('Edit as text',null);envToggle.onclick=()=>{if(envText.hidden){envText.value=readPairs(f.env).map(([k,v])=>k+'='+v).join('\n');f.env.hidden=true;envText.hidden=false;envToggle.textContent='Edit as rows';}
+    else{const pairs=envText.value.split('\n').map(l=>l.replace(/^\s*export\s+/,'')).filter(l=>l.trim()&&!l.trim().startsWith('#')).map(l=>{const i=l.indexOf('=');return i<0?{k:l.trim(),v:''}:{k:l.slice(0,i).trim(),v:l.slice(i+1)};});
+      f.env.rowsBox.replaceChildren();const fresh=rows([['Name','minmax(100px,1fr)'],['Value','minmax(120px,2fr)']],pairs,e=>[inp(e.k,{placeholder:'NAME'}),inp(e.v)]);f.env.replaceWith(fresh);f.env=fresh;envText.hidden=true;envToggle.textContent='Edit as text';}};
+  const envBar=el('div','bar');envBar.append(envToggle);
+  sec('Environment',null,f.env,envText,envBar);
+  const nets=['bridge','host','none',...options.networks.filter(n=>!['bridge','host','none'].includes(n))];
+  f.network=sel(nets.map(n=>[n,n==='bridge'?'bridge (default)':n==='host'?'host (shares the server network)':n==='none'?'none (no network)':n]),s.network);
+  const extra=el('div','f');f.extra=[];
+  options.networks.filter(n=>!['bridge','host','none'].includes(n)).forEach(n=>{const [l,c]=check(n,(s.networks||[]).includes(n));c.value=n;f.extra.push(c);extra.append(l);});
+  (s.networks||[]).filter(n=>!options.networks.includes(n)).forEach(n=>{const [l,c]=check(n,true);c.value=n;f.extra.push(c);extra.append(l);});
+  f.dns=inp((s.dns||[]).join(', '),{placeholder:'e.g. 1.1.1.1, 9.9.9.9'});f.hosts=inp((s.extra_hosts||[]).join(', '),{placeholder:'name:IP, e.g. db.local:192.168.1.20'});
+  const g3=el('div','f');g3.append(field('Network mode',f.network),field('DNS servers',f.dns),field('Extra hosts',f.hosts,true));
+  sec('Network',null,g3,...(f.extra.length?[el('p','note','Also join these networks:'),extra]:[]));
+  f.restart=sel([['no','Never'],['always','Always'],['unless-stopped','Unless stopped'],['on-failure','On failure']],s.restart);
+  f.retries=inp(s.restart_retries||'',{type:'number',min:0,max:1000,placeholder:'unlimited'});
+  f.mem=inp(s.memory_mb||'',{type:'number',min:0,placeholder:'No limit'});f.cpus=inp(s.cpus||'',{type:'number',min:0,step:'0.1',placeholder:'No limit'});
+  const g4=el('div','f');g4.append(field('Restart policy',f.restart),field('Max restarts (on failure)',f.retries),field('Memory limit (MB)',f.mem),field('CPU limit (cores)',f.cpus));
+  const syncRetries=()=>{f.retries.disabled=f.restart.value!=='on-failure';};f.restart.onchange=syncRetries;syncRetries();
+  sec('Restart and resources',null,g4);
+  const [privL,priv]=check('Privileged (full access to the host — only if the image needs it)',s.privileged);f.priv=priv;
+  f.capAdd=inp((s.cap_add||[]).join(', '),{placeholder:'e.g. NET_ADMIN'});f.capDrop=inp((s.cap_drop||[]).join(', '),{placeholder:'e.g. ALL'});
+  f.devices=inp((s.devices||[]).join(', '),{placeholder:'e.g. /dev/dri, /dev/ttyUSB0:/dev/ttyUSB0:rw'});
+  const g5=el('div','f');g5.append(privL,field('Add capabilities',f.capAdd),field('Drop capabilities',f.capDrop),field('Devices',f.devices,true));
+  sec('Security and devices',null,g5);
+  f.labels=rows([['Label','minmax(120px,1.2fr)'],['Value','minmax(120px,1.5fr)']],Object.entries(s.labels||{}).sort().map(([k,v])=>({k,v})),e=>[inp(e.k),inp(e.v)]);
+  sec('Labels','Labels starting with com.docker.compose belong to Compose; keep them.',f.labels);
+  const foot=el('div','foot'),err=el('span','err');err.setAttribute('role','status');err.id='ctEditErr';
+  const reset=btn('Undo changes',null);reset.onclick=()=>renderEdit(body);
+  const save=btn('Save and recreate…','edit','primary');save.onclick=()=>{try{const spec=readForm();err.textContent='';openDialog('update',spec);}catch(e){err.textContent=e.message;}};
+  foot.append(err,reset,save);
+  body.replaceChildren(...secs,foot);}
+function readPairs(r){return [...r.rowsBox.children].map(row=>[...row.querySelectorAll('input')].map(i=>i.value)).filter(([k])=>k.trim()).map(([k,v])=>[k.trim(),v]);}
+function num(i){return i.value===''?0:Number(i.value);}
+function readForm(){
+  const f=form,s={};
+  if(!f.envText.hidden)throw Error('Switch the environment back to rows first.');
+  s.name=f.name.value.trim();s.image=f.image.value.trim();
+  if(!s.name)throw Error('Enter a name.');if(!s.image)throw Error('Enter an image.');
+  s.cmd=shellSplit(f.cmd.value);s.entrypoint=shellSplit(f.entry.value);
+  s.working_dir=f.workdir.value.trim();s.user=f.user.value.trim();s.hostname=f.hostname.value.trim();s.tty=f.tty.checked;s.stdin=f.stdin.checked;
+  s.ports=[...f.ports.rowsBox.children].map(r=>{const [h,g,ip]=[...r.querySelectorAll('input')];return {host:num(h),guest:num(g),proto:r.querySelector('select').value,host_ip:ip.value.trim()};}).filter(p=>p.guest||p.host);
+  if(s.ports.some(p=>!p.guest))throw Error('Ports: enter the container port.');
+  s.mounts=[...f.mounts.rowsBox.children].map(r=>{const [src,tgt,ro]=[...r.querySelectorAll('input')];return {type:r.querySelector('select').value,source:src.value.trim(),target:tgt.value.trim(),read_only:ro.checked};}).filter(m=>m.source||m.target);
+  if(s.mounts.some(m=>!m.target))throw Error('Volumes: enter the container path.');
+  if(s.mounts.some(m=>m.type==='bind'&&!m.source))throw Error('Volumes: enter the host folder.');
+  const env=readPairs(f.env);if(env.some(([k])=>k.includes('=')))throw Error('Environment: names cannot contain “=”.');s.env=env.map(([k,v])=>k+'='+v);
+  s.labels=Object.fromEntries(readPairs(f.labels));
+  s.network=f.network.value;s.networks=f.extra.filter(c=>c.checked&&c.value!==s.network).map(c=>c.value);
+  if(['host','none'].includes(s.network))s.networks=[];
+  s.dns=csv(f.dns.value);s.extra_hosts=csv(f.hosts.value);
+  s.restart=f.restart.value;s.restart_retries=s.restart==='on-failure'?num(f.retries):0;
+  s.memory_mb=Math.round(num(f.mem));s.cpus=num(f.cpus);
+  s.privileged=f.priv.checked;s.cap_add=csv(f.capAdd.value);s.cap_drop=csv(f.capDrop.value);s.devices=csv(f.devices.value);
+  return s;}
+
+/* -------------------------------------------------- password dialog / jobs --- */
+function openDialog(kind,spec){
+  dlg={kind,spec,target:name};const remove=kind==='remove';
+  $('ctDlgTitle').textContent=remove?`Remove ${name}?`:`Recreate ${name} with the new settings?`;
+  $('ctDlgText').textContent=remove?'The container is stopped and deleted. Data in host folders and named volumes stays.':
+    'Valkyrie creates a new container with these settings and removes the old one. If the new one fails, the old one is put back. Data inside the container (not in a volume) is lost.';
+  $('ctDlgOptText').replaceChildren(remove?'Also delete its anonymous volumes':'Pull the latest version of the image first',el('small',null,remove?'Named volumes and host folders are never deleted.':'Otherwise the image already on the server is used, if there is one.'));
+  $('ctDlgOpt').checked=false;$('ctDlgPassword').value='';$('ctDlgErr').textContent='';$('ctDlgSteps').hidden=true;$('ctDlgSteps').replaceChildren();
+  $('ctDlgGo').textContent=remove?'Remove':'Recreate';$('ctDlgGo').className='save'+(remove?' danger':'');$('ctDlgGo').disabled=false;$('ctDlgGo').hidden=false;
+  $('ctDlgCancel').textContent='Cancel';$('ctDlgPassword').closest('.row').hidden=false;$('ctDlgOptRow').hidden=false;
+  $('ctDialog').showModal();$('ctDlgPassword').focus();}
+$('ctDlgCancel').onclick=()=>$('ctDialog').close();
+$('ctDialog').addEventListener('close',()=>{$('ctDlgPassword').value='';clearTimeout(jobTimer);});
+$('ctDlgForm').onsubmit=async e=>{
+  e.preventDefault();const password=$('ctDlgPassword').value;if(!password){$('ctDlgErr').textContent='Enter your server password.';return;}
+  $('ctDlgPassword').value='';$('ctDlgGo').disabled=true;$('ctDlgErr').textContent='Checking password…';
+  try{
+    const body=dlg.kind==='remove'?{password,volumes:$('ctDlgOpt').checked}:{password,pull:$('ctDlgOpt').checked,spec:dlg.spec};
+    await api('docker/containers/'+enc(dlg.target)+'/'+dlg.kind,{method:'POST',body});
+    $('ctDlgErr').textContent='';$('ctDlgPassword').closest('.row').hidden=true;$('ctDlgOptRow').hidden=true;$('ctDlgSteps').hidden=false;$('ctDlgCancel').textContent='Close';
+    pollJob();
+  }catch(err){$('ctDlgErr').textContent=err.message;$('ctDlgGo').disabled=false;}};
+async function pollJob(){
+  clearTimeout(jobTimer);
+  let j;try{j=await api('docker/job');}catch(e){$('ctDlgErr').textContent=e.message;jobTimer=setTimeout(pollJob,1500);return;}
+  $('ctDlgSteps').replaceChildren(...j.steps.map((s,i)=>{const li=el('li',i===j.steps.length-1?(j.running?'now':j.error?'fail':''):'',s);return li;}));
+  if(j.running){jobTimer=setTimeout(pollJob,700);return;}
+  $('ctDlgGo').hidden=true;
+  if(j.error){$('ctDlgErr').textContent=j.error;loadList();loadDetail();return;}
+  $('ctDlgErr').textContent=dlg.kind==='remove'?'Removed.':'Done. The container runs with the new settings.';
+  await loadList();
+  if(dlg.kind==='remove'){location.hash='#containers';}else{location.hash='#containers/'+enc(j.result||dlg.target)+'/overview';}
+  setTimeout(()=>{if($('ctDialog').open)$('ctDialog').close();},1200);}
+
+/* --------------------------------------------------------------- routing --- */
+window.containersView={open(path){
+  const [n,t]=path;name=decodeURIComponent(n||'');tab=['overview','logs','edit'].includes(t)?t:'overview';
+  loadList().then(()=>{if(!name&&list.length){const first=[...list].sort((a,b)=>(a.state!=='running')-(b.state!=='running')||a.name.localeCompare(b.name))[0];location.replace('#containers/'+enc(first.name));return;}
+    loadDetail();});},
+  close(){clearTimeout(logTimer);}};
+})();
+</script>
+</section>

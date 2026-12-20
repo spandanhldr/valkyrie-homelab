@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"io"
 	"log"
@@ -38,6 +39,7 @@ const socketPath = "/run/valkyrie-agent/agent.sock"
 type Agent struct {
 	Auth    *auth.Verifier
 	Docker  *docker.Client
+	Boxes   *docker.Manager
 	Power   *power.Controller
 	History deploy.Paths
 	Compose *compose.Manager
@@ -104,6 +106,137 @@ func (a *Agent) Routes(s *rpc.Server) {
 			return
 		}
 		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
+}
+
+// dockerFail reports a Docker refusal with Docker's own message.
+func dockerFail(w http.ResponseWriter, err error) {
+	var de *docker.DockerError
+	if errors.As(err, &de) {
+		status := de.Status
+		if status < 400 || status > 499 {
+			status = 502
+		}
+		rpc.JSON(w, status, rpc.Error(de.Message))
+		return
+	}
+	rpc.JSON(w, 503, rpc.Error(err.Error()))
+}
+
+// ContainerRoutes manage single containers. Viewing, logs and start/stop/restart need the
+// signed-in session only; editing (which can give a container full control of the host)
+// and removal need the administrator password every time.
+func (a *Agent) ContainerRoutes(s *rpc.Server) {
+	name := func(w http.ResponseWriter, r *http.Request) (string, bool) {
+		n := r.PathValue("name")
+		if !docker.ValidName(n) {
+			rpc.JSON(w, 400, rpc.Error("Invalid container name."))
+			return "", false
+		}
+		return n, true
+	}
+	s.Handle("GET /v1/docker/containers/{name}", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		if n, ok := name(w, r); ok {
+			d, err := a.Docker.Inspect(r.Context(), n)
+			if err != nil {
+				dockerFail(w, err)
+				return
+			}
+			rpc.JSON(w, 200, d)
+		}
+	})
+	s.Handle("GET /v1/docker/containers/{name}/logs", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+		n, ok := name(w, r)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		for k, v := range q {
+			if len(v) != 1 || (k != "tail" && k != "since") {
+				rpc.JSON(w, 400, rpc.Error("Invalid request."))
+				return
+			}
+		}
+		tail, _ := strconv.Atoi(q.Get("tail"))
+		lines, err := a.Docker.Logs(r.Context(), n, tail, q.Get("since"))
+		if err != nil {
+			dockerFail(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"lines": lines})
+	})
+	s.Handle("POST /v1/docker/containers/{name}/action", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, ok := name(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			Action string `json:"action"`
+		}
+		if rpc.ReadJSON(w, r, 256, &body) != nil || !docker.Actions[body.Action] {
+			rpc.JSON(w, 400, rpc.Error("Unknown action."))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		if err := a.Docker.Action(ctx, n, body.Action); err != nil {
+			dockerFail(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]bool{"ok": true})
+	})
+	s.Handle("POST /v1/docker/containers/{name}/update", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, ok := name(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			Spec     docker.Spec `json:"spec"`
+			Pull     bool        `json:"pull"`
+			Password string      `json:"password"`
+		}
+		if !a.checked(w, r, 512<<10, &body, &body.Password) {
+			return
+		}
+		if err := a.Boxes.Update(r.Context(), n, body.Spec, body.Pull); err != nil {
+			dockerFail(w, err)
+			return
+		}
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
+	s.Handle("POST /v1/docker/containers/{name}/remove", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		n, ok := name(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			Volumes  bool   `json:"volumes"`
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, 2048, &body, &body.Password) {
+			return
+		}
+		if err := a.Boxes.Delete(r.Context(), n, body.Volumes); err != nil {
+			dockerFail(w, err)
+			return
+		}
+		rpc.JSON(w, 202, map[string]bool{"ok": true})
+	})
+	s.Handle("GET /v1/docker/job", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Boxes.Status())
+	})
+	s.Handle("GET /v1/docker/networks", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		nets, err := a.Docker.Networks(r.Context())
+		if err != nil {
+			dockerFail(w, err)
+			return
+		}
+		imgs, err := a.Docker.Images(r.Context())
+		if err != nil {
+			dockerFail(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"networks": nets, "images": imgs})
 	})
 }
 
@@ -232,6 +365,7 @@ func main() {
 	}
 	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
 		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
+	a.Boxes = &docker.Manager{C: a.Docker}
 	defer a.Files.Stop()
 	a.VMs.Prepare()
 	go a.VMs.Autostart()
@@ -255,6 +389,7 @@ func main() {
 	rs := rpc.New(uint32(uid))
 	a.Routes(rs)
 	a.ComposeRoutes(rs)
+	a.ContainerRoutes(rs)
 	a.FileRoutes(rs)
 	a.VMRoutes(rs)
 	a.TerminalRoutes(rs)
