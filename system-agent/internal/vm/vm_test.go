@@ -63,7 +63,20 @@ func TestLetters(t *testing.T) {
 
 var testCaps = Caps{KVM: true, CPUs: 8, Memory: 16 << 30, UEFI: true, SecureBoot: true, TPM: true, IOMMU: true, Bridge: true, Stores: map[string]bool{"ram": true}}
 
+// fakeFirmware points the OVMF lists at empty files (CI has no ovmf package).
+func fakeFirmware(t *testing.T) {
+	d := t.TempDir()
+	for _, f := range []string{"CODE.fd", "VARS.fd", "CODE.secboot.fd", "VARS.ms.fd"} {
+		os.WriteFile(filepath.Join(d, f), nil, 0o600)
+	}
+	oldA, oldB := ovmf, ovmfSecboot
+	ovmf = [][2]string{{filepath.Join(d, "CODE.fd"), filepath.Join(d, "VARS.fd")}}
+	ovmfSecboot = [][2]string{{filepath.Join(d, "CODE.secboot.fd"), filepath.Join(d, "VARS.ms.fd")}}
+	t.Cleanup(func() { ovmf, ovmfSecboot = oldA, oldB })
+}
+
 func TestApplyAndRead(t *testing.T) {
+	fakeFirmware(t)
 	m := testManager(t)
 	dir := t.TempDir()
 	hw := preset(CreateInput{Name: "win", OS: "windows", CPUs: 4, Memory: 8192, DiskGB: 64, Storage: "ram"}, testCaps)

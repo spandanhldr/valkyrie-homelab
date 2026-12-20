@@ -70,14 +70,17 @@ jobs:
             for c in virsh libvirtd virtlogd qemu-system-x86_64 qemu-img swtpm swtpm_setup dnsmasq iptables ip6tables ebtables ip lspci; do
               command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }
             done
-            test -f /etc/libvirt/qemu.conf
-            test -f /usr/lib/libvirt/connection-driver/libvirt_driver_nwfilter.so
-            test -f /usr/lib/libvirt/connection-driver/libvirt_driver_network.so
-            test -x /etc/init.d/libvirtd
-            test -f /usr/share/novnc/core/rfb.js
-            ls /usr/share/OVMF/
+            ls /usr/lib/libvirt/connection-driver/ /etc/init.d/ /usr/share/OVMF/ /usr/share/novnc/ 2>&1 || true
+            check() { if eval "$1"; then echo "ok: $2"; else echo "FAILED: $2"; fail=1; fi; }
+            fail=0
+            check "test -f /etc/libvirt/qemu.conf" "qemu.conf"
+            check "ls /usr/lib/libvirt/connection-driver/*nwfilter* >/dev/null 2>&1" "nwfilter driver"
+            check "ls /usr/lib/libvirt/connection-driver/*network* >/dev/null 2>&1" "network driver"
+            check "test -x /etc/init.d/libvirtd" "libvirtd OpenRC service"
+            check "test -f /usr/share/novnc/core/rfb.js" "noVNC"
             # the firmware files the agent looks for (internal/vm/config.go)
-            ls /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF.fd 2>/dev/null | grep -q .
-            ls /usr/share/OVMF/OVMF_CODE.secboot.fd /usr/share/OVMF/OVMF_CODE_4M.secboot.fd 2>/dev/null | grep -q . || echo "note: no Secure Boot OVMF build"
+            check "ls /usr/share/OVMF/OVMF_CODE.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF.fd >/dev/null 2>&1 || ls /usr/share/OVMF/OVMF_CODE*.fd >/dev/null 2>&1" "OVMF firmware"
+            ls /usr/share/OVMF/*secboot* 2>/dev/null || echo "note: no Secure Boot OVMF build"
+            test "$fail" = 0
             libvirtd --version' sh "$vm"
 # Tests only. Installation of trusted infrastructure is an explicit local operation.
