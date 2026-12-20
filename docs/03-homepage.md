@@ -1,6 +1,6 @@
 # 03 · Django homepage (dashboard pages)
 
-[Home](../README.md) · [Previous: Docker and Portainer](02-docker-portainer.md) · [Next: Console and Docker install](04-docker-installer.md)
+[Home](../README.md) · [Previous: Docker](02-docker.md) · [Next: Console and Docker install](04-docker-installer.md)
 
 The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](../backend/README.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [installer](../alpine/README.md) packs the `homepage/` folder of your source copy into a release; the [system agent](../system-agent/README.md) checks it and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](../alpine/console/README.md) at `https://valkyrie.local/`.
 

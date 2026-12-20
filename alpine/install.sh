@@ -16,7 +16,7 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 SOURCE_ROOT=$(cd "$SRC/.." && pwd)
 SAVED_CONF=/etc/valkyrie/valkyrie.conf
 USB=/media/usb
-ALL_COMPONENTS="base docker portainer core homepage console vm shares"
+ALL_COMPONENTS="base docker core homepage console vm shares"
 CONFIG_FILE=
 ASSUME_YES=0
 CHECK_ONLY=0
@@ -69,7 +69,6 @@ Enter to choose, Esc to go back.
 Components (installed in this order):
   base       Community repository, OpenSSH with SFTP (WinSCP/FileZilla), Avahi (hostname.local), saved to USB
   docker     Docker Engine and Compose, started at boot
-  portainer  Portainer CE with its database in an image file on the boot USB
   core       System agent (Go, root) and Backend API (FastAPI, unprivileged): Docker, Compose,
              files, terminal, VMs, power. Private Unix sockets only. Replaces the old 9444-9447 services.
   homepage   Django dashboard pages, from this source folder (re-run to update)
@@ -146,7 +145,8 @@ if [ -n "$CONFIG_FILE" ] && [ ! -f "$CONFIG_FILE" ]; then die "Config file not f
 V_HOST=$(conf_get VALKYRIE_HOSTNAME "$src_conf");    [ -n "$V_HOST" ] || V_HOST=$(hostname)
 V_ADMIN=$(conf_get VALKYRIE_ADMIN "$src_conf");      [ -n "$V_ADMIN" ] || V_ADMIN=$(detect_admin)
 V_IP=$(conf_get VALKYRIE_IP "$src_conf");            [ -n "$V_IP" ] || V_IP=$(detect_ip)
-V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf")
+V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf" | tr ' ' '\n' | grep -vx portainer | tr '\n' ' ')
+V_COMPONENTS=$(echo $V_COMPONENTS)  # Portainer is no longer a component; older saved answers may list it
 V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
 
 # -------------------------------------------------------------- detection ---
@@ -162,7 +162,6 @@ is_installed() {
         base)      [ -e /etc/runlevels/default/avahi-daemon ] && [ -e /etc/runlevels/default/sshd ] && [ -x /usr/lib/ssh/sftp-server ] \
                        && grep -Eq '^[^#].*/community$' /etc/apk/repositories ;;
         docker)    command -v docker >/dev/null 2>&1 && [ -e /etc/runlevels/default/docker ] ;;
-        portainer) [ -e /etc/init.d/portainer-usb ] ;;
         core)      [ -x /etc/valkyrie-agent/agent ] && [ -e /etc/runlevels/default/valkyrie-agent ] \
                        && [ -e /etc/runlevels/default/valkyrie-api ] && ! legacy_present ;;
         homepage)  is_installed core && [ -s /media/usb/valkyrie-home/current.zip ] && python3 -IB -c 'import django' 2>/dev/null ;;
@@ -176,7 +175,6 @@ describe() {
     case "$1" in
         base)      echo 'Community repo, OpenSSH + SFTP for file transfers, Avahi for <hostname>.local' ;;
         docker)    echo 'Docker Engine and Docker Compose, started at boot' ;;
-        portainer) echo 'Portainer CE on port 9443, database kept on the boot USB' ;;
         core)      echo 'System agent + Backend API: Docker, Compose installs, files, terminal, VMs, power (no LAN ports)' ;;
         homepage)  echo 'Dashboard pages (Django) from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443 (port 80 redirects to it)' ;;
@@ -188,7 +186,6 @@ short() { # one line for the 78-column checklist
     case "$1" in
         base)      echo 'SSH + SFTP, <hostname>.local names, community repo' ;;
         docker)    echo 'Docker Engine and Compose' ;;
-        portainer) echo 'Portainer CE on port 9443' ;;
         core)      echo 'System agent + Backend API (no LAN ports)' ;;
         homepage)  echo 'Dashboard pages from this source folder' ;;
         console)   echo 'HTTPS sign-in on port 443' ;;
@@ -236,7 +233,7 @@ tui_status() {
 Services
 "
     found=0
-    for svc in sshd avahi-daemon docker portainer-usb valkyrie-agent valkyrie-api valkyrie-portal valkyrie-https; do
+    for svc in sshd avahi-daemon docker valkyrie-agent valkyrie-api valkyrie-portal valkyrie-https; do
         st=$(service_state "$svc"); [ "$st" = absent ] && continue
         found=1
         text="$text  $(printf '%-16s' "$svc") $st
@@ -291,7 +288,7 @@ Tab or arrow keys move between fields; Enter continues.
     done
 }
 deps_problem() { # prints the first unmet dependency of the selection, if any
-    for pair in portainer:docker core:base core:docker homepage:core console:core console:homepage vm:core shares:core; do
+    for pair in core:base core:docker homepage:core console:core console:homepage vm:core shares:core; do
         c=${pair%%:*}; d=${pair#*:}
         if selected "$c" && ! selected "$d" && ! is_installed "$d"; then
             echo "'$c' needs '$d'. Tick $d too, or install it first."; return 0
@@ -305,14 +302,14 @@ tui_components() {
         for c in $ALL_COMPONENTS; do
             if is_installed "$c"; then
                 case "$c" in
-                    base|docker|portainer) done_list="$done_list $c" ;;
+                    base|docker) done_list="$done_list $c" ;;
                     *) set -- "$@" "$c" "update: $(short "$c")" off ;;
                 esac
             else
-                set -- "$@" "$c" "$(short "$c")" on
+                set -- "$@" "$c" "$(short "$c")" off
             fi
         done
-        intro="Space ticks or unticks. Enter continues."
+        intro="Nothing is ticked: tick what you want with Space. Enter continues."
         [ -n "$done_list" ] && intro="$intro
 Already installed (kept as they are):$done_list"
         intro="$intro
@@ -442,7 +439,10 @@ Reserve the address for this server in your router (DHCP reservation), reboot, a
 ok "LAN address $V_IP"
 
 # ------------------------------------------------------------------- plan ---
-if [ -z "$V_COMPONENTS" ] && [ "$INTERACTIVE" = 0 ]; then V_COMPONENTS=$ALL_COMPONENTS; fi
+# Nothing is installed unless chosen: unattended runs must list the components.
+if [ -z "$V_COMPONENTS" ] && [ "$INTERACTIVE" = 0 ] && [ "$CHECK_ONLY" = 0 ]; then
+    die "No components chosen. Set VALKYRIE_COMPONENTS in $src_conf to the ones you want, from: $ALL_COMPONENTS"
+fi
 if [ "$UI" = tui ]; then
     tui_components
 elif [ "$INTERACTIVE" = 1 ]; then
@@ -451,12 +451,11 @@ elif [ "$INTERACTIVE" = 1 ]; then
     for c in $ALL_COMPONENTS; do
         if is_installed "$c"; then
             case "$c" in
-                portainer) say "  ${G}$c${N}: already installed — keeping it as it is."; continue ;;
                 homepage|console|vm|core|shares) confirm "  ${B}$c${N}: installed. Update its files from this folder?" n && picked="$picked $c"; continue ;;
                 *) say "  ${G}$c${N}: already installed."; continue ;;
             esac
         fi
-        confirm "  Install ${B}$c${N} — $(describe "$c")?" y && picked="$picked $c"
+        confirm "  Install ${B}$c${N} — $(describe "$c")?" n && picked="$picked $c"
     done
     V_COMPONENTS=$(echo $picked)
 fi
@@ -603,12 +602,6 @@ install_docker() {
     ok 'Docker is running and starts at boot. Images and containers live in RAM unless you choose USB/SSD storage.'
 }
 
-install_portainer() {
-    step 'Portainer CE (USB-backed)'
-    sh "$STAGE/portainer-usb.sh"
-    ok "Portainer: open https://$V_HOST.local:9443 within a few minutes to create its admin account."
-}
-
 install_core() {
     step 'Core: system agent and Backend API'
     if legacy_present; then
@@ -669,7 +662,6 @@ fi
 # ---------------------------------------------------------------- summary ---
 summary() {
     is_installed console && say "  Dashboard     https://$V_HOST.local/   (sign in as $V_ADMIN with the Alpine password)"
-    is_installed portainer && say "  Portainer     https://$V_HOST.local:9443/"
     is_installed console && say "  Docker apps   https://$V_HOST.local/#docker"
     is_installed console && say "  Files         https://$V_HOST.local/#files"
     is_installed console && say "  Terminal      https://$V_HOST.local/#terminal"

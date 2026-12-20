@@ -61,7 +61,7 @@ Open [https://valkyrie.local/](https://valkyrie.local/). The browser warns that 
 doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
 ```
 
-Sign in as **admin** with its Alpine password. The password is checked by the system agent through PAM (`/etc/pam.d/valkyrie-install`); it is not the root password and not Portainer's password. Five attempts per minute are allowed.
+Sign in as **admin** with its Alpine password. The password is checked by the system agent through PAM (`/etc/pam.d/valkyrie-install`); it is not the root password. Five attempts per minute are allowed.
 
 If `valkyrie.local` does not resolve on a device (no mDNS), add `192.168.1.100 valkyrie.local` to that device's hosts file. Opening `https://192.168.1.100/` redirects to the name, because the session is tied to it.
 
@@ -200,7 +200,7 @@ mount | grep ' /media/usb '
 
 Refresh the browser. USB should now be available. Do not use a fallback directory when the drive is absent or remount fails. Check for filesystem errors first.
 
-The boot USB is normally FAT and cannot preserve Linux ownership/permissions per file. Local users may read stored Compose configuration. Use a data disk for databases or sensitive configuration, and leave space for boot packages and backups. Portainer's special ext4 image-file storage is a separate setup; Docker install does not automatically create an ext4 image for every USB project.
+The boot USB is normally FAT and cannot preserve Linux ownership/permissions per file. Local users may read stored Compose configuration. Use a data disk for databases or sensitive configuration, and leave space for boot packages and backups.
 
 ### 6.3 Make an existing SSD available
 
@@ -377,7 +377,7 @@ Open **Containers** in the sidebar, or click a container on the Overview. The li
 
 **Actions** (top right): **Start**, **Stop**, **Restart**, **Pause**/**Resume** and **Kill** work at once and need no password. Stop and restart give the container 10 seconds to exit before Docker forces it. **Remove** asks for the password; *Also delete its anonymous volumes* is off by default, and named volumes and host folders are never deleted.
 
-**Several containers at once:** tick the boxes beside containers in the list (ticking does not open them), or tick **Select all** to select every container the search and *All/Running/Stopped* filter currently show. A bar appears above the list with **Start**, **Stop**, **Restart**, **Pause**, **Resume**, **Kill** and **Remove…**. Each button acts only on the selected containers it applies to: with two running and one stopped container selected, **Stop (2)** stops the running two. Hover a button to see which containers it will change. The confirmation dialog lists them; **Remove…** asks for the password once for the whole selection. The system agent works through them one after another (up to 100), shows each step, and carries on if one fails; the dialog then names the containers Docker refused and why. The list refreshes every 10 seconds, and again before a bulk action, so changes made elsewhere (Portainer, `docker` on the server) are taken into account. Only one container change runs at a time; starting another while one runs shows *Another container change is still running.*
+**Several containers at once:** tick the boxes beside containers in the list (ticking does not open them), or tick **Select all** to select every container the search and *All/Running/Stopped* filter currently show. A bar appears above the list with **Start**, **Stop**, **Restart**, **Pause**, **Resume**, **Kill** and **Remove…**. Each button acts only on the selected containers it applies to: with two running and one stopped container selected, **Stop (2)** stops the running two. Hover a button to see which containers it will change. The confirmation dialog lists them; **Remove…** asks for the password once for the whole selection. The system agent works through them one after another (up to 100), shows each step, and carries on if one fails; the dialog then names the containers Docker refused and why. The list refreshes every 10 seconds, and again before a bulk action, so changes made elsewhere (for example `docker` on the server) are taken into account. Only one container change runs at a time; starting another while one runs shows *Another container change is still running.*
 
 **Logs** shows the last 100 to 5,000 lines and follows new output every 2 seconds. Error output (stderr) is shown in orange. You can filter lines, show timestamps, turn wrapping off, and **Download** the lines on screen as a `.log` file.
 
@@ -394,7 +394,7 @@ Open **Containers** in the sidebar, or click a container on the Overview. The li
 | Security and devices | Privileged, add/drop capabilities, devices such as `/dev/dri` |
 | Labels | Name/value rows |
 
-**Save and recreate…** asks for the password and offers *Pull the latest version of the image first* (this is also how you update a container to a newer image). Docker cannot change most settings of an existing container, so, like Portainer, the system agent:
+**Save and recreate…** asks for the password and offers *Pull the latest version of the image first* (this is also how you update a container to a newer image). Docker cannot change most settings of an existing container, so the system agent:
 
 1. downloads the image if needed;
 2. stops the container and renames it to `<name>-valkyrie-old`;

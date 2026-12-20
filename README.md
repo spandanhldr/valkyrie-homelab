@@ -1,6 +1,6 @@
 # Valkyrie Homelab
 
-A self-hosted home server built on **diskless Alpine Linux**, Docker Engine, QEMU/KVM virtual machines, Portainer and a lightweight Django dashboard. Valkyrie boots from a USB drive, runs its operating system in RAM and keeps persistent services and configuration on selected storage.
+A self-hosted home server built on **diskless Alpine Linux**, Docker Engine, QEMU/KVM virtual machines and a lightweight Django dashboard. Valkyrie boots from a USB drive, runs its operating system in RAM and keeps persistent services and configuration on selected storage.
 
 Valkyrie is a monorepo: the Alpine installer, the system agent, the Backend API and the dashboard. It installs on a fresh x86-64 Alpine installation, without requiring an internal system disk or a paid server OS.
 
@@ -18,7 +18,7 @@ New server? Two steps:
    wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
    ```
 
-   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, shows a plan, then installs Docker, Portainer, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order. Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
+   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, then lets you tick the components you want. Nothing is ticked by default; the choices are Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing. It shows a plan, then installs what you chose in the right order. Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
 
 The guides below explain each part in depth, and how to do it by hand.
 
@@ -26,7 +26,7 @@ The guides below explain each part in depth, and how to do it by hand.
 | --- | --- |
 | [**Installer** · alpine/README.md](alpine/README.md) | One guided (or config-file driven) install of everything below on a fresh diskless Alpine. Re-runnable for adding components, updating, and moving a server from the old services. |
 | [01 · Install Alpine Linux](docs/01-alpine-install.md) | Prepare the boot USB, connect Wi-Fi or Ethernet, configure SSH, admin access, mDNS and persistent settings. |
-| [02 · Install Docker and Portainer](docs/02-docker-portainer.md) | Start Docker automatically, install USB-backed Portainer and verify container management. |
+| [02 · Install Docker](docs/02-docker.md) | Start Docker automatically, what survives a reboot, and removing Portainer left by older versions. |
 | [03 · Homepage](docs/03-homepage.md) | Dashboard pages: install and update from your source copy, live resources, navigation, app cards. |
 | [Core services](alpine/core/README.md) | System agent and Backend API: what they do, install, verify, migration from the old services, troubleshooting. |
 | [04 · Console, Docker install, terminal and power](alpine/console/README.md) | HTTPS sign-in, session security, Compose installs on RAM/USB/SSD, reboot restore, terminal, reboot and power-off. |
@@ -36,7 +36,7 @@ The guides below explain each part in depth, and how to do it by hand.
 | [08 · File sharing](docs/08-file-sharing.md) | SMB shares for Windows, macOS, Linux and phones: share users, per-user read/write, guests, connecting, security. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
-If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
+If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
 
 ## Example values
 
@@ -70,9 +70,8 @@ These values only appear in the examples. Your server can use any hostname, admi
 | Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
 | Terminal | Header terminal button | tmux shells as admin in tabs, reconnectable, full-window at `#terminal/<name>` ([details](alpine/console/README.md#4-terminal)) |
 | Reboot / power off | Header buttons | Each asks for the password again |
-| Portainer CE | [https://valkyrie.local:9443/](https://valkyrie.local:9443/) | Docker, with a USB-backed data filesystem |
 
-Everything except SSH, Portainer and file sharing (SMB on TCP 445, only once a share exists) goes through the one HTTPS address; the old ports 9444–9447 are retired. Configure LAN DNS or a client hosts entry for `valkyrie.local` if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
+Everything except SSH and file sharing (SMB on TCP 445, only once a share exists) goes through the one HTTPS address; the old ports 9444–9447 are retired. Configure LAN DNS or a client hosts entry for `valkyrie.local` if mDNS is unavailable. Access is intended for a trusted local network. Do not forward these ports from the Internet.
 
 ## How it works
 
@@ -105,7 +104,6 @@ Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dash
 | [system-agent/](system-agent/README.md) | Privileged Go agent (independent Go module, standard library only) |
 | [alpine/](alpine/README.md) | **Start here for server setup**: installer and the `core`, `homepage`, `console` and `vm` component scripts |
 | [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |
-| [alpine/portainer-usb.sh](alpine/portainer-usb.sh) | Fresh USB-backed Portainer installation |
 | [homepage/config.json](homepage/config.json) | Title, scan interval and excluded ports (apps are detected automatically and edited on the dashboard) |
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage tests (no deployment) |
 | [.github/workflows/backend.yml](.github/workflows/backend.yml) | Backend API and gateway tests, installer syntax and Alpine package check (no deployment) |
@@ -122,7 +120,7 @@ Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dash
 
 ## Verification
 
-After completing the guides, test SSH, the dashboard, Portainer, files, the browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
+After completing the guides, test SSH, the dashboard, files, the browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
 The four-layer stack was tested end to end in a simulated environment (real agent, API, Django, gateway and nginx; fake Docker; QEMU without KVM). A real Alpine install, reboot, the move from the old services, KVM/Windows/TPM, bridge networking and the live GitHub download still need a practical test on the server or a spare USB before treating this as a disaster-recovery rehearsal.
 

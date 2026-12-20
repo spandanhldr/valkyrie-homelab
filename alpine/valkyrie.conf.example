@@ -19,11 +19,13 @@ VALKYRIE_ADMIN=admin
 # The server's LAN IPv4 address. Reserve it for this server in your router (DHCP reservation).
 VALKYRIE_IP=192.168.1.100
 
-# Any of: base docker portainer core homepage console vm shares (installed in that order).
+# Nothing is installed by default: list exactly the components you want, from
+#   base docker core homepage console vm shares   (installed in that order).
 # core, homepage and console need the sibling backend/, homepage/ and system-agent/ folders next to alpine/.
-# An installed portainer is always left untouched. Listing core, homepage, console or vm again
-# refreshes their files; the certificate is never replaced.
-VALKYRIE_COMPONENTS="base docker portainer core homepage console vm shares"
+# Listing an installed core, homepage, console, vm or shares again refreshes its files; the
+# certificate is never replaced. An unattended run (--config … --yes) with this empty stops
+# with a message instead of guessing.
+VALKYRIE_COMPONENTS=""
 
 # vm component: add IOMMU kernel options to the boot USB (needed later for PCI passthrough).
 # ask = prompt in a terminal (unattended installs treat it as no), yes, or no.

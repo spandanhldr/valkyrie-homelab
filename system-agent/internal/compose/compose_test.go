@@ -135,7 +135,7 @@ func TestFailedValidationKeepsOldFile(t *testing.T) {
 func TestDataDisks(t *testing.T) {
 	m, d, calls := manager(t)
 	mnt := filepath.Join(d, "mnt")
-	for _, n := range []string{"data", "ssd", "photos", "ro", "portainer-usb"} {
+	for _, n := range []string{"data", "ssd", "photos", "ro", "image-file"} {
 		os.MkdirAll(filepath.Join(mnt, n), 0o755)
 	}
 	usb := filepath.Join(d, "usb")
@@ -144,7 +144,7 @@ func TestDataDisks(t *testing.T) {
 		"/dev/sda2 "+mnt+"/ssd xfs rw 0 0\n"+
 		"/dev/sdc1 "+mnt+"/photos exfat rw 0 0\n"+
 		"/dev/sdd1 "+mnt+"/ro ext4 ro 0 0\n"+
-		"/dev/loop0 "+mnt+"/portainer-usb ext4 rw 0 0\n"+
+		"/dev/loop0 "+mnt+"/image-file ext4 rw 0 0\n"+
 		"/dev/sde1 "+mnt+"/deep/er ext4 rw 0 0\n"), 0o600)
 	opts := map[string]Option{}
 	for _, o := range m.Options() {
@@ -154,7 +154,7 @@ func TestDataDisks(t *testing.T) {
 		!strings.Contains(opts["disk:photos"].Reason, "exfat has no Linux permissions") || opts["disk:ro"].Available {
 		t.Fatalf("%+v", opts)
 	}
-	if _, ok := opts["disk:portainer-usb"]; ok {
+	if _, ok := opts["disk:image-file"]; ok {
 		t.Fatal("loop device listed")
 	}
 	if !strings.Contains(opts["disk:data"].Label, "nvme0n1p1") {
@@ -177,7 +177,7 @@ func TestDataDisks(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(mnt, "ssd", "valkyrie-stacks", "old", "compose.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"disk:photos", "disk:ro", "disk:portainer-usb", "disk:../etc", "disk:nothere"} {
+	for _, bad := range []string{"disk:photos", "disk:ro", "disk:image-file", "disk:../etc", "disk:nothere"} {
 		if m.Start(Request{Project: "x", Storage: bad, YAML: []byte("a: 1")}) == nil {
 			t.Errorf("accepted %s", bad)
 		}

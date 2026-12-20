@@ -2,7 +2,7 @@ package docker
 
 // Container management: details, logs, lifecycle actions, removal and editing.
 //
-// Editing works like Portainer's "duplicate/edit": the agent reads the container's full
+// Editing a container works by "duplicate and replace": the agent reads the container's full
 // configuration, applies the edited fields (everything else, such as health checks,
 // sysctls or log settings, is kept), creates a new container and only then removes the
 // old one. If anything fails, the old container gets its name back and is restarted.

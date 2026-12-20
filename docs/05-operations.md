@@ -29,7 +29,6 @@ doas rc-service valkyrie-agent status
 doas rc-service valkyrie-api status
 doas rc-service valkyrie-portal status
 doas rc-service valkyrie-https status
-doas rc-service portainer-usb status
 ```
 
 A service can be intentionally absent if you skipped its installation guide. Check memory use and USB free space. Diskless services can run out of RAM even if the SSD has free space. Docker's data root and default containerd storage share RAM unless separately configured.
@@ -41,7 +40,6 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Docker | `doas docker version` includes Server |
 | Homepage | `wget -qO /dev/null http://127.0.0.1/ && echo ok` prints `ok` (on the server only) |
 | Dashboard | `https://valkyrie.local/` signs in; Overview shows live metrics |
-| Portainer | Container is running and the administration page opens on 9443 |
 | Docker install | Storage destinations RAM/USB/SSD show as available |
 | Terminal | The header terminal opens a shell as admin |
 | Current release | `doas tail -n 30 /var/log/valkyrie-home.log` reports Healthy homepage and Saved on USB |
@@ -71,7 +69,7 @@ sync
 Check the boot archive when adding custom startup services:
 
 ```sh
-doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-(agent|api|host|install|portal|https)|portainer-usb'
+doas tar -tzf /media/usb/valkyrie.apkovl.tar.gz | grep -E 'valkyrie-(agent|api|host|install|portal|https)'
 ```
 
 Do not include large Docker state directories in lbu. Application data and container images need separate persistence and backups.
@@ -82,7 +80,6 @@ Do not include large Docker state directories in lbu. Application data and conta
 | Homepage cached releases | `/media/usb/valkyrie-home/` |
 | App card edits and discovery state | `/media/usb/valkyrie-api/` |
 | VM disks, ISOs and TPM state | `/mnt/<folder>/valkyrie-vms/` on each data disk (shut the VM down first) |
-| Portainer saved image and database image | `/media/usb/portainer-usb/` |
 | USB Compose stacks | `/media/usb/valkyrie-stacks/` |
 | Compose stacks and durable app data on disks | `/mnt/<folder>/valkyrie-stacks/` and other explicit bind mounts |
 | Git-managed source | Private GitHub repository and a trusted development checkout |
@@ -123,11 +120,9 @@ Include the pause file in lbu and commit if it must persist across reboot. When 
 
 `alpine/`, `backend/` and `system-agent/` are trusted host code. Review the change, copy all three folders from the same revision and re-run the [installer](../alpine/README.md) over SSH, ticking the *update* line for `core` and/or `console` (with `--plain`: *Update its files*). If the new core fails its health check, the installer restarts the previous services and saves nothing. Restarting the agent shuts running VMs down cleanly and restores marked Compose projects.
 
-### Alpine packages and Portainer
+### Alpine packages
 
 Back up first, review Alpine release notes, and use the same stable repository branch for normal package upgrades. Update package caches and commit configuration changes before rebooting. Kernel/release upgrades for diskless Alpine also need the boot media updated according to Alpine's instructions; upgrading APKs alone is not a complete boot-media upgrade.
-
-The Portainer USB installation stores a copy of a particular pulled LTS container image. Pulling a new tag alone does not replace that saved tar archive. Plan a backed-up Portainer update using the [official upgrade instructions](https://docs.portainer.io/start/upgrade/docker) and explicitly update the USB image archive and checksum. Preserve the ext4 data image and service configuration. Do not rerun the fresh installer as an upgrade.
 
 ## Troubleshooting
 
@@ -156,28 +151,6 @@ df -h
 ```
 
 Start missing services in cgroups, containerd, Docker order. Check the logs and available RAM. If the client works but Docker reports that it cannot connect to the Unix socket, the daemon might not have started. Run `doas docker version` to distinguish daemon failure from permissions.
-
-### Portainer does not start
-
-```sh
-doas rc-service portainer-usb status
-doas docker ps -a --filter name=portainer
-doas docker logs --tail 40 portainer
-mount | grep portainer-usb
-ls -lh /media/usb/portainer-usb/
-```
-
-If the boot archive did not capture the service or the runlevel link, but their installed files exist, explicitly include them and save:
-
-```sh
-doas lbu include /etc/init.d/portainer-usb
-doas lbu include /etc/runlevels/default/portainer-usb
-doas apk cache sync
-doas lbu commit
-doas rc-service portainer-usb start
-```
-
-If setup failed earlier, inspect the existing data image and image archive before retrying. Do not delete or reformat them to fix a startup issue. If Portainer's first-time initialization times out before configuration, check its logs and restart the service, then complete setup promptly. Keep the setup token private.
 
 ### Homepage does not start
 
@@ -210,7 +183,7 @@ doas ls -l /etc/valkyrie-install/auth.py /etc/pam.d/valkyrie-install
 doas tail -n 30 /var/log/valkyrie-agent.log
 ```
 
-The password is admin's Alpine password, not Portainer's or root's. After five failures, wait one minute. Never disable authentication or switch the console to plain HTTP.
+The password is admin's Alpine password, not root's. After five failures, wait one minute. Never disable authentication or switch the console to plain HTTP.
 
 ### Terminal, reboot or power-off do not work
 
@@ -228,7 +201,7 @@ USB must be the writable boot volume with the valkyrie boot archive. A data disk
 
 ### Everything disappeared after reboot
 
-First check whether the correct boot USB/hostname was loaded and the apkovl archive and APK cache exist. Run `doas rc-status` and inspect storage mounts. Alpine system edits require lbu commit. Docker containers, writable layers and normal volumes in RAM naturally disappear after reboot. Portainer restores via its separate OpenRC service; Compose projects are restored by the system agent only if successfully saved to persistent storage with the marker enabled. Check the exact project data paths before creating replacement containers.
+First check whether the correct boot USB/hostname was loaded and the apkovl archive and APK cache exist. Run `doas rc-status` and inspect storage mounts. Alpine system edits require lbu commit. Docker containers, writable layers and normal volumes in RAM naturally disappear after reboot. Compose projects are restored by the system agent when they are saved on the boot USB or a data disk with *Start this project again after a reboot* ticked (see the Saved projects list on the Docker install page). Check the exact project data paths before creating replacement containers.
 
 ## Safe shutdown
 
