@@ -13,7 +13,7 @@ need_settings host
 archive=$ARCHIVE
 iommu_mode=${VALKYRIE_IOMMU:-ask}
 # Checked against Alpine by the backend workflow (alpine-dependencies job).
-VM_PACKAGES="libvirt-daemon libvirt-qemu libvirt-common-drivers libvirt-client qemu-system-x86_64 qemu-img dnsmasq iproute2 iptables ip6tables ebtables"
+VM_PACKAGES="libvirt-daemon libvirt-daemon-openrc libvirt-qemu libvirt-common-drivers libvirt-client qemu-system-x86_64 qemu-img dnsmasq iproute2 iptables ip6tables ebtables"
 VM_OPTIONAL="ovmf swtpm novnc pciutils hwdata-pci"
 
 say()  { printf '%s\n' "$*"; }

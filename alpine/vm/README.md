@@ -44,7 +44,7 @@ Tick **vm** (or its *update* line), and also the *update* lines for **core** and
 
 1. checks VT-x/AMD-V and loads KVM (saved for every boot);
 2. offers to enable IOMMU on the boot USB (see below);
-3. installs `libvirt-daemon`, `libvirt-qemu`, `libvirt-common-drivers` (networks and nwfilter firewall), `libvirt-client` (`virsh`), `qemu-system-x86_64`, `qemu-img`, `dnsmasq`, `iptables`, `ip6tables`, `ebtables`, and if available `ovmf` (UEFI/Secure Boot), `swtpm` (TPM 2.0), `novnc` (browser console), `pciutils` and `hwdata-pci` (device names);
+3. installs `libvirt-daemon` (with `libvirt-daemon-openrc`), `libvirt-qemu`, `libvirt-common-drivers` (networks and nwfilter firewall), `libvirt-client` (`virsh`), `qemu-system-x86_64`, `qemu-img`, `dnsmasq`, `iptables`, `ip6tables`, `ebtables`, and if available `ovmf` (UEFI/Secure Boot), `swtpm` (TPM 2.0), `novnc` (browser console), `pciutils` and `hwdata-pci` (device names);
 4. makes libvirt run QEMU and the TPM emulator as the unprivileged `qemu` user (`/etc/libvirt/qemu.conf`, between `# valkyrie: begin` and `# valkyrie: end`);
 5. starts `libvirtd` (and `virtlogd`) at boot, loads `vfio-pci` when IOMMU is on, restarts the agent and saves everything to the boot USB.
 
