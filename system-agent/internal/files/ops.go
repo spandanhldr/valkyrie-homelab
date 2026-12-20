@@ -1,6 +1,9 @@
 // Package files implements the file manager's operations. They run in a helper process
-// that has dropped to the administrator account (like an SFTP login), and every path is
-// resolved by the kernel beneath the home folder (openat2 RESOLVE_BENEATH).
+// that has dropped to the administrator account (like an SFTP login) and works on the
+// whole file system with that account's normal permissions. A second helper runs as
+// root only while "Open as root" is unlocked with the password; it refuses to touch the
+// top-level system folders and the kernel's pseudo file systems. Every path is resolved
+// by the kernel (openat2), and a mount point is never deleted with what is inside it.
 package files
 
 import (
@@ -46,9 +49,10 @@ type Storage struct {
 type Listing struct {
 	Path     string  `json:"path"`
 	Entries  []Entry `json:"entries"`
-	Home     string  `json:"home"`
+	Home     string  `json:"home"` // administrator's home folder, relative to "/"
 	Storage  Storage `json:"storage"`
 	Writable bool    `json:"writable"`
+	Root     bool    `json:"root"` // listed by the root helper
 }
 
 // fstatat stats name inside dir via an O_PATH handle (portable across architectures).
@@ -121,7 +125,7 @@ func (h *Home) List(rel string) (*Listing, error) {
 	if err != nil && err != io.EOF {
 		return nil, err
 	}
-	out := &Listing{Path: clean, Entries: make([]Entry, 0, len(names)), Home: h.Path, Storage: h.storage(dir, clean)}
+	out := &Listing{Path: clean, Entries: make([]Entry, 0, len(names)), Home: h.HomeRel, Storage: h.storage(dir, clean), Root: h.AsRoot}
 	out.Writable = syscall.Faccessat(int(dir.Fd()), ".", 2, 0) == nil
 	for _, n := range names {
 		lst, err := fstatat(dir, n, false)
@@ -233,6 +237,9 @@ func (h *Home) Delete(rel string, names []string) error {
 			return errors.New("Not found: " + n)
 		}
 		if st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
+			if m := mountInside(dir, n); m != "" {
+				return fmt.Errorf("%s holds a mounted file system (%s). Unmount it first (Disks page); nothing was deleted.", n, m)
+			}
 			// RemoveAll uses unlinkat/openat internally and never follows symlinks.
 			if err := os.RemoveAll(Proc(dir, n)); err != nil {
 				return err
@@ -242,6 +249,31 @@ func (h *Home) Delete(rel string, names []string) error {
 		}
 	}
 	return nil
+}
+
+// mountInside returns a mount point at or below the folder name inside dir, if any.
+// Deleting such a folder would erase a whole disk (or a system file system).
+func mountInside(dir *os.File, name string) string {
+	parent, err := os.Readlink(Proc(dir, ""))
+	if err != nil {
+		return "unknown location"
+	}
+	target := path.Join(parent, name)
+	data, err := os.ReadFile("/proc/self/mounts")
+	if err != nil {
+		return "mount table unreadable"
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		m := strings.ReplaceAll(f[1], `\040`, " ")
+		if m == target || strings.HasPrefix(m, target+"/") {
+			return m
+		}
+	}
+	return ""
 }
 
 func into(src, dst []string, name string) bool {

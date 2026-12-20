@@ -47,6 +47,7 @@ type Agent struct {
 	History deploy.Paths
 	Compose *compose.Manager
 	Files   *files.Manager
+	Root    *RootFiles
 	VMs     *vm.Manager
 	Admin   string
 }
@@ -353,12 +354,20 @@ func (a *Agent) ComposeRoutes(s *rpc.Server) {
 	})
 }
 
-// FileRoutes forwards file manager operations to the helper running as the administrator.
+// FileRoutes forwards file manager operations to the helper running as the administrator,
+// and the same operations under /v1/files/root/ to the root helper while root mode is
+// unlocked (see rootfiles.go).
 func (a *Agent) FileRoutes(s *rpc.Server) {
+	a.fileOps(s, "/v1/files/", a.Files.Forward)
+	a.fileOps(s, "/v1/files/root/", a.Root.Forward)
+	a.RootRoutes(s)
+}
+
+func (a *Agent) fileOps(s *rpc.Server, prefix string, forward func(http.ResponseWriter, *http.Request, string, url.Values)) {
 	for _, op := range []string{"list", "mkdir", "rename", "delete", "move", "copy", "exists", "preview", "stat"} {
 		op := op
-		s.Handle("POST /v1/files/"+op, rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
-			a.Files.Forward(w, r, op, nil)
+		s.Handle("POST "+prefix+op, rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+			forward(w, r, op, nil)
 		})
 	}
 	pathQuery := func(r *http.Request, keys ...string) (url.Values, bool) {
@@ -374,28 +383,28 @@ func (a *Agent) FileRoutes(s *rpc.Server) {
 	}
 	for _, op := range []string{"read", "zip"} {
 		op := op
-		s.Handle("GET /v1/files/"+op, rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+		s.Handle("GET "+prefix+op, rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
 			q, ok := pathQuery(r, "path")
 			if !ok {
 				rpc.JSON(w, 400, rpc.Error("Invalid request."))
 				return
 			}
-			a.Files.Forward(w, r, op, q)
+			forward(w, r, op, q)
 		})
 	}
-	s.Handle("PUT /v1/files/upload", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+	s.Handle("PUT "+prefix+"upload", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
 		q, ok := pathQuery(r, "dir", "name", "replace", "mtime")
 		if !ok || r.ContentLength < 0 {
 			rpc.JSON(w, 400, rpc.Error("Invalid upload."))
 			return
 		}
-		a.Files.Forward(w, r, "upload", q)
+		forward(w, r, "upload", q)
 	})
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "files-worker" {
-		files.RunWorker()
+	if len(os.Args) > 1 && (os.Args[1] == "files-worker" || os.Args[1] == "files-worker-root") {
+		files.RunWorker(os.Args[1] == "files-worker-root")
 		return
 	}
 	admin := flag.String("admin", "bubun", "administrator account (files and terminal run as this user)")
@@ -449,6 +458,8 @@ func main() {
 	}
 	a := &Agent{Auth: auth.New(), Docker: docker.New(), Power: power.New(), History: deploy.Default, Compose: compose.New(host),
 		Files: files.NewManager(*admin), VMs: vm.New(), Admin: *admin}
+	a.Root = &RootFiles{Files: files.NewRootManager(*admin)}
+	go a.Root.Watch(ctx)
 	a.Boxes = &docker.Manager{C: a.Docker}
 	a.Disks = &disks.Manager{}
 	if _, err := exec.LookPath("lbu"); err == nil {
@@ -464,6 +475,7 @@ func main() {
 		a.Compose.Disks.AllowLoops, a.VMs.Paths.Disks.AllowLoops = true, true
 	}
 	defer a.Files.Stop()
+	defer a.Root.Lock("agent stopping")
 	// Disks kept mounted at boot first: VM disks and Compose projects may live on them.
 	disks.MountPersisted(ctx, log.Printf)
 	a.VMs.Prepare()

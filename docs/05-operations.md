@@ -191,7 +191,7 @@ If the resource cards stay dimmed or show `—`, the API could not read that met
 
 ### Files
 
-The Files view works on the admin user's home folder as that user. Remember the home folder is RAM: its files do not survive a reboot unless you keep them under `/media/usb` or `/mnt/ssd` and link them. Errors: `/var/log/valkyrie-agent.log`.
+The Files view works on the whole server as the admin user, and as root after **Open as root** and a password check; see the [file manager guide](07-file-manager.md). Remember `/` and the home folder are RAM: files there do not survive a reboot unless they are on a disk (`/mnt/<disk>`), on `/media/usb`, or saved with `doas lbu commit` (for `/etc`). Root actions and errors: `/var/log/valkyrie-agent.log`.
 
 ### Virtual machines
 

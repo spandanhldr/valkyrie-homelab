@@ -11,7 +11,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | Sign-in | PAM password check through `/etc/valkyrie-install/auth.py` (5 tries per minute) |
 | Docker | Sanitized container inventory and stats; per container: details, logs, start/stop/restart/kill/pause/resume, edit (rebuilds the container with the new settings, restoring the old one on failure) and remove. Edit and remove need the password |
 | Compose | Install a validated project to RAM, USB or SSD; restore marked projects at start |
-| Files | List, read, upload, rename, move, copy, delete, zip, inside the admin user's home only, done by a helper process running as that user |
+| Files | List, read, upload, rename, move, copy, delete, zip anywhere on the server, done by a helper process running as the admin user (normal permissions). Root mode: password check, a token valid for 15 minutes idle / 1 hour, a second helper running as root only meanwhile; top-level folders and `/proc`, `/sys`, `/dev` guarded; every root change logged ([guide](../docs/07-file-manager.md)) |
 | Terminal | A pseudo-terminal with `tmux new-session -A -s <session>` as the admin user (default `valkyrie`); list, create, rename and end that user's tmux sessions (tabs) |
 | VMs | Create, start, stop, edit, delete QEMU VMs (QEMU runs as `valvm`); ISOs; console relay to the VM's VNC socket |
 | Disks | List disks from sysfs and blkid; partition tables, partitions, filesystems, resize, labels, checks, mounts kept at boot, SMART. Protected: the boot disk and disks in use by the system. Changes need the password; destructive ones also the disk name ([guide](../docs/06-disk-management.md)) |
@@ -22,7 +22,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 
 - Socket `/run/valkyrie-agent/agent.sock` (0660, root:valapi); each connection's user is checked with `SO_PEERCRED`. Routes are registered per role: the API user gets the dashboard routes; root (for local checks) gets only health.
 - Fixed routes, no query strings unless allowed, JSON bodies with unknown fields refused. No shell endpoint, no generic Docker or HTTP forwarding.
-- Files use `openat2(RESOLVE_BENEATH)` so no path can leave the home folder, even through symbolic links.
+- Files resolve every path with `openat2` inside `/` (`RESOLVE_IN_ROOT`, no `/proc` magic links). The normal helper runs as the admin user, so the kernel's permissions apply. The root helper exists only while root mode is unlocked with the password, refuses changes to top-level folders and `/proc`, `/sys`, `/dev`, and every change it makes is logged. Neither deletes a folder that holds a mounted file system.
 - Never expose the socket over TCP. The agent is never installed or updated by the homepage release branch.
 
 ## Source layout

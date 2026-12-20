@@ -1,6 +1,6 @@
 # 06 · Disk management
 
-[Home](../README.md) · [Previous: Operations](05-operations.md) · [Console](../alpine/console/README.md) · [Core services](../alpine/core/README.md)
+[Home](../README.md) · [Previous: Operations](05-operations.md) · [Next: File manager](07-file-manager.md) · [Console](../alpine/console/README.md) · [Core services](../alpine/core/README.md)
 
 The **Disks** page in the dashboard (`https://valkyrie.local/#disks`) does what GParted does: partition tables, partitions, filesystems, resizing, labels, checks, mounting and disk health. The [system agent](../system-agent/README.md) carries out each change with the standard Linux tools (`sfdisk`, `mkfs.*`, `resize2fs`, `ntfsresize`, `xfs_growfs`, `btrfs`, `wipefs`, `smartctl`); the page and the Backend API only ask for it.
 

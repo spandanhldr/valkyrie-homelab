@@ -7,8 +7,12 @@ from fastapi.testclient import TestClient
 from valkyrie_api import agent, apps, discovery, main
 
 
+HEADERS = []  # headers of the last agent calls (root mode token)
+
+
 def fake_agent(routes):
-    def call(method, path, body=None, *, raw=None, timeout=10, limit=0):
+    def call(method, path, body=None, *, raw=None, timeout=10, limit=0, headers=None):
+        HEADERS.append(headers or {})
         key = (method, path)
         if key not in routes:
             return 404, {'ok': False, 'error': 'not found'}
@@ -78,6 +82,40 @@ class ApiTests(unittest.TestCase):
             self.assertTrue(c.get('/v1/compose/storage').json()['ram'])
         self.assertNotIn('extra', sent[0])
         self.assertFalse(sent[0]['restore'])
+
+    def test_files_root_mode(self):
+        sent = []
+        def record(status, reply):
+            def handler(body, raw):
+                sent.append(body)
+                return status, reply
+            return handler
+        token = 'A' * 43
+        routes = {('POST', '/v1/files/root/unlock'): record(200, {'token': token, 'until': 1, 'idle': 900}),
+                  ('POST', '/v1/files/root/lock'): (200, {'ok': True}),
+                  ('GET', '/v1/files/root/status'): (200, {'active': True}),
+                  ('POST', '/v1/files/root/list'): record(200, {'path': 'etc', 'entries': [], 'root': True}),
+                  ('POST', '/v1/files/list'): record(200, {'path': 'etc', 'entries': [], 'root': False}),
+                  ('POST', '/v1/files/root/delete'): (423, {'ok': False, 'locked': True, 'error': 'Root mode is locked.'})}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.post('/v1/files/root/unlock', json={'password': 'pw'}).json()['token'], token)
+            self.assertEqual(sent[-1], {'password': 'pw'})
+            self.assertEqual(c.post('/v1/files/root/unlock', json={}).status_code, 400)
+            # With a token the operation goes to the root helper, the token in a header (not the body).
+            HEADERS.clear()
+            self.assertTrue(c.post('/v1/files/list', json={'path': 'etc', 'root': token}).json()['root'])
+            self.assertEqual(sent[-1], {'path': 'etc'})
+            self.assertEqual(HEADERS[-1], {'X-Valkyrie-Root': token})
+            self.assertFalse(c.post('/v1/files/list', json={'path': 'etc'}).json()['root'])
+            self.assertEqual(HEADERS[-1], {})
+            for bad in ('short', 'x' * 200, 'bad token!', 5):
+                self.assertEqual(c.post('/v1/files/list', json={'path': '', 'root': bad}).status_code, 400, bad)
+            r = c.post('/v1/files/delete', json={'path': 'etc', 'names': ['x'], 'root': token})
+            self.assertEqual(r.status_code, 423)
+            self.assertTrue(c.post('/v1/files/root/status', json={'root': token}).json()['active'])
+            self.assertEqual(HEADERS[-1], {'X-Valkyrie-Root': token})
+            self.assertEqual(c.post('/v1/files/root/lock', json={}).json(), {'ok': True})
 
     def test_terminal_sessions(self):
         sent = []

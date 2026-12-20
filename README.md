@@ -26,6 +26,7 @@ The guides below explain each part in depth, and how to do it by hand.
 | [04 · Console, Docker install, terminal and power](alpine/console/README.md) | HTTPS sign-in, session security, Compose installs on RAM/USB/SSD, reboot restore, terminal, reboot and power-off. |
 | [Virtual machines](alpine/vm/README.md) | QEMU/KVM, Windows, networking modes, browser console. |
 | [06 · Disk management](docs/06-disk-management.md) | The Disks page: safeguards, every operation, preparing an SSD, troubleshooting. |
+| [07 · File manager](docs/07-file-manager.md) | Browsing the whole server, Open as root (password, time limit, safeguards, log), RAM and lbu. |
 | [05 · Operations and troubleshooting](docs/05-operations.md) | Verify services, preserve changes, manage storage, update safely and recover from failures. |
 
 If you do not use the installer, follow the guides in order on a fresh server. The homepage can also run without Docker or Portainer if you only need monitoring. Each guide identifies where to run the commands and has a verification checkpoint.
@@ -57,7 +58,7 @@ These are the reference server's values and appear in the examples. Your server 
 | Apps | [#overview](https://valkyrie.local/#overview) | Auto-discovered web app cards with logos; rename, change logo, port/path or hide ([details](docs/03-homepage-cicd.md#4-customize-app-cards)) |
 | Docker install | [#docker](https://valkyrie.local/#docker) | Compose upload to RAM, USB or SSD with reboot restore ([guide](alpine/console/README.md#5-install-your-first-docker-application)) |
 | Containers | [#containers](https://valkyrie.local/#containers) | Every container: start/stop/restart/pause/kill, live logs, edit all settings (image, command, environment, ports, volumes, network, restart policy, limits, devices, labels), remove ([guide](alpine/console/README.md#9-manage-containers)) |
-| Files | [#files](https://valkyrie.local/#files) | The admin user's home folder: previews, copy/move, drag-and-drop folder uploads, downloads |
+| Files | [#files](https://valkyrie.local/#files) | The whole server as the admin user (opens in the home folder), and **Open as root** with the password: previews, copy/move, drag-and-drop folder uploads, downloads ([guide](docs/07-file-manager.md)) |
 | Disks | [#disks](https://valkyrie.local/#disks) | GPT/MBR tables, partitions (types, names, flags, primary/extended/logical), format, resize, labels, checks, mount (also at boot), SMART health; boot disk protected ([guide](docs/06-disk-management.md)) |
 | Virtual machines | [#vms](https://valkyrie.local/#vms) | QEMU/KVM: ISO upload, browser console, NAT/bridge/routed networking ([guide](alpine/vm/README.md)) |
 | Terminal | Header terminal button | tmux shells as bubun in tabs, reconnectable, full-window at `#terminal/<name>` ([details](alpine/console/README.md#4-terminal)) |

@@ -372,6 +372,45 @@ TICKETS = {}  # one-time download links: ticket -> (path, kind, name, inline, ex
 MEDIA = ("image/", "video/", "audio/")
 
 
+ROOT_TOKEN = _re.compile(r"^[A-Za-z0-9_-]{20,100}$")
+
+
+def root_target(token):
+    """("/v1/files/", {}) normally; the root helper's prefix and header with a root token.
+    The agent checks the token; an invalid one gets 423 (root mode locked)."""
+    if token is None or token == "":
+        return "/v1/files/", {}
+    if not isinstance(token, str) or not ROOT_TOKEN.fullmatch(token):
+        raise ValueError("Invalid root token.")
+    return "/v1/files/root/", {"X-Valkyrie-Root": token}
+
+
+@app.post("/v1/files/root/unlock")
+async def files_root_unlock(request: Request):
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter your password.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/files/root/unlock", {"password": data["password"]}, timeout=20)
+
+
+@app.post("/v1/files/root/lock")
+async def files_root_lock():
+    return await asyncio.to_thread(agent.require, "POST", "/v1/files/root/lock", {}, timeout=10)
+
+
+@app.post("/v1/files/root/status")
+async def files_root_status(request: Request):
+    try:
+        data = await read_json(request, 1024)
+        _, headers = root_target(data.get("root"))
+    except ValueError as exc:
+        return fail(400, str(exc))
+    return await asyncio.to_thread(agent.require, "GET", "/v1/files/root/status", headers=headers, timeout=10)
+
+
 @app.post("/v1/files/{op}")
 async def file_op(op: str, request: Request):
     if op == "ticket":
@@ -380,9 +419,10 @@ async def file_op(op: str, request: Request):
         return fail(404, "Unknown action.")
     try:
         data = await read_json(request, 1 << 20)
+        prefix, headers = root_target(data.pop("root", None))
     except ValueError as exc:
         return fail(400, str(exc))
-    return await asyncio.to_thread(agent.require, "POST", "/v1/files/" + op, data, timeout=600)
+    return await asyncio.to_thread(agent.require, "POST", prefix + op, data, headers=headers, timeout=600)
 
 
 async def file_ticket(request):
@@ -395,7 +435,11 @@ async def file_ticket(request):
     path = data.get("path")
     if not isinstance(path, str):
         return fail(400, "Invalid path.")
-    info = await asyncio.to_thread(agent.require, "POST", "/v1/files/stat", {"path": path})
+    try:
+        prefix, headers = root_target(data.get("root"))
+    except ValueError as exc:
+        return fail(400, str(exc))
+    info = await asyncio.to_thread(agent.require, "POST", prefix + "stat", {"path": path}, headers=headers)
     now = time.monotonic()
     for t, v in list(TICKETS.items()):
         if v[4] < now:
@@ -403,7 +447,8 @@ async def file_ticket(request):
     if len(TICKETS) > 64:
         TICKETS.pop(next(iter(TICKETS)))
     ticket = secrets.token_urlsafe(24)
-    TICKETS[ticket] = (path, info.get("kind"), info.get("name") or "download", bool(data.get("inline")), now + 30)
+    TICKETS[ticket] = (path, info.get("kind"), info.get("name") or "download", bool(data.get("inline")), now + 30,
+                       prefix, headers)
     return {"ticket": ticket}
 
 
@@ -412,10 +457,10 @@ async def file_download(ticket: str = ""):
     entry = TICKETS.pop(ticket, None)
     if not entry or entry[4] < time.monotonic():
         return fail(401, "Download link expired. Try again.")
-    path, kind, name, inline, _ = entry
+    path, kind, name, inline, _, prefix, headers = entry
     op = "zip" if kind == "dir" else "read"
     s = await agent.session()
-    upstream = await s.get("http://agent/v1/files/" + op, params={"path": path})
+    upstream = await s.get("http://agent" + prefix + op, params={"path": path}, headers=headers)
     if upstream.status != 200:
         body = await upstream.read()
         upstream.release()
@@ -445,16 +490,21 @@ async def file_download(ticket: str = ""):
 
 
 @app.put("/v1/files/upload")
-async def file_upload(request: Request, dir: str = "", name: str = "", replace: str = "0", mtime: str = ""):
+async def file_upload(request: Request, dir: str = "", name: str = "", replace: str = "0", mtime: str = "",
+                      root: str = ""):
     length = request.headers.get("content-length", "")
     if not length.isdigit():
         return fail(411, "Length required.")
+    try:
+        prefix, extra = root_target(root)
+    except ValueError as exc:
+        return fail(400, str(exc))
     params = {"dir": dir, "name": name, "replace": "1" if replace == "1" else "0"}
     if mtime.isdigit():
         params["mtime"] = mtime
     s = await agent.session()
-    async with s.put("http://agent/v1/files/upload", params=params, data=request.stream(),
-                     headers={"Content-Length": length, "Content-Type": "application/octet-stream"}) as r:
+    async with s.put("http://agent" + prefix + "upload", params=params, data=request.stream(),
+                     headers={"Content-Length": length, "Content-Type": "application/octet-stream", **extra}) as r:
         try:
             data = await r.json(content_type=None)
         except ValueError:

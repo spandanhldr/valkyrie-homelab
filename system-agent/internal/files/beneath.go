@@ -8,11 +8,14 @@ import (
 	"unsafe"
 )
 
-// openat2(2) with RESOLVE_BENEATH: the kernel refuses any resolution that leaves the
-// home folder, including through "..", absolute symlinks or symlinks pointing outside.
+// openat2(2): every path is resolved by the kernel inside the folder the helper was
+// opened on. With RESOLVE_BENEATH it refuses anything that leaves it (".." or symlinks);
+// with RESOLVE_IN_ROOT (used when that folder is "/") absolute symlinks such as
+// /bin/sh -> /bin/busybox resolve normally. /proc "magic" links are never followed.
 const (
 	sysOpenat2          = 437
 	resolveBeneath      = 0x08
+	resolveInRoot       = 0x10
 	resolveNoMagiclinks = 0x02
 )
 
@@ -22,12 +25,12 @@ type openHow struct {
 	Resolve uint64
 }
 
-func openat2(dirfd int, path string, flags int, mode uint32) (int, error) {
+func openat2(dirfd int, path string, flags int, mode uint32, resolve uint64) (int, error) {
 	p, err := syscall.BytePtrFromString(path)
 	if err != nil {
 		return -1, err
 	}
-	how := openHow{Flags: uint64(flags | syscall.O_CLOEXEC), Mode: uint64(mode), Resolve: resolveBeneath | resolveNoMagiclinks}
+	how := openHow{Flags: uint64(flags | syscall.O_CLOEXEC), Mode: uint64(mode), Resolve: resolve | resolveNoMagiclinks}
 	fd, _, errno := syscall.Syscall6(sysOpenat2, uintptr(dirfd), uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&how)), unsafe.Sizeof(how), 0, 0)
 	if errno != 0 {
 		if errno == syscall.EXDEV {
@@ -39,7 +42,7 @@ func openat2(dirfd int, path string, flags int, mode uint32) (int, error) {
 }
 
 var (
-	ErrOutside = errors.New("That location is outside your home folder.")
+	ErrOutside = errors.New("That location is outside the folders this file manager can open.")
 	ErrName    = errors.New(`Names cannot be empty, "." or "..", or contain / or control characters.`)
 	ErrPath    = errors.New("Invalid path")
 )
@@ -57,7 +60,8 @@ func Name(n string) (string, error) {
 	return n, nil
 }
 
-// Parts splits a home-relative path ("" is home) into validated components.
+// Parts splits a path relative to the helper's top folder ("" is that folder) into
+// validated components.
 func Parts(rel string) ([]string, error) {
 	rel = strings.Trim(rel, "/")
 	if rel == "" {
@@ -80,10 +84,13 @@ func Clean(rel string) (string, error) {
 	return strings.Join(p, "/"), err
 }
 
-// Home is an open handle on the admin's home folder.
+// Home is an open handle on the helper's top folder: "/" for the file manager (the
+// kernel's normal permissions then decide what the account may read or change).
 type Home struct {
-	FD   int
-	Path string
+	FD      int
+	Path    string // absolute path of the top folder
+	HomeRel string // the administrator's home folder, relative to Path ("home/bubun")
+	AsRoot  bool   // the helper runs as root ("Open as root"): system areas are guarded
 }
 
 func OpenHome(path string) (*Home, error) {
@@ -92,6 +99,13 @@ func OpenHome(path string) (*Home, error) {
 		return nil, err
 	}
 	return &Home{FD: fd, Path: path}, nil
+}
+
+func (h *Home) resolve() uint64 {
+	if h.Path == "/" {
+		return resolveInRoot
+	}
+	return resolveBeneath
 }
 
 // Open resolves rel beneath home. rel "" opens home itself.
@@ -103,7 +117,7 @@ func (h *Home) Open(rel string, flags int, mode uint32) (*os.File, error) {
 	if clean == "" {
 		clean = "."
 	}
-	fd, err := openat2(h.FD, clean, flags, mode)
+	fd, err := openat2(h.FD, clean, flags, mode, h.resolve())
 	if err != nil {
 		if errors.Is(err, syscall.ENOENT) {
 			return nil, errors.New("Not found: /" + strings.Trim(rel, "/"))

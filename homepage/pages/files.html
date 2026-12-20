@@ -60,6 +60,12 @@ dialog::backdrop{background:#04080ecc}dialog form{padding:18px;display:grid;gap:
 main{max-width:none;padding:14px 20px}.embedded main{padding:0}
 #app{height:calc(100vh - 76px);height:calc(100dvh - 76px);min-height:430px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#101923}
 .embedded #app{height:100vh;height:100dvh;min-height:0;border:0;border-radius:0}
+.rootbar{display:flex;gap:10px;align-items:center;background:#3a1418;border-bottom:1px solid #8a2f38;color:#ffd6d6;padding:7px 12px;font-size:12.5px}
+.rootbar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;flex:none}.rootbar b{color:#fff}
+.rootbar button{margin-left:auto;background:#5a1e25;border-color:#9a3a44;color:#fff;min-height:26px;padding:2px 10px}
+body.rootmode #app{box-shadow:inset 0 0 0 2px #b23a46}
+#rootDlg form{padding:18px}#rootDlg h2{margin:0 0 8px;font-size:17px}#rootDlg p{margin:0 0 10px;font-size:12.5px;line-height:1.45}
+#rootDlg label{display:grid;gap:5px;font-size:12px;color:var(--muted)}#rootDlg input{width:100%}
 #app .notice{margin:0;border:0;border-bottom:1px solid #57471d;border-radius:0;padding:7px 12px;align-items:center}
 .fm-toolbar,.address-row{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#141f2c;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .fm-toolbar button:not(.icon){background:transparent;border-color:transparent;border-radius:5px;padding:5px 9px;min-height:32px}
@@ -120,8 +126,11 @@ main{max-width:none;padding:14px 20px}.embedded main{padding:0}
 
 </style></head><body><main>
 <div id="app" hidden>
+<div class="rootbar" id="rootBar" role="status" hidden><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+<span><b>Root mode.</b> Changes are made as root, with no permission checks. <span id="rootTime"></span></span>
+<button type="button" id="rootLock">Lock</button></div>
 <div class="notice" id="ramNotice" hidden><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3zm0 6v5m0 3v.5"/></svg>
-<span><b>This folder is stored in RAM.</b> Files here are lost when the server restarts. Keep files you need on a disk (for example the SSD).</span>
+<span id="ramText"><b>This folder is stored in RAM.</b> Files here are lost when the server restarts. Keep files you need on a disk (for example the SSD).</span>
 <button type="button" id="hideNotice" title="Hide">✕</button></div>
 <div class="fm-toolbar" role="toolbar" aria-label="File actions">
   <div class="group"><button id="newFolder" title="New folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm9 3v6m-3-3h6"/></svg>New folder</button>
@@ -149,7 +158,7 @@ main{max-width:none;padding:14px 20px}.embedded main{padding:0}
     <button id="parent" class="icon" title="Up (Alt+Up)" aria-label="Parent folder"><svg viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button>
     <button id="refresh" class="icon" title="Refresh (F5)" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 10A8.5 8.5 0 1 0 20 16M20 4v6h-6"/></svg></button>
   </div>
-  <div class="address-shell"><nav class="crumbs" id="crumbs" aria-label="Folder path"></nav><input id="pathInput" aria-label="Folder path" placeholder="Home-relative folder path" hidden><button class="icon" id="editPath" title="Type a path (Ctrl+L)" aria-label="Edit path"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
+  <div class="address-shell"><nav class="crumbs" id="crumbs" aria-label="Folder path"></nav><input id="pathInput" aria-label="Folder path" placeholder="Folder path, for example /etc or ~/Documents" hidden><button class="icon" id="editPath" title="Type a path (Ctrl+L)" aria-label="Edit path"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></div>
   <button class="icon" id="pinFolder" title="Pin current folder" aria-label="Pin current folder"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg></button>
   <input class="search" id="filter" type="search" placeholder="Filter this folder" aria-label="Filter this folder">
 </div>
@@ -178,6 +187,12 @@ main{max-width:none;padding:14px 20px}.embedded main{padding:0}
 <dialog id="viewer"><header><strong id="vTitle"></strong><button id="vDl"><svg viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg>Download</button>
 <button class="icon" id="vClose"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div class="vbody" id="vBody"></div></dialog>
 <div id="menu" role="menu" hidden></div>
+<dialog id="rootDlg" aria-labelledby="rootTitle"><form id="rootForm"><h2 id="rootTitle">Open as root</h2>
+<p>Root can read and change every file on the server, including system files, and nothing asks for confirmation beyond the usual dialogs. A mistake can stop the server from booting.</p>
+<p class="muted">Root mode ends after 15 minutes without use, after one hour at the latest, or when you choose Lock. Top-level system folders and /proc, /sys and /dev are never changed. Every change is written to the agent log.</p>
+<label>Password of <span id="rootUser">your account</span><input type="password" id="rootPw" autocomplete="current-password" required></label>
+<div class="err" id="rootErr"></div>
+<div class="btns"><button type="button" id="rootCancel">Cancel</button><button type="submit" class="danger" id="rootGo">Open as root</button></div></form></dialog>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="pickFiles" multiple hidden><input type="file" id="pickFolder" webkitdirectory multiple hidden>
 </main>
@@ -186,26 +201,31 @@ const $=id=>document.getElementById(id);
 let connected=false,cwd='',data=null,sel=new Set(),sort={key:'name',dir:1},lastClick=null,uploads=null;
 let trail=[],trailIndex=-1,navSequence=0,homeEntries=[],clipboard=null,pasting=false,viewMode='icons';
 let pins=[],placesOpen=true,infoOpen=window.innerWidth>750;
-let ramHidden=false;
+let ramHidden=false,homeRel=null,diskEntries=[],pinsMigrate=false,legacy=false;
+// Root mode: the token lives only in this page's memory (gone on reload or a new tab).
+let rootToken=null,rootUntil=0,rootTimer=null;
 function applyPrefs(pref={}){
  if(['icons','details','compact'].includes(pref.view))viewMode=pref.view;
  if(typeof pref.places==='boolean')placesOpen=pref.places;
  if(typeof pref.info==='boolean')infoOpen=pref.info;
  if(Array.isArray(pref.pins))pins=pref.pins.filter(p=>typeof p==='string').slice(0,30);
+ pinsMigrate=pins.length>0&&!pref.pinsRoot; // pins used to be relative to the home folder
 }
 // This page runs inside the signed-in dashboard (same origin). Every file operation goes
-// to the Backend API, which asks the system agent's helper running as the administrator.
+// to the Backend API, which asks the system agent's helper running as the administrator,
+// or (in root mode) the root helper. Paths are relative to "/" ("" is the file system root).
 const host=window.parent,PREF_KEY='valkyrie.files.prefs.v1',RAM_KEY='valkyrie.files.ramHidden';
-function saveLayout(){try{localStorage.setItem(PREF_KEY,JSON.stringify({view:viewMode,places:placesOpen,info:infoOpen,pins}));}catch(e){}}
+function saveLayout(){try{localStorage.setItem(PREF_KEY,JSON.stringify({view:viewMode,places:placesOpen,info:infoOpen,pins,pinsRoot:!pinsMigrate}));}catch(e){}}
 function proof(){try{return localStorage.getItem('valkyrie.dashboard.proof.v2')||'';}catch(e){return '';}}
 function sendFile(dir,name,replace,file,onprogress){
  const xhr=new XMLHttpRequest();
  const q=new URLSearchParams({dir,name,replace:replace?'1':'0',mtime:String(file.lastModified||'')});
+ if(rootToken)q.set('root',rootToken);
  const promise=new Promise(resolve=>{
   xhr.open('PUT','/__valkyrie/api/v1/files/upload?'+q);
   xhr.setRequestHeader('X-Valkyrie-Proof',proof());xhr.setRequestHeader('Content-Type','application/octet-stream');
   xhr.upload.onprogress=e=>onprogress?.(e);
-  xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText);}catch(e){}resolve({status:xhr.status,error:d.error});};
+  xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText);}catch(e){}if(xhr.status===423)rootLocked();resolve({status:xhr.status,error:d.error});};
   xhr.onerror=()=>resolve({status:0,error:'Connection failed.'});xhr.onabort=()=>resolve({status:0,error:'Cancelled'});
   xhr.send(file);
  });
@@ -234,6 +254,9 @@ function kind(e){if(e.type==='dir')return 'dir';const x=(e.name.split('.').pop()
  if(['sh','py','js','json','yml','yaml','toml','conf','cfg','ini','md','txt','html','css','env','log','xml','csv'].includes(x))return 'code';return 'file';}
 Object.assign(ICON,{
  home:'<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',
+ root:'<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>',
+ disk:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M11 12h6"/>',
+ usb:'<path d="M8 3h8v6H8zM6 9h12v9a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/>',
  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
  video:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/>',
  audio:'<path d="M9 18V5l11-2v13M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0zm11-2a3 2 0 1 1-6 0 3 2 0 0 1 6 0z"/>',
@@ -241,19 +264,35 @@ Object.assign(ICON,{
  pdf:'<path d="M14 3H6v18h12V7zM14 3v5h5M9 16c3-5 3-7 4-2s-4 0-4 2z"/>',
  sheet:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16m-10-6v12"/>'});
 const svg=n=>`<svg viewBox="0 0 24 24">${ICON[n]}</svg>`;
-async function api(path,body={}){
+async function api(path,body={},asUser=false){
  let r;
+ if(rootToken&&!asUser)body={...body,root:rootToken};
  try{r=await host.authFetch('api/v1/files/'+path.replace('/api/',''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
  catch(e){throw Error('Connection to the server failed.');}
  let d={};try{d=await r.json();}catch(e){}
  if(r.status===401){connected=false;host.location.replace('/');throw Error('Signed out.');}
+ if(r.status===423&&rootToken){rootLocked();throw Error('Root mode has ended. Your last action was not done; open as root again to retry.');}
  if(!r.ok)throw Error(d.error||'File operation failed.');
  return d;
 }
-function hashPath(){try{return decodeURIComponent((host.location.hash.match(/^#files\/(.*)/)||[])[1]||'');}catch(e){return '';}}
-function start(){
+// #files/%2Fetc%2Fssh = /etc/ssh. Older links without the leading "/" were home-relative.
+function hashPath(){try{const m=host.location.hash.match(/^#files\/(.+)/);if(!m)return null;const p=decodeURIComponent(m[1]);
+ return p.startsWith('/')?p.replace(/^\/+|\/+$/g,''):join(homeRel||'',p);}catch(e){return null;}}
+async function learnHome(){
+ if(homeRel!==null)return;
+ const d=await api('/api/list',{path:''},true);homeRel=d.home||'';
+ // An agent from before the whole-file-system version lists the home folder at "" and
+ // reports it as an absolute path: keep to the home folder until core is updated.
+ if(homeRel.startsWith('/')){legacy=true;homeRel='';toast('Browsing the whole server and Open as root need the latest core update on the server (see the console guide).');return;}
+ if(pinsMigrate){pins=pins.map(p=>join(homeRel,p));pinsMigrate=false;saveLayout();}
+ api('/api/list',{path:'mnt'},true).then(m=>{diskEntries=m.entries.filter(e=>e.type==='dir');renderPlaces();}).catch(()=>{});
+}
+function goHome(){return open_(homeRel||'');}
+async function start(){
  $('app').hidden=false;applyLayout();
- open_(hashPath()).then(ok=>{if(!ok&&connected)open_('');});
+ try{await learnHome();}catch(e){toast(e.message);return;}
+ const h=hashPath();
+ if(h===null||!(await open_(h)))if(connected)await goHome();
 }
 async function open_(path,mode='push',index=-1){
  const seq=++navSequence;
@@ -265,24 +304,24 @@ async function open_(path,mode='push',index=-1){
  else if(mode==='push'&&(trailIndex<0||trail[trailIndex]!==cwd)){trail=trail.slice(0,trailIndex+1);trail.push(cwd);if(trail.length>100)trail.shift();trailIndex=trail.length-1;}
  if(changed){sel.clear();lastClick=null;$('filter').value='';}
  else {const names=new Set(data.entries.map(e=>e.name));sel=new Set([...sel].filter(n=>names.has(n)));}
- if(!cwd)homeEntries=data.entries;
- else if(!homeEntries.length){api('/api/list',{path:''}).then(d=>{if(connected){homeEntries=d.entries;renderPlaces();}}).catch(()=>{});}
- try{host.history.replaceState(null,'','#files'+(cwd?'/'+encodeURIComponent(cwd):''));}catch(e){}
+ if(cwd===homeRel)homeEntries=data.entries;
+ else if(!homeEntries.length&&homeRel!==null){api('/api/list',{path:homeRel}).then(d=>{if(connected){homeEntries=d.entries;renderPlaces();}}).catch(()=>{});}
+ try{host.history.replaceState(null,'','#files/'+encodeURIComponent('/'+cwd));}catch(e){}
  editAddress(false);render();if(changed)$('table').scrollTop=0;return true;
 }
 function refresh(){return connected?open_(cwd,'refresh'):Promise.resolve(false);}
 function navigateHistory(delta){const index=trailIndex+delta;if(index>=0&&index<trail.length)open_(trail[index],'history',index);}
 function goParent(){if(cwd)open_(cwd.split('/').slice(0,-1).join('/'));}
-function editAddress(on){$('pathInput').hidden=!on;$('crumbs').hidden=on;if(on){$('pathInput').value=join(data?.home||'',cwd);if(data?.home?.startsWith('/'))$('pathInput').value='/'+$('pathInput').value.replace(/^\/+/, '');$('pathInput').focus();$('pathInput').select();}}
-function parseAddress(raw,home){
- const value=raw.trim().replace(/\/+$/,'');
- if(!value||value===home||value==='~')return '';
- if(value.startsWith(home+'/'))return value.slice(home.length+1);
- if(value.startsWith('~/'))return value.slice(2);
- if(value.startsWith('/'))throw Error('Only folders within your home directory are available.');
- return value;
+function editAddress(on){$('pathInput').hidden=!on;$('crumbs').hidden=on;if(on){$('pathInput').value='/'+cwd;$('pathInput').focus();$('pathInput').select();}}
+// "/etc/ssh" absolute, "~" or "~/x" in the home folder, anything else relative to this folder.
+function parseAddress(raw){
+ const value=raw.trim();
+ if(value==='~'||value.startsWith('~/'))return join(homeRel,value.slice(2));
+ const base=value.startsWith('/')?[]:(cwd?cwd.split('/'):[]);
+ for(const part of value.split('/')){if(!part||part==='.')continue;if(part==='..')base.pop();else base.push(part);}
+ return base.join('/');
 }
-$('pathInput').onkeydown=async ev=>{if(ev.key==='Enter'){ev.preventDefault();try{await open_(parseAddress($('pathInput').value,data.home));}catch(e){toast(e.message);}}else if(ev.key==='Escape'){ev.preventDefault();editAddress(false);}};
+$('pathInput').onkeydown=async ev=>{if(ev.key==='Enter'){ev.preventDefault();try{await open_(parseAddress($('pathInput').value));}catch(e){toast(e.message);}}else if(ev.key==='Escape'){ev.preventDefault();editAddress(false);}};
 $('editPath').onclick=()=>editAddress($('pathInput').hidden);
 $('back').onclick=()=>navigateHistory(-1);$('forward').onclick=()=>navigateHistory(1);$('parent').onclick=goParent;
 function applyLayout(){
@@ -295,22 +334,30 @@ $('infoToggle').onclick=()=>{infoOpen=!infoOpen;applyLayout();saveLayout();};
 for(const b of document.querySelectorAll('button[data-view]'))b.onclick=()=>{viewMode=b.dataset.view;applyLayout();saveLayout();};
 function place(label,path,icon,sub=false){
  const b=el('button','place'+(sub?' place-sub':'')+(path===cwd?' active':''));
- b.innerHTML=svg(icon);b.append(el('span',null,label));b.title=path?'Home / '+path:'Home';b.onclick=()=>open_(path);dropTarget(b,path);return b;
+ b.innerHTML=svg(icon);b.append(el('span',null,label));b.title='/'+path;b.onclick=()=>open_(path);dropTarget(b,path);
+ b.oncontextmenu=ev=>{ev.preventDefault();placeMenu(ev.clientX,ev.clientY,path);};return b;
 }
 function renderPlaces(){
- const n=$('places');n.replaceChildren(place('Home','','home'));
+ if(homeRel===null)return;
+ const n=$('places');n.replaceChildren(place('Home',homeRel,'home'));
  const roots=homeEntries.filter(e=>e.type==='dir'&&!e.link&&($('showHidden').checked||!e.name.startsWith('.'))).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
- for(const e of roots)n.append(place(e.name,e.name,'dir',true));
+ for(const e of roots)n.append(place(e.name,join(homeRel,e.name),'dir',true));
+ if(!legacy){
+  n.append(place('File system','','root'));
+  for(const e of diskEntries)n.append(place(e.name,join('mnt',e.name),'disk'));
+  n.append(place('Boot USB','media/usb','usb'));
+ }
  const p=$('pins');p.replaceChildren();for(const path of pins)p.append(place(path.split('/').at(-1),path,'star'));
  if(!pins.length)p.append(el('p','place-empty','Pin a folder using the star.'));
- $('pinFolder').disabled=!cwd;$('pinFolder').title=pins.includes(cwd)?'Unpin this folder':'Pin this folder';$('pinFolder').setAttribute('aria-pressed',String(pins.includes(cwd)));
+ $('pinFolder').disabled=!cwd||cwd===homeRel;$('pinFolder').title=pins.includes(cwd)?'Unpin this folder':'Pin this folder';$('pinFolder').setAttribute('aria-pressed',String(pins.includes(cwd)));
 }
 $('pinFolder').onclick=()=>{if(!cwd)return;if(pins.includes(cwd))pins=pins.filter(p=>p!==cwd);else if(pins.length<30)pins.push(cwd);else return toast('You can pin up to 30 folders.');saveLayout();renderPlaces();};
 function crumbs(){
  const c=$('crumbs');c.replaceChildren();const segs=cwd?cwd.split('/'):[];
  const add=(label,path,icon)=>{const b=el('button');b.innerHTML=icon?svg('dir'):'';b.append(label);b.onclick=()=>open_(path);dropTarget(b,path);c.append(b);};
- add('Home','',true);segs.forEach((s,i)=>{c.append(el('span','sep','›'));add(s,segs.slice(0,i+1).join('/'));});
+ if(legacy)add('Home','',true);else add('/','',true);segs.forEach((s,i)=>{if(i)c.append(el('span','sep','›'));add(s,segs.slice(0,i+1).join('/'));});
 }
+function title(p){return p===homeRel?'Home':p?p.split('/').at(-1):'File system';}
 function visible(){
  const q=$('filter').value.trim().toLowerCase(),hidden=$('showHidden').checked;
  return data.entries.filter(e=>(hidden||!e.name.startsWith('.'))&&(!q||e.name.toLowerCase().includes(q)))
@@ -320,7 +367,7 @@ function render(){
  if(!data)return;
  crumbs();renderPlaces();const list=visible(),rows=$('rows');rows.replaceChildren();
  const visibleNames=new Set(list.map(e=>e.name));sel=new Set([...sel].filter(n=>visibleNames.has(n)));
- $('folderTitle').textContent=cwd?cwd.split('/').at(-1):'Home';
+ $('folderTitle').textContent=title(cwd);
  $('back').disabled=trailIndex<=0;$('forward').disabled=trailIndex>=trail.length-1;$('parent').disabled=!cwd;
  $('sortChoice').value=sort.key+':'+sort.dir;
  for(const b of document.querySelectorAll('[data-sort]'))b.querySelector('span').textContent=b.dataset.sort===sort.key?(sort.dir>0?'↑':'↓'):'';
@@ -331,6 +378,8 @@ function render(){
  const dirs=list.filter(e=>e.type==='dir').length;$('countInfo').textContent=`${dirs} folder${dirs===1?'':'s'}, ${list.length-dirs} file${list.length-dirs===1?'':'s'}`;
  const s=data.storage,used=s.total-s.free;$('space').replaceChildren(el('span',null,`${bytes(s.free)} free of ${bytes(s.total)}${s.ram?' (RAM)':''}`));
  const m=el('i'),b=el('b');b.style.width=(s.total?used/s.total*100:0)+'%';m.append(b);$('space').prepend(m);
+ const inHome=homeRel&&(cwd===homeRel||cwd.startsWith(homeRel+'/'));
+ $('ramText').replaceChildren(el('b',null,'This folder is stored in RAM. '),inHome?'Files here are lost when the server restarts. Keep files you need on a disk (for example the SSD).':'Changes here are lost when the server restarts unless they are saved to the boot USB (doas lbu commit saves /etc and other included paths). Keep data on a disk.');
  $('ramNotice').hidden=!s.ram||ramHidden;
  for(const id of ['upFiles','upFolder','newFolder'])$(id).disabled=!data.writable;
  updateSel();
@@ -377,11 +426,12 @@ function updateSel(){
 function renderInfo(){
  const box=$('info');box.replaceChildren();const selected=data.entries.filter(e=>sel.has(e.name));
  const e=selected.length===1?selected[0]:null,hero=el('div','hero'),ic=el('span','fi '+(e?kind(e):'dir'));ic.innerHTML=svg(e?kind(e):'dir');
- hero.append(ic,el('strong',null,e?e.name:selected.length?selected.length+' items selected':cwd?cwd.split('/').at(-1):'Home'),el('span','muted',e?(e.link?'Symbolic link':e.type==='dir'?'Folder':e.type==='file'?'File':'Special item'):selected.length?'Multiple items':'Current folder'));box.append(hero);
+ hero.append(ic,el('strong',null,e?e.name:selected.length?selected.length+' items selected':title(cwd)),el('span','muted',e?(e.link?'Symbolic link':e.type==='dir'?'Folder':e.type==='file'?'File':'Special item'):selected.length?'Multiple items':'Current folder'));box.append(hero);
  const list=el('dl');const prop=(k,v)=>{list.append(el('dt',null,k),el('dd',null,v));};
  if(e){prop('Size',e.type==='file'?bytes(e.size):'—');prop('Modified',when(e.mtime));prop('Permissions',e.mode);}
  else if(selected.length){prop('File size',bytes(selected.reduce((n,e)=>n+(e.size||0),0)));}else{prop('Items',String(data.entries.length));prop('Access',data.writable?'Read/write':'Read only');}
- prop('Location','Home'+(cwd?' / '+cwd:''));
+ prop('Location','/'+cwd);
+ if(data.root)prop('Acting as','root');
  prop('Storage',data.storage.ram?'RAM':data.storage.fstype||'Disk');
  box.append(list);
  if(e){const actions=el('div','info-actions');const open=el('button','primary',e.type==='dir'?'Open folder':'Preview');open.onclick=()=>activate(e);const dl=el('button',null,'Download');dl.onclick=()=>download(e.name);actions.append(open,dl);box.append(actions);}
@@ -403,12 +453,22 @@ function menuAt(x,y,e){
  const menu=$('menu');menu.replaceChildren();
  function item(label,key,fn,disabled=false){const b=el('button',null,label);b.type='button';b.setAttribute('role','menuitem');if(key)b.append(el('small',null,key));b.disabled=disabled;b.onclick=()=>{closeMenu();fn();};menu.append(b);}
  function line(){menu.append(el('hr'));}
- if(e&&sel.size===1){item(e.type==='dir'?'Open':'Preview','Enter',()=>activate(e));line();}
+ if(e&&sel.size===1){item(e.type==='dir'?'Open':'Preview','Enter',()=>activate(e));
+  if(e.type==='dir'&&!rootToken&&!legacy)item('Open as root','',()=>askRoot(join(cwd,e.name)));line();}
  if(sel.size&&e){item('Cut','Ctrl+X',()=>capture('move'),!data.writable);item('Copy','Ctrl+C',()=>capture('copy'));}
  item('Paste','Ctrl+V',paste,$('pasteSel').disabled);line();
  if(e&&sel.size){item('Rename','F2',()=>renameItem(e.name),sel.size!==1||!data.writable);item('Download','',()=>$('dlSel').click());item('Delete','Del',()=>removeItems([...sel]),!data.writable);item('Properties','',()=>{infoOpen=true;applyLayout();saveLayout();});}
  else{item('Select all','Ctrl+A',()=>{visible().forEach(e=>sel.add(e.name));syncSel();},!visible().length);item('New folder','',()=>$('newFolder').click(),!data.writable);item('Upload files','',()=>$('upFiles').click(),!data.writable);item('Upload folder','',()=>$('upFolder').click(),!data.writable);item('Refresh','F5',refresh);}
+ if(rootToken){line();item('Leave root mode','',lockRoot);}
+ else if(!e&&!legacy){line();item('Open this folder as root','',()=>askRoot(cwd));}
  menu.hidden=false;menu.style.left=Math.max(5,Math.min(x,innerWidth-menu.offsetWidth-5))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-menu.offsetHeight-5))+'px';menu.querySelector('button:not(:disabled)')?.focus();
+}
+function placeMenu(x,y,path){
+ const menu=$('menu');menu.replaceChildren();
+ const b=(label,fn)=>{const x=el('button',null,label);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeMenu();fn();};menu.append(x);};
+ b('Open',()=>open_(path));
+ if(rootToken)b('Leave root mode',lockRoot);else if(!legacy)b('Open as root',()=>askRoot(path));
+ menu.hidden=false;menu.style.left=Math.max(5,Math.min(x,innerWidth-menu.offsetWidth-5))+'px';menu.style.top=Math.max(5,Math.min(y,innerHeight-menu.offsetHeight-5))+'px';menu.querySelector('button')?.focus();
 }
 $('table').oncontextmenu=ev=>{if(ev.target.closest('.item'))return;ev.preventDefault();sel.clear();syncSel();menuAt(ev.clientX,ev.clientY,null);};
 $('table').onclick=ev=>{if(!ev.target.closest('.item,.head')){sel.clear();syncSel();}};
@@ -420,6 +480,44 @@ for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{sort=sort
 $('sortChoice').onchange=()=>{const [key,dir]=$('sortChoice').value.split(':');sort={key,dir:Number(dir)};render();};
 $('filter').oninput=render;$('showHidden').onchange=render;$('refresh').onclick=refresh;
 $('hideNotice').onclick=()=>{$('ramNotice').hidden=true;ramHidden=true;try{sessionStorage.setItem(RAM_KEY,'1');}catch(e){}};
+
+/* ---- root mode ("Open as root") ---- */
+let rootTarget='';
+function askRoot(path){
+ rootTarget=path;$('rootErr').textContent='';$('rootPw').value='';$('rootGo').disabled=false;
+ $('rootUser').textContent=homeRel?homeRel.split('/').at(-1):'your account';
+ $('rootTitle').textContent='Open /'+path+' as root';$('rootDlg').showModal();$('rootPw').focus();
+}
+$('rootCancel').onclick=()=>$('rootDlg').close();$('rootDlg').onclose=()=>{$('rootPw').value='';};
+$('rootForm').onsubmit=async ev=>{
+ ev.preventDefault();const password=$('rootPw').value;if(!password){$('rootErr').textContent='Enter your password.';return;}
+ $('rootPw').value='';$('rootGo').disabled=true;$('rootErr').textContent='Checking password…';
+ let r,d={};
+ try{r=await host.authFetch('api/v1/files/root/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});d=await r.json().catch(()=>({}));}
+ catch(e){$('rootErr').textContent='Connection to the server failed.';$('rootGo').disabled=false;return;}
+ if(r.status===401){host.location.replace('/');return;}
+ if(!r.ok||!d.token){$('rootErr').textContent=d.error||('The server answered '+r.status+'.');$('rootGo').disabled=false;$('rootPw').focus();return;}
+ rootToken=d.token;rootUntil=d.until||0;$('rootDlg').close();rootState();
+ clearInterval(rootTimer);rootTimer=setInterval(rootCheck,30000);
+ if(!(await open_(rootTarget,cwd===rootTarget?'refresh':'push')))refresh();
+};
+function rootState(){
+ const on=!!rootToken;$('rootBar').hidden=!on;document.body.classList.toggle('rootmode',on);
+ if(on){const end=new Date(rootUntil*1000);$('rootTime').textContent='Locks after 15 minutes without use, and at '+end.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' at the latest.';}
+}
+function rootLocked(){if(!rootToken)return;rootToken=null;clearInterval(rootTimer);rootState();toast('Root mode ended. You are back to your own account.');refresh();}
+async function rootCheck(){
+ if(!rootToken)return;
+ try{const r=await host.authFetch('api/v1/files/root/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({root:rootToken})});
+  const d=await r.json().catch(()=>({}));if(r.ok&&!d.active)rootLocked();}catch(e){}
+}
+async function lockRoot(){
+ if(!rootToken)return;
+ try{await host.authFetch('api/v1/files/root/lock',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});}catch(e){}
+ rootLocked();
+}
+$('rootLock').onclick=lockRoot;
+window.addEventListener('pagehide',()=>{if(rootToken){try{host.authFetch('api/v1/files/root/lock',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true});}catch(e){}}});
 
 /* ---- actions ---- */
 function activate(e){if(e.type==='dir')open_(join(cwd,e.name));else view(e);}
@@ -467,7 +565,7 @@ function dropTarget(node,path){
 
 /* ---- uploads (files and folders) ---- */
 let depth=0;
-document.addEventListener('dragenter',ev=>{if(!$('app').hidden&&ev.dataTransfer.types.includes('Files')){depth++;$('dropzone').hidden=false;$('dropTarget').textContent='into '+(cwd?'Home / '+cwd.split('/').join(' / '):'Home');}});
+document.addEventListener('dragenter',ev=>{if(!$('app').hidden&&ev.dataTransfer.types.includes('Files')){depth++;$('dropzone').hidden=false;$('dropTarget').textContent='into /'+cwd;}});
 document.addEventListener('dragleave',ev=>{if(ev.dataTransfer.types.includes('Files')&&--depth<=0){depth=0;$('dropzone').hidden=true;}});
 document.addEventListener('dragover',ev=>{if(ev.dataTransfer.types.includes('Files'))ev.preventDefault();});
 document.addEventListener('drop',async ev=>{if(!ev.dataTransfer.types.includes('Files'))return;ev.preventDefault();depth=0;$('dropzone').hidden=true;
@@ -542,5 +640,5 @@ document.addEventListener('keydown',ev=>{
 try{applyPrefs(JSON.parse(localStorage.getItem(PREF_KEY)||'{}'));}catch(e){}
 try{ramHidden=sessionStorage.getItem(RAM_KEY)==='1';}catch(e){}
 connected=typeof host.authFetch==='function';
-if(connected)start();else document.body.textContent='Open Files from the Valkyrie dashboard.';
+let startup=null;if(connected)startup=start();else document.body.textContent='Open Files from the Valkyrie dashboard.';
 </script></body></html>

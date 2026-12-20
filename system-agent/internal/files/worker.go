@@ -17,6 +17,7 @@ import (
 	"os/user"
 	"path"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -54,7 +55,41 @@ type request struct {
 	Dest  string   `json:"dest"`
 }
 
-// Handler serves the worker's operations. It runs as the administrator account.
+// System areas the root helper never changes: the kernel's pseudo file systems, and the
+// top-level folders of "/" themselves (their contents are allowed).
+var pseudo = map[string]bool{"proc": true, "sys": true, "dev": true}
+
+var ErrSystem = errors.New("Valkyrie does not change this in root mode: it is a top-level system folder or part of /proc, /sys or /dev.")
+
+func top(rel string) string {
+	p, _ := Parts(rel)
+	if len(p) == 0 {
+		return ""
+	}
+	return p[0]
+}
+
+// guard refuses root-mode changes to system areas. writes lists the folders written into;
+// parents lists folders whose entries are deleted, renamed or moved away.
+func (h *Home) guard(writes, parents []string) error {
+	if !h.AsRoot {
+		return nil
+	}
+	for _, w := range append(append([]string{}, writes...), parents...) {
+		if pseudo[top(w)] {
+			return ErrSystem
+		}
+	}
+	for _, p := range parents {
+		if c, _ := Clean(p); c == "" {
+			return ErrSystem
+		}
+	}
+	return nil
+}
+
+// Handler serves the worker's operations. It runs as the administrator account, or as
+// root for "Open as root".
 func (h *Home) Handler(account string) http.Handler {
 	mux := http.NewServeMux()
 	op := func(name string, fn func(r request) (any, error)) {
@@ -78,11 +113,36 @@ func (h *Home) Handler(account string) http.Handler {
 		})
 	}
 	op("list", func(r request) (any, error) { return h.List(r.Path) })
-	op("mkdir", func(r request) (any, error) { return nil, h.Mkdir(r.Path, r.Name) })
-	op("rename", func(r request) (any, error) { return nil, h.Rename(r.Path, r.Name, r.New) })
-	op("delete", func(r request) (any, error) { return nil, h.Delete(r.Path, r.Names) })
-	op("move", func(r request) (any, error) { return nil, h.Move(r.Path, r.Names, r.Dest) })
-	op("copy", func(r request) (any, error) { return nil, h.Copy(r.Path, r.Names, r.Dest) })
+	op("mkdir", func(r request) (any, error) {
+		if err := h.guard([]string{r.Path + "/" + r.Name}, nil); err != nil {
+			return nil, err
+		}
+		return nil, h.Mkdir(r.Path, r.Name)
+	})
+	op("rename", func(r request) (any, error) {
+		if err := h.guard(nil, []string{r.Path}); err != nil {
+			return nil, err
+		}
+		return nil, h.Rename(r.Path, r.Name, r.New)
+	})
+	op("delete", func(r request) (any, error) {
+		if err := h.guard(nil, []string{r.Path}); err != nil {
+			return nil, err
+		}
+		return nil, h.Delete(r.Path, r.Names)
+	})
+	op("move", func(r request) (any, error) {
+		if err := h.guard([]string{r.Dest}, []string{r.Path}); err != nil {
+			return nil, err
+		}
+		return nil, h.Move(r.Path, r.Names, r.Dest)
+	})
+	op("copy", func(r request) (any, error) {
+		if err := h.guard([]string{r.Dest}, nil); err != nil {
+			return nil, err
+		}
+		return nil, h.Copy(r.Path, r.Names, r.Dest)
+	})
 	op("exists", func(r request) (any, error) {
 		e, err := h.Exists(r.Path, r.Names)
 		return map[string]any{"existing": e}, err
@@ -112,8 +172,8 @@ func (h *Home) Handler(account string) http.Handler {
 			return
 		}
 		name := path.Base("/" + rel)
-		if rel == "" {
-			name = "home"
+		if name == "/" || name == "" {
+			name = "filesystem"
 		}
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + ".zip"}))
@@ -126,6 +186,10 @@ func (h *Home) Handler(account string) http.Handler {
 			reply(w, 411, map[string]any{"ok": false, "error": "Length required"})
 			return
 		}
+		if err := h.guard([]string{q.Get("dir") + "/" + q.Get("name")}, nil); err != nil {
+			fail(w, err, account)
+			return
+		}
 		if err := h.Upload(q.Get("dir"), q.Get("name"), req.ContentLength, q.Get("replace") == "1", mtime, req.Body); err != nil {
 			fail(w, err, account)
 			return
@@ -135,25 +199,33 @@ func (h *Home) Handler(account string) http.Handler {
 	return mux
 }
 
-// RunWorker is the entry point of `valkyrie-agent files-worker` (fd 3 = listening socket).
-func RunWorker() {
-	if os.Geteuid() == 0 {
-		log.Fatal("files worker must not run as root")
+// RunWorker is the entry point of `valkyrie-agent files-worker` (as the administrator) and
+// `valkyrie-agent files-worker-root` (as root, only while root mode is unlocked).
+// fd 3 is the listening socket; VALKYRIE_FILES_HOME names the administrator's home.
+func RunWorker(asRoot bool) {
+	if (os.Geteuid() == 0) != asRoot {
+		log.Fatal("files worker started with the wrong user")
 	}
-	home, err := os.UserHomeDir()
+	home := os.Getenv("VALKYRIE_FILES_HOME")
+	if !path.IsAbs(home) {
+		log.Fatal("VALKYRIE_FILES_HOME must be an absolute path")
+	}
+	h, err := OpenHome("/")
 	if err != nil {
 		log.Fatal(err)
 	}
-	h, err := OpenHome(home)
-	if err != nil {
-		log.Fatal(err)
-	}
+	h.HomeRel = strings.Trim(path.Clean(home), "/")
+	h.AsRoot = asRoot
 	ln, err := net.FileListener(os.NewFile(3, "listener"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	syscall.Umask(0o022)
-	srv := &http.Server{Handler: h.Handler(os.Getenv("USER")), ReadHeaderTimeout: 5 * time.Second}
+	account := os.Getenv("USER")
+	if asRoot {
+		account = "root"
+	}
+	srv := &http.Server{Handler: h.Handler(account), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.Serve(ln))
 }
 
@@ -164,6 +236,7 @@ type Manager struct {
 	Account string
 	Socket  string // private socket inside a root-only folder
 	Exe     string
+	AsRoot  bool // run the helper as root (Open as root)
 
 	mu    sync.Mutex
 	cmd   *exec.Cmd
@@ -174,6 +247,13 @@ type Manager struct {
 func NewManager(account string) *Manager {
 	exe, _ := os.Executable()
 	return &Manager{Account: account, Socket: "/run/valkyrie-agent/private/files.sock", Exe: exe}
+}
+
+// NewRootManager starts its helper as root; the agent only forwards to it while root
+// mode is unlocked.
+func NewRootManager(account string) *Manager {
+	exe, _ := os.Executable()
+	return &Manager{Account: account, Socket: "/run/valkyrie-agent/private/files-root.sock", Exe: exe, AsRoot: true}
 }
 
 func (m *Manager) start() error {
@@ -187,7 +267,7 @@ func (m *Manager) start() error {
 	uid, _ := strconv.Atoi(u.Uid)
 	gid, _ := strconv.Atoi(u.Gid)
 	if uid == 0 {
-		return errors.New("the file manager never runs as root")
+		return errors.New("the administrator account must not be root")
 	}
 	groups := []uint32{}
 	if ids, err := u.GroupIds(); err == nil {
@@ -214,10 +294,18 @@ func (m *Manager) start() error {
 	defer f.Close()
 	cmd := exec.Command(m.Exe, "files-worker")
 	cmd.Dir = u.HomeDir
-	cmd.Env = []string{"HOME=" + u.HomeDir, "USER=" + m.Account, "LOGNAME=" + m.Account, "PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
+	cmd.Env = []string{"HOME=" + u.HomeDir, "USER=" + m.Account, "LOGNAME=" + m.Account, "PATH=/usr/bin:/bin", "LANG=C.UTF-8", "VALKYRIE_FILES_HOME=" + u.HomeDir}
 	cmd.ExtraFiles = []*os.File{f}
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: groups}, Pdeathsig: syscall.SIGTERM}
+	if m.AsRoot {
+		cmd = exec.Command(m.Exe, "files-worker-root")
+		cmd.Dir = "/"
+		cmd.Env = []string{"HOME=/root", "USER=root", "LOGNAME=root", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8", "VALKYRIE_FILES_HOME=" + u.HomeDir}
+		cmd.ExtraFiles = []*os.File{f}
+		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}

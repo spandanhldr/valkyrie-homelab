@@ -20,14 +20,14 @@ class _Unix(http.client.HTTPConnection):
         self.sock.connect(settings.AGENT_SOCKET)
 
 
-def call(method, path, body=None, *, raw=None, timeout=10, limit=8 << 20):
+def call(method, path, body=None, *, raw=None, timeout=10, limit=8 << 20, headers=None):
     """Return (status, data). body is JSON-encoded; raw is sent as-is. Raises OSError when
     the agent is unreachable and ValueError for a malformed reply."""
     if not path.startswith(("/v1/", "/internal/")):
         raise ValueError("Invalid agent path")
     conn = _Unix("localhost", timeout=timeout)
     try:
-        headers = {}
+        headers = dict(headers or {})
         payload = raw
         if body is not None:
             payload = json.dumps(body).encode()
