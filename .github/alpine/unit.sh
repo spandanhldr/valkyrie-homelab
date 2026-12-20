@@ -11,6 +11,7 @@ test -n "$core" && test -n "$disk"
 echo "--- apk add (as alpine/*/setup.sh do)"
 apk add --no-cache $core $disk py3-django nginx samba samba-common-tools \
     go build-base py3-httpx shellcheck >/dev/null
+apk search -q "qemu-*" | sort | tr "\n" " "; echo
 echo "Alpine $(cat /etc/alpine-release) · $(go version) · $(python3 --version) · Django $(python3 -c 'import django; print(django.get_version())')"
 python3 -IB -c "import fastapi, uvicorn, psutil, aiohttp, websockets, django, httpx"
 
