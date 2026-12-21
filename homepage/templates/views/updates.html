@@ -17,7 +17,21 @@
 #upView .banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;border-radius:12px;padding:11px 14px;font-size:13px;line-height:1.45}
 #upView .banner>span{flex:1;min-width:220px}#upView .banner.warn{border:1px solid #5a4a28;background:#221d12;color:#f4dca0}
 #upView .banner.run{border:1px solid #2c4f6e;background:#111f2e;color:#cfe4f7}#upView .banner.bad{border:1px solid #5a3328;background:#24140f;color:#ffc8b4}
-#upView .spin{width:14px;height:14px;border:2px solid #3a5a78;border-top-color:#9fd0ff;border-radius:50%;animation:upspin 1s linear infinite;flex:none}@keyframes upspin{to{transform:rotate(360deg)}}
+#upView .prog{margin:18px auto 4px;max-width:620px;background:linear-gradient(180deg,#132236,#0f1a28);border:1px solid #2c4f6e;border-radius:16px;padding:22px 24px 18px;display:grid;justify-items:center;gap:12px;text-align:center;box-shadow:0 10px 30px #0006}
+#upView .ring{width:56px;height:56px;display:block}#upView .ring circle{fill:none;stroke-width:5}#upView .ring .t{stroke:#1d3349}
+#upView .ring .a{stroke:#73c8fa;stroke-linecap:round;stroke-dasharray:60 200;transform-origin:50% 50%;animation:upspin 1.1s linear infinite}
+@keyframes upspin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#upView .ring .a{animation-duration:3s}}
+#upView .prog h3{margin:0;font-size:17px;letter-spacing:-.01em;color:#e7edf7}
+#upView .prog .psub{font-size:12.5px;color:#9fb3c8;min-height:18px}
+#upView .bar{width:100%;height:8px;border-radius:8px;background:#1a2a3c;overflow:hidden}
+#upView .bar i{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,#3f8fd0,#73c8fa);transition:width .6s ease}
+#upView .bar.busy i{width:35%!important;animation:upslide 1.4s ease-in-out infinite}@keyframes upslide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+#upView .steps{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px;text-align:left;width:100%;max-width:420px}
+#upView .steps li{display:flex;align-items:center;gap:9px;font-size:12.5px;color:#6f8296}
+#upView .steps li::before{content:"";width:16px;height:16px;border-radius:50%;border:2px solid #2b3d52;flex:none;box-sizing:border-box}
+#upView .steps li.done{color:#9fb3c8}#upView .steps li.done::before{border-color:#69d3a0;background:#69d3a0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%230b111b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+#upView .steps li.now{color:#e7edf7;font-weight:600}#upView .steps li.now::before{border-color:#73c8fa;border-top-color:transparent;animation:upspin .9s linear infinite}
+#upView .prog details.out{width:100%;text-align:left;margin-top:2px}
 #upView h3.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;margin:24px 0 8px;display:flex;align-items:center;gap:8px}
 #upView h3.sec span{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted);font-size:12px}
 #upView .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px}
@@ -111,16 +125,41 @@ function ago(t){if(!t)return 'never';const s=Math.max(0,Date.now()/1000-t);if(s<
 async function load(){
   try{st=await api('updates');}catch(e){$('upBanners').replaceChildren(mk('div','banner bad',e.message));return;}
   render();clearTimeout(timer);if(open)timer=setTimeout(load,st.running?2000:15000);}
+// Progress while checking or installing: the steps the agent reports, and for installing a
+// bar from apk's own "(3/9) Upgrading busybox" lines.
+const STEPS=[[/package index/i,'Download the package index'],[/looking for/i,'Look for updates'],[/security database/i,'Check Alpine\'s security database'],
+  [/^installing/i,'Install the updates'],[/cache/i,'Clean the package cache on the USB'],[/lbu|saving/i,'Save the configuration (lbu commit)']];
+let outOpen=false;
+function outputBox(){const d=mk('details','out'),pre=mk('pre',null,st.output);d.open=outOpen;d.ontoggle=()=>{outOpen=d.open;if(d.open)pre.scrollTop=pre.scrollHeight;};
+  d.append(mk('summary',null,outOpen?'Hide output':'Show output'),pre);if(outOpen)requestAnimationFrame(()=>{pre.scrollTop=pre.scrollHeight;});return d;}
+function progress(){
+  const phase=st.phase||'Starting',out=st.output||'',installing=/== Installing/.test(out);
+  const now=Math.max(0,STEPS.findIndex(([re])=>re.test(phase)));
+  const steps=installing?STEPS:STEPS.slice(0,3);
+  const box=mk('div','prog'),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 56 56');svg.setAttribute('class','ring');svg.setAttribute('aria-hidden','true');
+  for(const c of ['t','a']){const e=document.createElementNS(ns,'circle');e.setAttribute('cx','28');e.setAttribute('cy','28');e.setAttribute('r','24');e.setAttribute('class',c);svg.append(e);}
+  box.setAttribute('role','status');box.setAttribute('aria-live','polite');
+  const bar=mk('div','bar'),fill=mk('i');bar.append(fill);let sub='';
+  if(installing&&/^installing/i.test(phase)){
+    const tail=out.slice(out.lastIndexOf('== Installing')),m=[...tail.matchAll(/^\((\d+)\/(\d+)\)\s+(\S+)\s+(\S+)(?:\s+\((\S+?)(?:\s+->\s+(\S+))?\))?/gm)].pop();
+    if(m){const k=+m[1],n=+m[2];fill.style.width=Math.round(k*100/n)+'%';sub='Package '+k+' of '+n+' · '+m[4]+(m[6]||m[5]?' '+(m[6]||m[5]):'');}
+    else{bar.classList.add('busy');sub=(phase.match(/\d+/)||[''])[0]+' updates selected · downloading…';}}
+  else if(now>=4){fill.style.width='100%';sub='Almost done';}
+  else{bar.classList.add('busy');sub=now<3?'Step '+(now+1)+' of '+steps.length:'';}
+  const ol=mk('ol','steps');steps.forEach(([,label],i)=>ol.append(mk('li',i<now?'done':i===now?'now':'',label)));
+  box.append(svg,mk('h3',null,/^installing/i.test(phase)?'Installing updates':phase.replace(/\.$/,'')),bar,mk('div','psub',sub),ol);
+  if(st.output)box.append(outputBox());
+  return box;}
 function render(){
   const pk=st.packages.filter(p=>!p.kernel),sec=pk.filter(p=>p.security).length,kern=st.packages.filter(p=>p.kernel);
   $('upSub').textContent='Alpine '+(st.alpine||'?')+' · updated packages are kept in the package cache on the USB, so they come back after a reboot.';
   // banners
   const b=[];
-  if(st.running){const x=mk('div','banner run');x.append(mk('span','spin'),mk('span',null,st.phase||'Working…'));b.push(x);}
+  if(st.running)b.push(progress());
   else if(st.phase&&/fail|could not|not installed/i.test(st.phase)){b.push(mk('div','banner bad',st.phase));}
   if(st.reboot_pending){const x=mk('div','banner warn'),t=mk('span');t.append(mk('b',null,'Reboot needed. '),st.reboot_why+'. '+(st.next_reboot?'Scheduled: '+fmt(st.next_reboot)+'.':'Reboot when convenient.'));
     const r=mk('button','b','Reboot now…');r.type='button';r.onclick=()=>$('rebootButton').click();x.append(t,r);b.push(x);}
-  if(st.output&&(st.running||b.some(x=>x.classList.contains('bad')))){const d=mk('details','out');d.open=st.running;d.append(mk('summary',null,'Output'),mk('pre',null,st.output));b.push(d);}
+  if(st.output&&!st.running&&b.some(x=>x.classList.contains('bad')))b.push(outputBox());
   $('upBanners').replaceChildren(...b);
   // cards
   const c=(cls,k,v,small,s)=>{const e=mk('article','card'+(cls?' '+cls:''));const vv=mk('div','v',v);if(small)vv.append(mk('small',null,small));e.append(mk('div','k',k),vv,mk('div','s',s));return e;};

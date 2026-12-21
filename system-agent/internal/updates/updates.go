@@ -818,18 +818,42 @@ func (m *Manager) logf(format string, a ...any) {
 	}
 }
 
-// run executes a command, keeps its output for the page and returns it.
+// run executes a command and returns its output. The output also streams to the page while
+// the command runs (the progress bar follows apk's "(3/9) Upgrading …" lines).
 func (m *Manager) run(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := m.Command(ctx, name, args...)
 	var b bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &b, &b
-	err := cmd.Run()
-	if !(name == "apk" && len(args) > 0 && args[0] == "version") {
-		m.logf("$ %s %s\n%s", name, strings.Join(args, " "), b.String())
+	quiet := name == "apk" && len(args) > 0 && args[0] == "version"
+	if quiet {
+		cmd.Stdout, cmd.Stderr = &b, &b
+	} else {
+		m.logf("$ %s %s\n", name, strings.Join(args, " "))
+		w := &live{m: m, b: &b}
+		cmd.Stdout, cmd.Stderr = w, w
 	}
+	err := cmd.Run()
 	return b.String(), err
+}
+
+// live copies command output to the result and, as it arrives, to the page's output.
+type live struct {
+	m  *Manager
+	b  *bytes.Buffer
+	mu sync.Mutex
+}
+
+func (l *live) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	l.b.Write(p)
+	l.mu.Unlock()
+	l.m.mu.Lock()
+	if l.m.out.Len() < 256<<10 {
+		l.m.out.Write(p)
+	}
+	l.m.mu.Unlock()
+	return len(p), nil
 }
 
 func lastLine(out string, err error) string {
