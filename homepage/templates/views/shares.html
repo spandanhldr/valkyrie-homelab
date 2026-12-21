@@ -1,9 +1,9 @@
 <section id="shView" hidden aria-labelledby="shTitle">
 <style>
 #shView{--ok:#69d3a0;--warn:#f4c775;--bad:#ff987e}
-#shView>header{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}#shView>header>div{flex:1;min-width:240px}
-#shView>header p{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.45}
-#shView .tools{display:flex;gap:6px;flex-wrap:wrap}
+#shView>header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}#shView>header>div:first-child{flex:1 1 360px;min-width:0}
+#shView>header p{max-width:900px;margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.45}
+#shView>header>.tools{display:flex;flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
 #shView button.b,#shView a.b{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px;flex:none;text-decoration:none;cursor:pointer}
 #shView button.b:hover:not(:disabled),#shView a.b:hover{background:#1d2d41}#shView button.b:disabled{opacity:.4;cursor:default}
 #shView button.b.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}#shView button.b.danger{color:#ffb28b;border-color:#5a3328}

@@ -277,12 +277,12 @@ def phase_install(d):
     check(status != 200, f"no VM disks on the boot USB → {status} {r}")
     status, r = d.api("POST", "vms", {"name": "civm", "os": "linux", "cpus": 1, "memory": 256, "disk_gb": 1, "storage": STORE,
                                       "iso": "usb:ci.iso", "firmware": "bios",
-                                      "options": {"secure_boot": False, "tpm": False, "disk_bus": "sata", "nic_model": "e1000", "video": "vga", "sound": "none", "clock": "utc", "hyperv": False}})
+                                      "options": {"secure_boot": False, "tpm": False, "disk_bus": "sata", "nic_model": "e1000", "video": "vga", "sound": "none", "clock": "utc", "hyperv": False, "autostart": True}})
     check(status == 200, f"VM created on the data disk with the ISO from the USB → {status} {r}")
     status, hw = d.api("GET", "vms/civm/hardware")
     actual = hw.get("hardware", {})
     check(status == 200 and actual.get("firmware") == "bios" and not actual.get("secure_boot") and not actual.get("tpm")
-          and actual.get("disks", [{}])[0].get("bus") == "sata" and actual.get("nics", [{}])[0].get("model") == "e1000",
+          and actual.get("autostart") is True and actual.get("disks", [{}])[0].get("bus") == "sata" and actual.get("nics", [{}])[0].get("model") == "e1000",
           "unified VM creation preserves independent hardware options")
     status, r = d.api("POST", "vms/civm/start", {})
     check(status == 200, f"VM started (QEMU reads the ISO on the USB) → {status} {r}")
@@ -333,9 +333,10 @@ def phase_reboot(d):
                "project restored after reboot", timeout=900, every=10)
     check(s is not None, "Compose project started again after the reboot (images pulled again into RAM)")
     check(app_answers(), "the restored web server answers on port 8099")
-    status, vms = d.api("GET", "vms")
-    v = next((x for x in vms.get("vms", []) if x.get("name") == "civm"), {})
-    check(v.get("storage") == STORE2 and not v.get("error"), f"VM civm still listed on {STORE2} after the reboot ({v})")
+    vms = d.wait("vms", lambda j: any(x.get("name") == "civm" and x.get("state") == "running" and x.get("autostart") for x in j.get("vms", [])), "VM autostart after reboot", timeout=180)
+    v = next((x for x in (vms or {}).get("vms", []) if x.get("name") == "civm"), {})
+    check(v.get("storage") == STORE2 and v.get("state") == "running" and v.get("autostart") and not v.get("error"),
+          f"VM civm automatically started on {STORE2} after the reboot ({v})")
     status, projects = d.api("GET", "compose/projects")
     pr = next((x for x in projects.get("projects", []) if x["name"] == PROJECT), {})
     check(pr.get("storage") == STORE2, f"Compose project restored from {STORE2} ({pr})")
@@ -363,6 +364,8 @@ def phase_reboot(d):
     check(bool(u) and not again, f"updated packages kept after the reboot (USB package cache){': not kept ' + str(again) if again else ''}")
     status, isos = d.api("GET", "vms")
     check(any(i["id"] == "usb:ci.iso" for i in isos.get("isos", [])), "ISO on the boot USB still listed after the reboot")
+    status, r = d.api("POST", "vms/civm/stop", {})
+    check(status == 200, f"autostarted VM stopped before cleanup → {status} {r}")
     status, r = d.api("POST", "vms/civm/delete", {"confirm": "civm"})
     check(status == 200 and not os.path.exists("/mnt/data2/valkyrie-vms/civm"), "VM deleted with its folder")
     # The old copy of the moved disk, deleted from the Disks page.

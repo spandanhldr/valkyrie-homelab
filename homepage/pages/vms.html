@@ -4,10 +4,13 @@
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e7edf7;background:#0b111b;font-size:13px;line-height:1.45;--muted:#9cacc1;--line:#263344;--panel:#131d2a;--accent:#73c8fa;--ok:#69d3a0;--warn:#f4c775;--bad:#ff8f86;--vm:#b58cff}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{padding:20px 24px}
-.embedded main{padding:0 max(0px,calc(var(--vm-gutter,24px) - (100vw - 100%))) 0 0;max-width:none}.embedded header>div:first-child{display:none}.embedded header{justify-content:flex-end;margin-bottom:10px}
-h1{font-size:24px;letter-spacing:-.035em;margin:0}h2{font-size:15px;margin:0}p{margin:0}
+.embedded main{padding:0 max(0px,calc(var(--vm-gutter,24px) - (100vw - 100%))) 0 0;max-width:none}
+h1{font-size:24px;letter-spacing:-.035em;line-height:1.25;margin:4px 0}h2{font-size:15px;margin:0}p{margin:0}
 .muted{color:var(--muted)}small{color:var(--muted)}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+#topActions{margin-left:auto;align-items:center}
+#topActions #newVm{min-height:30px;height:30px;padding:5px 10px;font-size:12px;background:#1d4a73;border-color:#2f6a9b;color:#fff;white-space:nowrap}
+#topActions #newVm svg{width:14px;height:14px;stroke-width:2}
 button,input,select{font:inherit;color:inherit;background:#0f1824;border:1px solid var(--line);border-radius:7px;padding:6px 10px;min-height:32px}
 button{cursor:pointer;background:#182536;display:inline-flex;align-items:center;gap:6px}button:hover{border-color:var(--accent)}
 button.primary{background:#1d4561;border-color:#2c6a91;color:#d8f0ff}button.danger:hover{border-color:var(--bad);color:#ffd0cc}
@@ -60,7 +63,7 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .create-advanced{border:1px solid var(--line);border-radius:8px;padding:9px 12px}
 .create-advanced summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:600}
 .create-advanced[open]>summary{margin-bottom:10px}.create-advanced>.row+.row,.create-advanced>.check{margin-top:10px}
-.vm-create-flags>.check{min-height:32px;padding:0;align-self:start}.vm-create-flags>.check:has(input:disabled){opacity:.55}
+.row.vm-create-flags{grid-template-columns:repeat(3,minmax(0,1fr))}.vm-create-flags>.check{min-height:32px;padding:0;align-self:start}.vm-create-flags>.check:has(input:disabled){opacity:.55}
 .fieldset-title{font-size:12px;color:var(--muted)}.check{display:flex;align-items:center;gap:10px;font-size:13px;color:#d4deea;cursor:pointer;padding:2px 0}
 .hint{font-size:12px;color:var(--muted)}.isobar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px;max-width:220px}.isobar i{display:block;height:100%;background:var(--accent,#73c8fa);transition:width .5s}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
 .foot{display:flex;justify-content:flex-end;gap:8px}
@@ -140,9 +143,9 @@ textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e7edf7
 dialog.wide{width:min(640px,96vw)}
 @media(max-width:600px){.hw{grid-template-columns:1fr}.fwrow{grid-template-columns:70px 1fr 1fr 32px}}
 </style></head><body><main>
-<header><div><small style="letter-spacing:.17em;font-weight:750;color:var(--vm)">LIBVIRT · QEMU · KVM</small><h1>Virtual machines</h1></div>
+<header id="vmHeader"><h1>Virtual machines</h1>
 <div class="actions" id="topActions">
-<button id="newVm" class="primary"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New VM</button>
+<button type="button" id="newVm" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New VM</button>
 </div></header>
 
 <div class="jobbar" id="jobBar" hidden role="status"><b id="jobText"></b><div class="uptrack"><i id="jobBarFill"></i></div><span id="jobPct" class="muted"></span><button id="jobClose" hidden>Close</button></div>
@@ -179,7 +182,7 @@ dialog.wide{width:min(640px,96vw)}
 <label>Disk (GiB)<input id="f_disk" type="number" min="1" value="20" required></label></div>
 <div class="row"><label>Boot ISO<select id="f_iso"></select></label>
 <label>Firmware<select id="f_firmware"><option value="bios">BIOS (SeaBIOS)</option><option value="uefi">UEFI (OVMF)</option></select></label></div>
-<div class="row vm-create-flags"><label class="check" title="Requires UEFI and supported Secure Boot firmware"><input type="checkbox" id="f_secure_boot" disabled>Secure Boot</label><label class="check" title="Virtual TPM 2.0 (swtpm)"><input type="checkbox" id="f_tpm">TPM 2.0</label></div>
+<div class="row vm-create-flags"><label class="check" title="Requires UEFI and supported Secure Boot firmware"><input type="checkbox" id="f_secure_boot" disabled>Secure Boot</label><label class="check" title="Virtual TPM 2.0 (swtpm)"><input type="checkbox" id="f_tpm">TPM 2.0</label><label class="check" id="autostartLabel" title="Start automatically when the server boots"><input type="checkbox" id="f_autostart">Autostart</label></div>
 <p class="hint" id="firmwareHint" hidden></p>
 <div class="row"><label>Disk bus<select id="f_disk_bus"><option value="virtio">VirtIO (fastest)</option><option value="sata">SATA (Windows inbox)</option><option value="scsi">SCSI (virtio-scsi)</option></select></label>
 <label>Network model<select id="f_nic_model"><option value="virtio">VirtIO (fastest)</option><option value="e1000e">Intel e1000e</option><option value="e1000">Intel e1000</option><option value="rtl8139">Realtek 8139</option><option value="vmxnet3">VMware vmxnet3</option></select></label></div>
@@ -368,8 +371,8 @@ $('jobClose').onclick=()=>{$('jobBar').hidden=true;lastJobKey='';};
 
 /* ---- detail view ---- */
 const TABS=[['summary','Summary'],['hardware','Hardware'],['firewall','Firewall'],['snapshots','Snapshots'],['xml','XML']];
-function openDetail(name,t){current=name;$('app').hidden=true;$('detail').hidden=false;$('newVm').hidden=true;renderHead();showTab(t||'summary');scrollTo(0,0);}
-$('back').onclick=()=>{current=null;$('detail').hidden=true;$('app').hidden=false;$('newVm').hidden=false;refresh();};
+function openDetail(name,t){current=name;$('app').hidden=true;$('detail').hidden=false;$('vmHeader').hidden=true;renderHead();showTab(t||'summary');scrollTo(0,0);}
+$('back').onclick=()=>{current=null;$('detail').hidden=true;$('app').hidden=false;$('vmHeader').hidden=false;refresh();};
 function renderHead(){
  const v=vmOf(current);if(!v){$('dName').textContent=current;return;}
  $('dName').textContent=v.name;$('dState').textContent=v.state+(v.pending?' · changes pending':'');
@@ -408,7 +411,7 @@ async function summaryTab(body){
  if(v.description)body.append(el('p','note',v.description));
  body.append(kv);
  const acts=el('div','actions');acts.style.marginTop='14px';
- acts.append(smallBtn('Clone…','copy',()=>openClone(v)),smallBtn('Delete…','trash',async()=>{
+ acts.append(smallBtn('Clone','copy',()=>openClone(v)),smallBtn('Delete','trash',async()=>{
   if(isOn(v)){toast('Shut the VM down before deleting it.');return;}
   const n=prompt(`Delete ${v.name}, its disks, snapshots and TPM state permanently? Type the name to confirm.`);if(!n)return;
   try{const r=await api('POST',`vms/${v.name}/delete`,{confirm:n});toast('Deleted '+v.name+(r&&r.kept&&r.kept.length?'. Kept disks outside its folder: '+r.kept.join(', '):'. Its disks, snapshots and settings are gone.'));$('back').onclick();}catch(e){toast(e.message);}},'danger'));
@@ -703,6 +706,12 @@ function updateCreateNetwork(){
  $('f_nic_model').disabled=$('f_net').value==='none';
 }
 $('f_net').onchange=updateCreateNetwork;
+function updateCreateStorage(){
+ const a=$('f_autostart'),disk=$('f_storage').value.startsWith('disk:');
+ a.disabled=!caps.create_autostart||!disk;if(a.disabled)a.checked=false;
+ $('autostartLabel').title=!caps.create_autostart?'Update Core to enable Autostart during creation.':!disk?'Autostart requires persistent disk storage. RAM VMs disappear after reboot.':'Start automatically when the server boots.';
+}
+$('f_storage').onchange=updateCreateStorage;
 function openEditor(){
  const c=caps;if(!c?.create_options){toast('Update the Core component with the installer to create VMs with this form.');return;}
  $('formErr').textContent='';
@@ -713,11 +722,11 @@ function openEditor(){
  $('f_cpus').max=c.cpus;$('f_firmware').querySelector('[value=uefi]').disabled=!c.uefi;
  $('f_name').value='';$('f_cpus').value=Math.min(2,c.cpus);$('f_memory').value=2048;$('f_disk').value=20;$('f_iso').value=data.isos[0]?.id||'';
  $('f_net').value='nat';$('f_net').querySelector('[value=bridge]').disabled=!c.bridge;$('f_ip').value='';
- $('f_firmware').value='bios';$('f_tpm').checked=false;
+ $('f_firmware').value='bios';$('f_tpm').checked=false;$('f_autostart').checked=false;
  $('f_disk_bus').value='virtio';$('f_nic_model').value='virtio';$('f_guest').value='linux';
  $('f_clock').value='utc';$('f_video').value='';$('f_sound').value='none';
  $('f_hyperv').checked=false;$('f_hyperv').disabled=!c.kvm;$('f_advanced').open=false;
- updateFirmware();updateCreateNetwork();
+ updateFirmware();updateCreateNetwork();updateCreateStorage();
  $('editor').showModal();$('f_name').focus();
 }
 $('newVm').onclick=()=>openEditor();$('cancel').onclick=()=>$('editor').close();
@@ -728,6 +737,8 @@ $('form').onsubmit=async e=>{
   options:{secure_boot:!$('f_secure_boot').disabled&&$('f_secure_boot').checked,tpm:!$('f_tpm').disabled&&$('f_tpm').checked,
    disk_bus:$('f_disk_bus').value,nic_model:$('f_nic_model').value,clock:$('f_clock').value,video:$('f_video').value,sound:$('f_sound').value,
    hyperv:!$('f_hyperv').disabled&&$('f_hyperv').checked}};
+ // Older agents support the unified form but reject unknown options.
+ if(caps.create_autostart)body.options.autostart=!$('f_autostart').disabled&&$('f_autostart').checked;
  try{await api('POST','vms',body);$('editor').close();toast('Created '+body.name+'. Press Start, then use the console to install the OS.');await refresh();}
  catch(err){$('formErr').textContent=err.message;}finally{$('save').disabled=false;}
 };

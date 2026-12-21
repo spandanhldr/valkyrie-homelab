@@ -207,6 +207,7 @@ type CreateOptions struct {
 	Video      string `json:"video"`
 	Sound      string `json:"sound"`
 	HyperV     bool   `json:"hyperv"`
+	Autostart  bool   `json:"autostart"`
 }
 
 // preset fills the hardware for a new VM.
@@ -231,7 +232,7 @@ func preset(in CreateInput, caps Caps) *Hardware {
 		if opt.SecureBoot != nil {
 			hw.SecureBoot = *opt.SecureBoot
 		}
-		hw.TPM, hw.HyperV = opt.TPM, opt.HyperV
+		hw.TPM, hw.HyperV, hw.Autostart = opt.TPM, opt.HyperV, opt.Autostart
 		if opt.DiskBus != "" {
 			diskBus = opt.DiskBus
 		}

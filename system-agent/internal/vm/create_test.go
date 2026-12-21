@@ -97,3 +97,42 @@ func TestUnifiedFirmwareDefaults(t *testing.T) {
 		t.Fatal("legacy Windows preset changed")
 	}
 }
+
+func TestCreateAutostart(t *testing.T) {
+	m := testManager(t)
+	var in CreateInput
+	if err := json.Unmarshal([]byte(`{"name":"bootvm","storage":"disk:data","cpus":1,"memory":512,"disk_gb":1,"network":"none","options":{"autostart":true}}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	hw := preset(in, testCaps)
+	if !hw.Autostart {
+		t.Fatal("requested autostart was ignored")
+	}
+	if err := m.checkHardware(hw, testCaps, false); err != nil {
+		t.Fatal(err)
+	}
+	dom := skeleton(in.Name, true)
+	meta := &Meta{Storage: in.Storage, NICs: map[string]*NICMeta{}, Firewall: Firewall{PolicyIn: "accept", PolicyOut: "accept"}}
+	if _, err := m.apply(dom, hw, t.TempDir(), meta, testCaps, false); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := ParseXML([]byte(dom.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !readMeta(saved).Autostart || !m.hardware(saved).Autostart {
+		t.Fatal("autostart was not persisted in the domain XML")
+	}
+	in.Storage = "ram"
+	if err := m.checkHardware(preset(in, testCaps), testCaps, false); err == nil || !strings.Contains(err.Error(), "RAM") {
+		t.Fatalf("expected RAM autostart to be rejected, got %v", err)
+	}
+	in.Options = &CreateOptions{}
+	if hw := preset(in, testCaps); hw.Autostart {
+		t.Fatal("autostart should default to off")
+	}
+	in.Options = nil
+	if hw := preset(in, testCaps); hw.Autostart {
+		t.Fatal("legacy creation should not enable autostart")
+	}
+}

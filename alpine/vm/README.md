@@ -122,7 +122,7 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
 
 ## Create your first VM
 
-**Updating an existing installation:** run the installer on the server and update **Core** and **Homepage** together for the unified creation form. If UEFI or TPM support is missing, update the **VM** component as well. Existing VM definitions and disk files are not changed by this update.
+**Updating an existing installation:** run the installer on the server and update **Core** and **Homepage** together for the unified creation form and its Autostart option. If UEFI or TPM support is missing, update the **VM** component as well. Existing VM definitions and disk files are not changed by this update.
 
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
 2. **Add an installer ISO:** under *Installation media*, pick where to keep it (a disk, or the boot USB for ISOs under 4 GiB) then click **Upload ISO** and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
@@ -131,7 +131,7 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
    ssh admin@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
    ```
    `/tmp` is RAM on this server, so the file must fit in free memory while it waits there.
-3. **New VM:** use the same form for every operating system. Give it a name (e.g. `ubuntu-server`), select storage, CPUs, memory, disk size and **Boot ISO**. Choose **BIOS** for legacy installers or **UEFI** for modern installers. Secure Boot is checked automatically when UEFI is selected and supported; uncheck it for installers that do not support it. Enable **TPM 2.0** if needed. Choose your disk bus and network model independently (VirtIO is the default; SATA and Intel network models are available for guests without VirtIO drivers). **NAT** is a good starting network. Expand **Advanced hardware** for guest type (hints and timers only), clock, video, sound and Hyper-V enlightenments. There are no OS presets and changing the guest type does not change the selected hardware. Additional devices and settings are in **Manage**.
+3. **New VM:** use the same form for every operating system. Give it a name (e.g. `ubuntu-server`), select storage, CPUs, memory, disk size and **Boot ISO**. Choose **BIOS** for legacy installers or **UEFI** for modern installers. Secure Boot is checked automatically when UEFI is selected and supported; uncheck it for installers that do not support it. Enable **TPM 2.0** if needed. Check **Autostart** if the VM should start automatically after the server boots. It is off by default and disabled for RAM storage (RAM VMs are lost on reboot). Choose your disk bus and network model independently (VirtIO is the default; SATA and Intel network models are available for guests without VirtIO drivers). **NAT** is a good starting network. Expand **Advanced hardware** for guest type (hints and timers only), clock, video, sound and Hyper-V enlightenments. There are no OS presets and changing the guest type does not change the selected hardware. Additional devices and settings are in **Manage**.
 4. **Start**, then **Console**: the VM's screen opens full-window in the browser. Install the OS as usual. *Ctrl+Alt+Del* and full-screen buttons are at the top.
 5. After installation: **Manage** → **Hardware** → CD/DVD *Disc: Empty* (or **Remove** the drive), tick *Start when the server boots* if wanted, **Save hardware**. For SSH, add a port forward under the network card: host `2222` → guest `22`.
 
@@ -174,7 +174,7 @@ Switching the Windows disk from SATA to VirtIO later needs the virtio-win driver
 
 | Tab | What it does |
 | --- | --- |
-| **Summary** | State, storage, CPU and memory use, disks, addresses (from DHCP leases and, with the guest agent, from the guest), firewall, snapshots. **Clone…** and **Delete…** |
+| **Summary** | State, storage, CPU and memory use, disks, addresses (from DHCP leases and, with the guest agent, from the guest), firewall, snapshots. **Clone** and **Delete** |
 | **Hardware** | Everything about the virtual machine; see [Hardware](#hardware) |
 | **Firewall** | Rules per VM, applied at once; see [Firewall](#firewall) |
 | **Snapshots** | Take, revert and delete; see [Snapshots](#snapshots) |
@@ -295,7 +295,7 @@ Passthrough was tested here for the configuration it writes; a real device on yo
 
 ## Clone
 
-**Summary → Clone…** copies a **stopped** VM to a new name, on the same or another disk. Disks are copied in their current state (snapshots flattened, not copied), the UEFI variables and TPM state are copied, and every network card gets a new MAC address. Routed cards become NAT and port forwards are dropped, so the copy does not clash with the original. Autostart is off on the copy.
+**Summary → Clone** copies a **stopped** VM to a new name, on the same or another disk. Disks are copied in their current state (snapshots flattened, not copied), the UEFI variables and TPM state are copied, and every network card gets a new MAC address. Routed cards become NAT and port forwards are dropped, so the copy does not clash with the original. Autostart is off on the copy.
 
 ## XML editor
 
@@ -316,7 +316,7 @@ The editor highlights the syntax (tags, attributes, values, comments, the `valky
 | **Pause / Resume** | Freezes the VM in memory and continues it. |
 | **Force off** | Ends the VM immediately, like pulling the plug. |
 | **Delete** | Shut the VM down, then type its name. Everything the VM owns goes and its space is freed: the libvirt definition, UEFI variables, the VM folder (every disk image and snapshot overlay in it, saved snapshot memory, TPM state, the settings copy), its firewall filter, its fixed NAT addresses, its port forwards, routed-network taps, the TPM link of older libvirt and its QEMU logs. Shared ISOs stay. A disk you attached from outside the VM's folder (XML editor) is never deleted: the message after Delete names it. |
-| **Autostart** | VMs on a disk marked *Start when the server boots* start after the agent has mounted the disks. |
+| **Autostart** | VMs on a disk marked **Autostart** in New VM or *Start when the server boots* in Manage → Hardware start after the agent has mounted the disks. RAM VMs cannot use Autostart. It does not start the VM immediately on creation; use **Start** for that. |
 | **Agent restart or update** | VMs keep running: they belong to libvirt. |
 | **Server reboot / power-off** | Running VMs get an ACPI shutdown and up to 60 seconds before they are forced off. |
 

@@ -19,8 +19,8 @@ function form(overrides = {}) {
     }
     return controls.get(id);
   };
-  const caps = {create_options: true, uefi: true, secure_boot: true, tpm: true, bridge: true, kvm: true, cpus: 6, ...overrides};
-  const context = {$, caps, data: {isos: []}, storeList: () => [{id: 'ram', available: true}],
+  const caps = {create_options: true, create_autostart: true, uefi: true, secure_boot: true, tpm: true, bridge: true, kvm: true, cpus: 6, ...overrides};
+  const context = {$, caps, data: {isos: []}, storeList: () => caps.store_list || [{id: 'ram', available: true}],
     storeOpts: () => [], storeLabel: x => x, el: () => ({}),
     toast: x => notices.push(x), api: async (method, route, body) => sent.push({method, route, body}),
     refresh: async () => {}};
@@ -49,7 +49,7 @@ test('unified form defaults and UEFI checkboxes', async () => {
   const body = JSON.parse(JSON.stringify(sent[0].body));
   assert.equal(body.firmware, 'uefi');
   assert.equal(body.os, 'windows');
-  assert.deepEqual(body.options, {secure_boot:false, tpm:true, disk_bus:'sata', nic_model:'e1000', clock:'localtime', video:'vga', sound:'ich9', hyperv:true});
+  assert.deepEqual(body.options, {secure_boot:false, tpm:true, disk_bus:'sata', nic_model:'e1000', clock:'localtime', video:'vga', sound:'ich9', hyperv:true, autostart:false});
   assert.equal(body.memory, 2048);
   $('newVm').onclick();
   assert.equal($('f_tpm').checked, false);
@@ -84,4 +84,32 @@ test('old agent gives a clear update message rather than silently ignoring hardw
   const {$, notices} = form({create_options:false});
   assert.notEqual($('editor').open, true);
   assert.match(notices[0], /Update the Core/);
+});
+
+test('autostart works for disk-backed VMs, not RAM', async () => {
+  const {$, sent, submit} = form({store_list:[{id:'disk:data',available:true},{id:'ram',available:true}]});
+  assert.equal($('f_storage').value,'disk:data');
+  assert.equal($('f_autostart').checked,false);
+  assert.equal($('f_autostart').disabled,false);
+  $('f_autostart').checked = true;
+  await submit();
+  assert.equal(sent[0].body.options.autostart,true);
+  $('f_storage').value = 'ram'; $('f_storage').onchange();
+  assert.equal($('f_autostart').disabled,true);
+  assert.equal($('f_autostart').checked,false);
+  assert.match($('autostartLabel').title,/RAM VMs disappear/);
+  await submit();
+  assert.equal(sent[1].body.options.autostart,false);
+  $('f_storage').value = 'disk:data'; $('f_storage').onchange();
+  assert.equal($('f_autostart').disabled,false);
+  assert.equal($('f_autostart').checked,false);
+  $('f_autostart').checked = true; $('newVm').onclick();
+  assert.equal($('f_autostart').checked,false);
+});
+test('previous core can still create VMs but cannot submit unknown autostart option', async () => {
+  const {$, sent, submit} = form({create_autostart:false,store_list:[{id:'disk:data',available:true}]});
+  assert.equal($('f_autostart').disabled,true);
+  assert.match($('autostartLabel').title,/Update Core/);
+  await submit();
+  assert.equal('autostart' in sent[0].body.options,false);
 });

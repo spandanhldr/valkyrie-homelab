@@ -152,13 +152,31 @@ class HomepageTests(unittest.TestCase):
         form=page.split('<dialog id="editor">',1)[1].split('</dialog>',1)[0]
         self.assertNotIn('name="os"',form)
         self.assertNotIn('Windows 10 / 11',form)
-        for field in ('f_secure_boot','f_tpm','f_disk_bus','f_nic_model','f_clock','f_video','f_sound','f_hyperv'):
+        for field in ('f_secure_boot','f_tpm','f_autostart','f_disk_bus','f_nic_model','f_clock','f_video','f_sound','f_hyperv'):
             self.assertIn('id="'+field+'"',form)
         self.assertIn("secure.disabled=!uefi||!caps.secure_boot;secure.checked=!secure.disabled;",page)
         self.assertIn("tpm.disabled=!caps.tpm",page)
         self.assertIn("if(!c?.create_options)",page)
         self.assertIn("options:{secure_boot:",page)
         self.assertIn("disk_bus:$('f_disk_bus').value,nic_model:$('f_nic_model').value",page)
+
+    def test_vm_summary_actions_and_page_header(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('<header id="vmHeader"><h1>Virtual machines</h1>',page)
+        self.assertIn('#topActions{margin-left:auto;align-items:center}',page)
+        self.assertIn("$('vmHeader').hidden=true;renderHead()",page)
+        self.assertIn("$('vmHeader').hidden=false;refresh()",page)
+        self.assertIn("smallBtn('Clone','copy'",page)
+        self.assertIn("smallBtn('Delete','trash'",page)
+        self.assertNotIn("smallBtn('Clone…'",page)
+        self.assertNotIn("smallBtn('Delete…'",page)
+
+    def test_shares_header_tools_align_right(self):
+        page=(Path(__file__).parent/'templates'/'views'/'shares.html').read_text()
+        self.assertIn('#shView>header>div:first-child{flex:1 1 360px;min-width:0}',page)
+        self.assertIn('#shView>header>.tools{display:flex;flex:0 1 auto;',page)
+        self.assertIn('margin-left:auto;justify-content:flex-end;align-items:center;',page)
+        self.assertNotIn('#shView>header>div{flex:1;',page)
 
     def test_vm_form_hints_do_not_stretch_controls(self):
         page=(Path(__file__).parent/'pages'/'vms.html').read_text()

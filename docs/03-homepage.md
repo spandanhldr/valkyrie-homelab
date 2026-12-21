@@ -35,7 +35,7 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 ### Docker install, files, VMs and terminal
 
-All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](../alpine/console/README.md) for sign-in, Docker install and the terminal, and the [VM guide](../alpine/vm/README.md). The **New VM** form is shared by all guests: choose firmware, Secure Boot (on by default with supported UEFI), TPM, disk bus and network model separately. Advanced hardware settings are optional. Existing installations need both **Core** and **Homepage** updated for the unified form; existing VMs are not modified.
+All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](../alpine/console/README.md) for sign-in, Docker install and the terminal, and the [VM guide](../alpine/vm/README.md). The **New VM** form is shared by all guests: choose firmware, Secure Boot (on by default with supported UEFI), TPM, disk bus and network model separately. Check **Autostart** only for disk-backed VMs to start them after a server reboot. Advanced hardware settings are optional. Existing installations need both **Core** and **Homepage** updated for the unified form; existing VMs are not modified.
 
 ## 1. Install or update the homepage
 
