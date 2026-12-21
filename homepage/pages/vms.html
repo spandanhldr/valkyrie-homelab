@@ -47,7 +47,7 @@ th{background:#182435;color:#acbfd6;font-size:12px}td{background:var(--panel)}tr
 label{display:grid;gap:5px;font-size:12px;color:var(--muted)}label.inline{display:flex;align-items:center;gap:8px;color:#d4deea}
 dialog{background:#111a26;color:inherit;border:1px solid #334256;border-radius:14px;padding:0;width:min(560px,94vw);box-shadow:0 20px 60px #000a}
 dialog::backdrop{background:#04080ecc}dialog form{padding:18px;display:grid;gap:12px}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}label input:not([type=radio]):not([type=checkbox]),label select{width:100%;min-width:0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;align-items:start}.row>label{align-content:start;min-width:0}.row>label>:is(input:not([type=checkbox]):not([type=radio]),select){height:32px;min-height:32px}label input:not([type=radio]):not([type=checkbox]),label select{width:100%;min-width:0}
 input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
 .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
 .seg label{display:grid;grid-template-columns:16px 1fr;column-gap:10px;row-gap:2px;align-items:start;align-content:start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#0f1824;cursor:pointer;transition:border-color .15s,background .15s}
@@ -84,10 +84,21 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;align-content:start;min-width:0;margin:0}
 .sec.wide{grid-column:1/-1}.sec h3{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;display:flex;align-items:center;gap:8px}
 .sec h3 .grow{flex:1}.sec h3 button{text-transform:none;letter-spacing:0;font-size:12px;min-height:28px;padding:3px 9px}
-.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 10px}
-.f label{display:grid;gap:4px;font-size:11.5px;color:var(--muted)}.f label input,.f label select{width:100%;min-width:0}
-.f label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea;align-self:end;min-height:32px;grid-template-columns:none}
+/* Align label, control and help text on separate tracks; hints must never stretch neighboring controls. */
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 10px;align-items:start}
+.f>label{display:grid;gap:4px;align-content:start;min-width:0;font-size:11.5px;color:var(--muted)}
+.f>label:not(.chk)>:is(input,select){width:100%;min-width:0;height:32px;min-height:32px}
+.f label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea;min-height:32px}
+.chk .check-line{display:flex;align-items:center;gap:8px;min-height:32px;min-width:0}
 .f label.chk input[type=checkbox]{width:16px;min-width:16px;flex:0 0 16px}
+.f:has(>label:not(.chk))>label.chk,.f>.field-action{margin-top:21px}
+.f>.field-action>button{width:100%;min-height:32px;justify-content:center}
+@supports(grid-template-rows:subgrid){
+ .f:has(>label:not(.chk))>label,.f>.field-action{grid-row:span 3;display:grid;grid-template-rows:subgrid;row-gap:4px;align-items:start;align-content:normal;align-self:stretch;margin-top:0}
+ .f>label:not(.chk)>.field-title{grid-row:1}
+ .f>label:not(.chk)>.field-control,.f:has(>label:not(.chk))>label.chk>.check-line,.f>.field-action>button{grid-row:2}
+ .f>label:not(.chk)>.hint{grid-row:3}
+}
 .sec>label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea}
 .hw{align-items:start}
 textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e7edf7;background:#0b121c;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;resize:vertical}
@@ -358,8 +369,8 @@ function inp(obj,key,attrs={},cast){const i=el('input');Object.assign(i,attrs);i
 function numIn(obj,key,attrs={}){return inp(obj,key,Object.assign({type:'number'},attrs),v=>v===''?0:+v);}
 function selIn(obj,key,options,onchange){const s=el('select');for(const o of options){const [v,l]=Array.isArray(o)?o:[o,o];const op=el('option',null,l);op.value=v;s.append(op);}
  s.value=obj[key]??'';s.onchange=()=>{obj[key]=s.value;if(onchange)onchange();};return s;}
-function chkIn(obj,key,label,onchange){const l=el('label','chk'),c=el('input');c.type='checkbox';c.checked=!!obj[key];c.onchange=()=>{obj[key]=c.checked;if(onchange)onchange();};l.append(c,label);return l;}
-function fld(label,control,hint){const l=el('label');l.append(label,control);if(hint)l.append(el('span','hint',hint));return l;}
+function chkIn(obj,key,label,onchange){const l=el('label','chk'),c=el('input');c.type='checkbox';c.checked=!!obj[key];c.onchange=()=>{obj[key]=c.checked;if(onchange)onchange();};const line=el('span','check-line');line.append(c,label);l.append(line);return l;}
+function fld(label,control,hint){const l=el('label');control.classList.add('field-control');l.append(el('span','field-title',label),control);if(hint)l.append(el('span','hint',hint));return l;}
 function sec(title,...children){const s=el('section','sec');const h=el('h3');h.append(el('span','grow',title));s.append(h,...children);return s;}
 function smallBtn(label,ic,fn,cls){const b=el('button',cls||'');b.type='button';b.innerHTML=(ic?svg(ic):'')+label;b.onclick=fn;return b;}
 
@@ -441,7 +452,7 @@ async function hardwareTab(body){
     const isos=[['','Empty (no disc)'],...d.isos.map(x=>[x.id,x.name+' · '+storeLabel(x.store,true)])];
     if(dk.iso&&!d.isos.some(x=>x.id===dk.iso))isos.push([dk.iso,dk.iso.replace(/^file:/,'')]);
     const s=selIn(dk,'iso',isos);f.append(fld('Disc',s));
-    if(running&&dk.id)f.append(smallBtn('Apply disc now','play',async()=>{try{await api('POST',`vms/${current}/media`,{target:dk.id,iso:dk.iso});toast(dk.iso?'Disc inserted.':'Disc ejected.');}catch(e){toast(e.message);}}));
+    if(running&&dk.id){const action=el('div','field-action');action.append(smallBtn('Apply disc now','play',async()=>{try{await api('POST',`vms/${current}/media`,{target:dk.id,iso:dk.iso});toast(dk.iso?'Disc inserted.':'Disc ejected.');}catch(e){toast(e.message);}}));f.append(action);}
    }
    f.append(fld('Boot order',numIn(dk,'boot',{min:0,max:64}),'0 = not bootable'));
    it.append(f);drives.append(it);});

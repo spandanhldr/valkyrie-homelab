@@ -111,6 +111,29 @@ class HomepageTests(unittest.TestCase):
         self.assertIn("const td=el('td','iso-actions'),buttons=el('div','iso-buttons');",page)
         self.assertIn("buttons.append(mv,b);td.append(buttons);",page)
 
+    def test_vm_form_hints_do_not_stretch_controls(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('.f>label:not(.chk)>:is(input,select){width:100%;min-width:0;height:32px;min-height:32px}',page)
+        self.assertIn('grid-template-rows:subgrid',page)
+        self.assertIn('.field-title{grid-row:1}',page)
+        self.assertIn('.field-control,.f:has(>label:not(.chk))>label.chk>.check-line,.f>.field-action>button{grid-row:2}',page)
+        self.assertIn('.hint{grid-row:3}',page)
+        self.assertIn("l.append(el('span','field-title',label),control)",page)
+        self.assertIn("const line=el('span','check-line');line.append(c,label)",page)
+        self.assertIn("const action=el('div','field-action')",page)
+
+    def test_dashboard_form_controls_align_with_hints(self):
+        base=Path(__file__).parent/'templates'/'views'
+        compose=(base/'docker.html').read_text()
+        self.assertIn('grid-template-rows:subgrid',compose)
+        self.assertIn('.field-control{grid-row:2}',compose)
+        self.assertIn('.field-note{grid-row:3}',compose)
+        self.assertIn("note.classList.add('field-note')",compose)
+        containers=(base/'containers.html').read_text()
+        self.assertIn('grid-template-rows:subgrid',containers)
+        self.assertIn('.check-line{grid-row:2}',containers)
+        self.assertIn('height:32px;min-height:32px',containers)
+
     def test_saved_projects(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="dockerView"',1)[1].split(b'</script>',1)[0]

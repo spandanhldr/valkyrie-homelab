@@ -56,9 +56,16 @@
 #ctView .logs .e{color:#ffb7a0}#ctView .logs time{color:#5f7690;margin-right:10px;user-select:none}#ctView .logs mark{background:#5b4a14;color:#fff3c4}
 #ctView .sec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:#0f1824}
 #ctView .sec>h4{margin:0 0 10px;display:flex;align-items:center;gap:8px}#ctView .sec>h4 small{text-transform:none;letter-spacing:0;font-weight:400}
-#ctView .f{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+#ctView .f{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;align-items:start}
 #ctView .f label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
-#ctView .chk{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;color:#d6e2f0!important}
+#ctView .chk{display:flex;flex-direction:row;align-items:center;gap:8px;color:#d6e2f0!important}
+#ctView .chk .check-line{display:flex;align-items:center;gap:8px;min-height:32px;min-width:0}
+#ctView .f>label:not(.chk)>:is(input,select),#ctView .rowx>:is(input:not([type=checkbox]):not([type=radio]),select,button){height:32px;min-height:32px}
+#ctView .f:has(>label:not(.chk))>label.chk{margin-top:21px}
+@supports(grid-template-rows:subgrid){
+ #ctView .f:has(>label:not(.chk))>label{display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:4px;align-self:stretch;align-items:start;margin-top:0}
+ #ctView .f .field-title{grid-row:1}#ctView .f .field-control,#ctView .f:has(>label:not(.chk))>label.chk>.check-line{grid-row:2}
+}
 #ctView .rowsx{display:flex;flex-direction:column;gap:6px}
 #ctView .rowx{display:grid;gap:6px;align-items:center}
 #ctView .rowx button.rm{width:30px;padding:0;justify-content:center;color:var(--muted)}
@@ -345,9 +352,9 @@ function shellSplit(s){const out=[];let cur='',q='',any=false;for(let i=0;i<s.le
     if(/\s/.test(c)){if(cur||any)out.push(cur);cur='';any=false;continue;}cur+=c;}
   if(q)throw Error('A quote is not closed in the command.');if(cur||any)out.push(cur);return out;}
 const csv=s=>s.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
-function field(label,input,full){const l=el('label');l.append(label,input);if(full)l.style.gridColumn='1/-1';return l;}
+function field(label,input,full){const l=el('label');input.classList.add('field-control');l.append(el('span','field-title',label),input);if(full)l.style.gridColumn='1/-1';return l;}
 function inp(value,attrs={}){const i=el('input');Object.assign(i,{value:value??'',spellcheck:false,autocomplete:'off'},attrs);return i;}
-function check(label,on){const l=el('label','chk');const c=el('input');c.type='checkbox';c.checked=!!on;l.append(c,label);return [l,c];}
+function check(label,on){const l=el('label','chk');const c=el('input');c.type='checkbox';c.checked=!!on;const line=el('span','check-line');line.append(c,label);l.append(line);return [l,c];}
 function rows(cols,values,make){
   const wrap=el('div','rowsx'),head=el('div','rowshead'),grid=cols.map(c=>c[1]).join(' ')+' 30px';head.style.gridTemplateColumns=grid;cols.forEach(c=>head.append(el('span',null,c[0])));head.append(el('span'));
   const box=el('div','rowsx'),addRow=v=>{const r=el('div','rowx');r.style.gridTemplateColumns=grid;r.append(...make(v||{}));const rm=btn('','x','rm');rm.title='Remove';rm.setAttribute('aria-label','Remove');rm.onclick=()=>{r.remove();head.hidden=!box.children.length;};r.append(rm);box.append(r);head.hidden=false;};

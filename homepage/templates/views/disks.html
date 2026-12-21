@@ -35,7 +35,10 @@
 #dkDialog .fields{display:grid;gap:10px}
 #dkDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 #dkDialog .fields input:not([type=checkbox]):not([type=radio]),#dkDialog .fields select{width:100%;min-width:0;flex:none}
-#dkDialog .fields .inline{display:flex;gap:6px}#dkDialog .fields .inline input{flex:1}#dkDialog .fields .inline select{width:90px;flex:none}
+#dkDialog .fields .field-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start}
+#dkDialog .fields .field-row>label{min-width:0}
+#dkDialog .fields .field-row input,#dkDialog .fields .inline :is(input,select){height:32px;min-height:32px}
+#dkDialog .fields .inline{display:flex;gap:6px;align-items:center}#dkDialog .fields .inline input{flex:1}#dkDialog .fields .inline select{width:90px;flex:none}
 #dkDialog .fields .chk{flex-direction:row;align-items:center;gap:8px;color:#d6e2f0}
 #dkDialog .fields .chk input{width:15px;height:15px;min-width:0;flex:none;margin:0;accent-color:var(--accent)}
 #dkDialog .warnbox{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:9px 12px;font-size:12px}
@@ -192,7 +195,7 @@ function openOp(kind,d,p,gap){
         else{m=Math.min(m,avail-b);a=avail-b-m;}
         F.before.value=b;F.mib.value=m;F.after.value=a;};
       F.before.oninput=()=>sync('before');F.mib.oninput=()=>sync('mib');F.after.oninput=()=>sync('after');
-      const row=el('div');row.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:8px';row.append(field('Free space before (MiB)',F.before),field('New size (MiB)',F.mib),field('Free space after (MiB)',F.after));
+      const row=el('div','field-row');row.append(field('Free space before (MiB)',F.before),field('New size (MiB)',F.mib),field('Free space after (MiB)',F.after));
       fields.push(row);
       if(d.table==='dos'){const primaries=d.parts.filter(q=>q.role!=='logical').length,hasExt=d.parts.some(q=>q.role==='extended');
         F.role=el('select');const opts=gap.logical?[['logical','Logical partition']]:[['primary','Primary partition'],...(hasExt?[]:[['extended','Extended partition (holds logical partitions)']])];

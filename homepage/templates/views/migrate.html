@@ -49,7 +49,7 @@
 #mgDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 #mgDialog .fields select,#mgDialog .fields input:not([type=checkbox]){width:100%;min-width:0;flex:none}
 #mgDialog .mgpick label{min-width:0}
-#mgDialog .mgpick{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}#mgDialog .mgarrow{font-size:20px;color:var(--muted);padding-bottom:8px}
+#mgDialog .mgpick{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start}#mgDialog .mgpick select{height:32px;min-height:32px}#mgDialog .mgarrow{font-size:20px;color:var(--muted);align-self:start;margin-top:21px;height:32px;display:flex;align-items:center}
 #mgDialog .chk,#mgDelDialog .chk{flex-direction:row!important;align-items:center;gap:8px;color:#d6e2f0!important}
 #mgDialog .chk input{width:15px;height:15px;min-width:0;flex:none;margin:0;accent-color:var(--accent)}
 #mgDialog .sec{border:1px solid var(--line);background:#0f1824;border-radius:10px;padding:10px 12px;font-size:12px;color:#c9d6e6}
