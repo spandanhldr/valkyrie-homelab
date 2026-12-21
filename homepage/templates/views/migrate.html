@@ -48,6 +48,7 @@
 #mgDialog{width:min(820px,96vw)}#mgDialog .fields{display:grid;gap:12px}
 #mgDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 #mgDialog .fields select,#mgDialog .fields input:not([type=checkbox]){width:100%;min-width:0;flex:none}
+#mgDialog .mgpick label{min-width:0}
 #mgDialog .mgpick{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}#mgDialog .mgarrow{font-size:20px;color:var(--muted);padding-bottom:8px}
 #mgDialog .chk,#mgDelDialog .chk{flex-direction:row!important;align-items:center;gap:8px;color:#d6e2f0!important}
 #mgDialog .chk input{width:15px;height:15px;min-width:0;flex:none;margin:0;accent-color:var(--accent)}
@@ -120,9 +121,16 @@ function history(h,busy){
 open.onclick=async()=>{
   $('mgErr').textContent='';$('mgPw').value='';$('mgGo').disabled=true;$('mgPlan').replaceChildren(el('p','note','Reading disks…'));$('mgDialog').showModal();
   try{const d=await api('compose/storage');stores=(d.storages||[]).filter(o=>o.id.startsWith('disk:'));}catch(e){$('mgPlan').replaceChildren(el('p','err',e.message));return;}
-  if(stores.length<2){$('mgPlan').replaceChildren(el('div','sec warn',stores.length?'Only one data disk is mounted under /mnt. Mount the new disk first (format it as ext4 if it is new, then Mount with "Mount it again at every boot").':'No data disk is mounted under /mnt.'));return;}
-  for(const [id,def] of [['mgFrom',0],['mgTo',1]]){const s=$(id);s.replaceChildren(...stores.map(o=>{const x=el('option',null,o.label+(o.available?' · '+size(o.free)+' free':' · not usable: '+o.reason));x.value=o.id;x.disabled=!o.available;return x;}));
-    const usable=stores.filter(o=>o.available);if(usable[def])s.value=usable[def].id;}
+  // Every data disk is listed (unusable ones greyed out with the reason), even when there
+  // is only one: the window then says what to do instead of showing empty lists.
+  const usable=stores.filter(o=>o.available);
+  for(const [id,def] of [['mgFrom',0],['mgTo',1]]){const s=$(id);
+    s.replaceChildren(...stores.map(o=>{const x=el('option',null,o.label+(o.available?' · '+size(o.free)+' free':' · not usable: '+o.reason));x.value=o.id;x.disabled=!o.available;return x;}));
+    if(id==='mgTo'&&usable.length<2){for(const o of s.options)o.disabled=true;const x=el('option',null,usable.length?'No second disk yet':'No disk');x.value='';x.disabled=true;s.prepend(x);s.value='';}
+    else if(usable[def])s.value=usable[def].id;
+    else{const x=el('option',null,'No usable disk');x.value='';x.disabled=true;s.prepend(x);s.value='';}}
+  if(usable.length<2){$('mgPlan').replaceChildren(el('div','sec warn',(usable.length?'Only one usable data disk is mounted under /mnt ('+usable[0].label+'). ':'No usable data disk is mounted under /mnt. ')+
+    'To move to a new disk: connect it, then on this page format it as ext4 if it is new and Mount it with "Mount it again at every boot". It then appears under To.'));return;}
   check();};
 $('mgFrom').onchange=$('mgTo').onchange=()=>check();
 $('mgCancel').onclick=()=>$('mgDialog').close();
