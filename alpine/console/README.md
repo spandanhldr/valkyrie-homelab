@@ -27,6 +27,7 @@ The examples use the example server (`valkyrie`, admin `admin`, `192.168.1.100`)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Files on the server](#13-files-on-the-server)
 14. [Updates and notifications](#14-updates-and-notifications)
+15. [Live server details](#15-live-server-details)
 
 ## 1. Install or update
 
@@ -552,3 +553,27 @@ The bell next to *Last scan* opens a panel on the same page. It lists what the s
 
 The number on the bell counts unread notifications (red when one is an error). Opening the panel marks them read; **Open** goes to the page concerned, **×** removes one, **Clear all** removes all. The **Updates** entry in the sidebar shows **!** while updates or a reboot are waiting. At most 200 notifications are kept in `/etc/valkyrie-agent/notifications.json`; they survive a reboot once the configuration was saved (`lbu commit`, which every update and saved schedule does).
 
+## 15. Live server details
+
+On **Overview**, click the **CPU**, **Memory**, **Storage**, **GPU** or **Network** card (or focus it with Tab and press Enter). A window opens on the same page and refreshes every 2 seconds while it is open; the tabs at the top switch between the parts and **Esc** closes it. Polling pauses while the browser tab is hidden.
+
+| Tab | Shows |
+| --- | --- |
+| CPU | Total use, model, cores and threads, load (1, 5, 15 min), processes and threads, context switches, uptime, a 2-minute chart, every core's use and clock, temperatures, CPU by app, top processes |
+| Memory | Total, in use, available, swap, committed; a breakdown into apps, RAM disks (tmpfs: on diskless Alpine the root filesystem, `/run` and anything else kept in RAM), page cache, kernel, buffers and free; each RAM disk; memory by app; top processes |
+| Storage | Read and write speed, a chart, each disk's speed, IOPS, busy % and totals since boot, each mount with used and free space (RAM disks marked), the processes reading and writing |
+| GPU | Each card: load, VRAM, shared memory (GTT), core and memory clocks, power, fan, temperatures, and the processes using it with their VRAM and GPU time. A card passed through to a VM is used inside the VM and shows no processes here |
+| Network | Download and upload, a chart, each interface (VM links are named after their VM; tick the box to also see container links, loopback and interfaces that are down), traffic per Docker container, established connections per process, listening ports with the process behind each |
+
+Every process is labelled with what it belongs to: a Docker container (by name), a VM, Valkyrie, the Docker engine, libvirt, the kernel or the system. Click a column heading to sort, type in the filter box to search by name, command, user or PID, or pick an app from the list.
+
+The numbers come from the system agent (it runs as root, because other users' disk I/O and GPU use are private), so this needs the **core** and **homepage** components from the same release. Notes: memory per process is resident memory (RSS), and shared libraries count for each process using them, so the sum can be higher than the total; CPU % is a share of the whole processor (100% = every core busy).
+
+Verify after updating (on the server, then in the browser):
+
+```sh
+doas rc-service valkyrie-agent status
+doas rc-service valkyrie-api status
+```
+
+Both should be *started*. Then open Overview, click the **CPU** card and check that the per-core bars and the *Updated* time at the bottom change every 2 seconds. If the window says *Details need the latest core update on the server*, run the installer again with **core** ticked.

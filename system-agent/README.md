@@ -18,6 +18,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | Shares | Samba shares from `/etc/valkyrie-shares/shares.json`: generates `/etc/samba/smb.conf` (checked with `testparm` first), share users (`valshare` group, `smbpasswd`), starts/reloads/stops `samba`, `lbu commit`; status from `smbstatus --json`. Every change needs the admin password. Folders only below `/mnt` or in the admin's home, no symlinks |
 | Updates | `apk update`, `apk upgrade --simulate`; security fixes from Alpine's secdb (matched by origin package, versions compared with `apk version -t`); installs security-only or all updates except the kernel (`apk upgrade <packages>`), `apk cache clean`, `lbu commit`; schedules for updating and for rebooting (checked every 30 s, in the server's time zone, no catch-up after more than an hour); reboot through the power controller. Settings and history in `/etc/valkyrie-agent/updates*.json`. Installing and saving schedules need the admin password |
 | Notifications | `/etc/valkyrie-agent/notifications.json` (at most 200): updates, Compose restores at boot, VM autostart failures; read, delete, clear |
+| Server details | `GET /v1/system/details?part=cpu|memory|storage|gpu|network`, read-only, for the Overview cards: per-core use and clocks, load, temperatures (hwmon), `/proc/meminfo` breakdown and RAM disks, mounts, per-disk speed, IOPS and busy time (`/proc/diskstats`), GPU load, VRAM, clocks, power and per-process VRAM/engine time (`/proc/<pid>/fdinfo` drm-* lines), interfaces, per-container traffic (each container's network namespace), TCP states, listening sockets and connections per process. Processes are grouped as Docker container (cgroup → container ID → name), VM (QEMU's `-name guest=`), Valkyrie, Docker engine, Libvirt, Kernel or System. Rates compare two readings (the previous request within 15 s, otherwise 0.5 s apart). Needs root because other users' I/O counters, file descriptors and fdinfo are private |
 | Power | Reboot and power-off, after a password check, never during a Compose install |
 | Homepage | Runs the release on the boot USB as `valhome` on `127.0.0.1:80`; takes a new one from `incoming.zip` (left by the installer), health-checks it, keeps the previous one if it fails; keeps two releases on the USB. Downloads nothing |
 
@@ -37,6 +38,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | `internal/docker`, `compose`, `power`, `state` | Docker, Compose, power, state saved to the USB |
 | `internal/files`, `terminal`, `vm`, `shares`, `launcher` | Files, terminal, VMs, SMB shares, homepage launcher |
 | `internal/updates`, `notify` | Alpine updates and their schedules; dashboard notifications |
+| `internal/sysinfo` | Live details behind the Overview cards (processes, memory, disks, GPU, network) |
 
 ## Build and test
 

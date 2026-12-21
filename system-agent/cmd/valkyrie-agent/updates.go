@@ -9,6 +9,7 @@ import (
 
 	"valkyrie.local/system-agent/internal/notify"
 	"valkyrie.local/system-agent/internal/rpc"
+	"valkyrie.local/system-agent/internal/sysinfo"
 	"valkyrie.local/system-agent/internal/updates"
 )
 
@@ -53,6 +54,20 @@ func (a *Agent) UpdateRoutes(s *rpc.Server) {
 			return
 		}
 		reply(w, a.Updates.SetSettings(r.Context(), body.Settings))
+	})
+	// Live details behind the Overview cards (?part=cpu|memory|storage|gpu|network).
+	s.Handle("GET /v1/system/details", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
+		part := r.URL.Query().Get("part")
+		if !sysinfo.Parts[part] || len(r.URL.Query()) != 1 {
+			rpc.JSON(w, 400, rpc.Error("Invalid request."))
+			return
+		}
+		v, err := a.Sys.Details(part)
+		if err != nil {
+			rpc.JSON(w, 500, rpc.Error(err.Error()))
+			return
+		}
+		rpc.JSON(w, 200, v)
 	})
 	s.Handle("GET /v1/notifications", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		items, unread := a.Notes.List()

@@ -1,0 +1,215 @@
+
+<dialog class="ed" id="sdDialog" aria-labelledby="sdTitle">
+<style>
+#sdDialog{width:min(1180px,calc(100vw - 24px));height:min(860px,calc(100vh - 24px))}
+#sdDialog form{height:100%;max-height:none}
+#sdDialog .edhead{gap:14px;flex-wrap:wrap}#sdDialog .edhead>div{flex:1;min-width:180px}
+#sdDialog .live{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#9fd0ff;margin-left:8px;font-weight:500}
+#sdDialog .live i{width:7px;height:7px;border-radius:50%;background:#69d3a0;animation:sdpulse 2s infinite}#sdDialog .live.paused i{background:#8c9aab;animation:none}
+@keyframes sdpulse{0%{box-shadow:0 0 0 0 #69d3a088}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+#sdTabs{display:flex;gap:4px;flex-wrap:wrap}#sdTabs button{min-height:32px;padding:4px 12px;font-size:12.5px;background:transparent;border:1px solid var(--line);border-radius:8px;color:#b8c8dc}
+#sdTabs button[aria-selected=true]{background:#1d4a73;border-color:#2f6a9b;color:#fff}
+#sdBody{flex:1;min-height:0;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}#sdBody>*{flex:none}
+#sdDialog .x{margin-left:auto;width:34px;min-height:34px;padding:0;display:grid;place-items:center;background:transparent;border-color:transparent;color:var(--muted)}
+#sdBody h3{margin:6px 0 0;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#9fb3c8;display:flex;gap:8px;align-items:center}
+#sdBody h3 small{text-transform:none;letter-spacing:0;color:var(--muted);font-weight:500;font-size:12px}
+#sdBody .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+#sdBody .kpi{background:#0f1723;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+#sdBody .kpi span{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#sdBody .kpi b{display:block;font-size:20px;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sdBody .kpi small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sdBody .chart{background:#0f1723;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#sdBody .chart svg{display:block;width:100%;height:90px}#sdBody .chart .lbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+#sdBody .cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+#sdBody .core{background:#0f1723;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11.5px;color:var(--muted)}
+#sdBody .core b{float:right;color:#e7edf7;font-variant-numeric:tabular-nums}
+#sdBody .bar{height:6px;border-radius:6px;background:#1c2838;overflow:hidden;margin-top:6px}#sdBody .bar i{display:block;height:100%;border-radius:6px;background:var(--c,#69d3a0);transition:width .6s}
+#sdBody .stack{display:flex;height:22px;border-radius:8px;overflow:hidden;background:#1c2838}#sdBody .stack i{height:100%;transition:width .6s}
+#sdBody .legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 22px;font-size:12.5px}
+#sdBody .legend div{display:flex;align-items:center;gap:8px}#sdBody .legend i{width:10px;height:10px;border-radius:3px;flex:none}
+#sdBody .legend b{margin-left:auto;white-space:nowrap;padding-left:8px;font-variant-numeric:tabular-nums}#sdBody .legend small{display:block;color:var(--muted);font-size:11px}
+#sdBody .tbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#sdBody .tbar input{max-width:260px;min-height:30px}#sdBody .tbar select{min-height:30px;width:auto}
+#sdBody .tbl{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:420px}
+#sdBody table{width:100%;border-collapse:collapse;font-size:12.5px}
+#sdBody th{position:sticky;top:0;background:#121d2b;color:var(--muted);font-weight:600;font-size:11.5px;text-align:left;padding:7px 10px;white-space:nowrap;cursor:pointer;user-select:none;z-index:1}
+#sdBody th.num,#sdBody td.num{text-align:right}#sdBody th[aria-sort]::after{content:" ▾";color:#9fd0ff}#sdBody th[aria-sort=ascending]::after{content:" ▴"}
+#sdBody td{padding:6px 10px;border-top:1px solid #1a2636;vertical-align:top;font-variant-numeric:tabular-nums}
+#sdBody td .cmd{display:block;font:11px ui-monospace,monospace;color:#6f8296;max-width:480px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sdBody td.num.hot{color:#f4c775}#sdBody tr:hover td{background:#132033}
+#sdBody .chip{display:inline-block;font-size:11px;border-radius:5px;padding:1px 6px;background:#1d2a3b;color:#b8c8dc;white-space:nowrap}
+#sdBody .chip.d{background:#14324a;color:#8fd0ff}#sdBody .chip.v{background:#2a2242;color:#d6c3ff}#sdBody .chip.k{background:#1a1f27;color:#6f8296}#sdBody .chip.s{background:#14302a;color:#84e3b6}#sdBody .chip.e{background:#3a2a12;color:#f4c775}
+#sdBody .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+#sdBody .note{font-size:12px;color:var(--muted);line-height:1.45}
+#sdBody .gpucard{background:#0f1723;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px}
+#sdBody .gpucard h4{margin:0;font-size:14px}#sdBody .gpucard h4 small{color:var(--muted);font-weight:500;margin-left:6px;font-size:12px}
+#sdBody .empty{color:var(--muted);text-align:center;padding:22px;border:1px dashed var(--line);border-radius:12px;font-size:13px}
+#sdErr{color:#ffb28b;font-size:12.5px}
+.res{cursor:pointer}.res:hover{border-color:#3d5873}.res:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+<form method="dialog" novalidate>
+<div class="edhead"><div><h2 id="sdTitle">Server details <span class="live" id="sdLive"><i></i>Live · every 2 s</span></h2><p id="sdSub"></p></div>
+<div id="sdTabs" role="tablist" aria-label="Part"></div>
+<button type="button" class="x" id="sdClose" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div id="sdBody"><p class="note">Loading…</p></div>
+<div class="edfoot"><span id="sdErr" role="status"></span><span class="note" id="sdFoot" style="margin-left:auto;font-size:11.5px;color:var(--muted)"></span></div>
+</form></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
+const B=(n,rate)=>{if(n==null||n<0||isNaN(n))return '—';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return (n>=100||i===0?Math.round(n):n.toFixed(1))+' '+u[i]+(rate?'/s':'');};
+const pct=v=>(v==null||v<0)?'—':(Math.round(v*10)/10)+'%';
+const PARTS=[['cpu','CPU'],['memory','Memory'],['storage','Storage'],['gpu','GPU'],['network','Network']];
+let part='cpu',timer=0,busy=false,data=null,hist={};const view={};
+for(const [k,l] of PARTS){const b=mk('button',null,l);b.type='button';b.setAttribute('role','tab');b.dataset.part=k;b.onclick=()=>show(k);$('sdTabs').append(b);}
+function show(k){part=k;data=null;for(const b of $('sdTabs').children)b.setAttribute('aria-selected',String(b.dataset.part===k));
+  $('sdBody').replaceChildren(mk('p','note','Loading…'));$('sdSub').textContent=({cpu:'Every core and the processes using them',memory:'Where the RAM goes',storage:'Mounts, disks and who reads and writes',gpu:'Graphics card load and the processes using it',network:'Interfaces, containers, connections and listening ports'})[k];poll();}
+async function poll(){
+  clearTimeout(timer);if(!$('sdDialog').open)return;
+  if(document.hidden){$('sdLive').classList.add('paused');timer=setTimeout(poll,2000);return;}
+  if(busy)return;busy=true;const asked=part;
+  try{const r=await authFetch('api/v1/system/details?part='+asked);if(r.status===401){location.replace('/');return;}
+    const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(r.status===404?'Details need the latest core update on the server.':d.error||'The server answered '+r.status+'.');
+    if(asked===part){data=d;$('sdErr').textContent='';$('sdLive').classList.remove('paused');keep(asked,d);render();$('sdFoot').textContent='Updated '+new Date().toLocaleTimeString();}}
+  catch(e){$('sdErr').textContent=e.message;$('sdLive').classList.add('paused');}
+  finally{busy=false;timer=setTimeout(poll,2000);}}
+// History for the small charts (last 2 minutes, while the window is open).
+function keep(p,d){const h=hist[p]=hist[p]||[];let v=null;
+  if(p==='cpu')v=[d.usage];else if(p==='memory'){const m=d.meminfo;v=[m.MemTotal?100*(m.MemTotal-m.MemAvailable)/m.MemTotal:0];}
+  else if(p==='storage')v=[d.disks.reduce((a,x)=>a+x.read,0),d.disks.reduce((a,x)=>a+x.write,0)];
+  else if(p==='network'){const up=d.interfaces.filter(x=>x.kind==='physical'||x.kind==='wireless'||x.kind==='bond');v=[up.reduce((a,x)=>a+x.rx,0),up.reduce((a,x)=>a+x.tx,0)];}
+  else if(p==='gpu')v=[(d.cards[0]||{}).busy||0];
+  if(v){h.push(v);if(h.length>60)h.shift();}}
+function chart(p,labels,fmt,colors,max){
+  const h=hist[p]||[],box=mk('div','chart'),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 600 90');svg.setAttribute('preserveAspectRatio','none');
+  const top=max||Math.max(1,...h.flat());
+  (h[0]||[]).forEach((_,s)=>{const off=60-h.length,pts=h.map((v,i)=>[((off+i)/59)*600,88-(v[s]/top)*84]);
+    const a=document.createElementNS(ns,'path');a.setAttribute('d','M'+pts.map(q=>q.join(',')).join('L')+'L'+pts[pts.length-1][0]+',90L0,90Z');a.setAttribute('fill',colors[s]+'22');a.setAttribute('stroke','none');
+    const l=document.createElementNS(ns,'path');l.setAttribute('d','M'+pts.map(q=>q.join(',')).join('L'));l.setAttribute('fill','none');l.setAttribute('stroke',colors[s]);l.setAttribute('stroke-width','1.6');l.setAttribute('vector-effect','non-scaling-stroke');svg.append(a,l);});
+  const lbl=mk('div','lbl'),last=h[h.length-1]||[];lbl.append(mk('span',null,labels.map((x,i)=>x+' '+fmt(last[i])).join(' · ')),mk('span',null,'last 2 minutes'));box.append(lbl,svg);return box;}
+const kpi=(k,v,s)=>{const e=mk('div','kpi');e.append(mk('span',null,k),mk('b',null,v));if(s)e.append(mk('small',null,s));return e;};
+const bar=(v,c)=>{const b=mk('div','bar'),i=mk('i');i.style.width=Math.max(0,Math.min(100,v))+'%';if(c)i.style.setProperty('--c',c);b.append(i);return b;};
+function chip(g){const c=mk('span','chip '+(g.startsWith('Docker: ')?'d':g.startsWith('VM')?'v':g==='Kernel'?'k':g==='Valkyrie'?'s':g==='Docker engine'||g==='Libvirt'?'e':''),g.replace(/^Docker: /,'🐳 ').replace(/^VM: /,'VM '));c.title=g;return c;}
+function uptime(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+'d ':'')+h+'h '+m+'m';}
+/* Sortable, searchable process table; its state survives refreshes. */
+function procs(list,cols,id,defSort){
+  const st=view[id]=view[id]||{sort:defSort,asc:false,q:'',g:''};
+  const wrap=mk('div'),tb=mk('div','tbar'),q=document.createElement('input');q.type='search';q.placeholder='Filter by name, command, user or PID';q.value=st.q;q.setAttribute('aria-label','Filter processes');
+  const gs=document.createElement('select');gs.setAttribute('aria-label','Filter by app');[['','All apps'],...[...new Set(list.map(p=>p.group))].sort().map(g=>[g,g])].forEach(([v,l])=>{const o=mk('option',null,l);o.value=v;gs.append(o);});gs.value=st.g;
+  const table=mk('div','tbl');tb.append(q,gs,mk('span','note',list.length+' shown'));wrap.append(tb,table);
+  const draw=()=>{const ql=st.q.toLowerCase();let rows=list.filter(p=>(!st.g||p.group===st.g)&&(!ql||(p.name+' '+(p.cmd||'')+' '+p.user+' '+p.pid).toLowerCase().includes(ql)));
+    const c=cols.find(x=>x[0]===st.sort);rows.sort((a,b)=>{const x=c[2](a),y=c[2](b);const r=typeof x==='string'?x.localeCompare(y):x-y;return st.asc?r:-r;});
+    const t=mk('table'),hr=mk('tr');for(const [k,label,,,num] of cols){const th=mk('th',num?'num':'',label);if(k===st.sort)th.setAttribute('aria-sort',st.asc?'ascending':'descending');
+      th.onclick=()=>{if(st.sort===k)st.asc=!st.asc;else{st.sort=k;st.asc=!num;}draw();};hr.append(th);}t.append(hr);
+    for(const p of rows){const tr=mk('tr');for(const [k,,,cell,num] of cols){const td=mk('td',num?'num':'');const v=cell(p,td);if(v instanceof Node)td.append(v);else td.textContent=v;tr.append(td);}t.append(tr);}
+    if(!rows.length){const tr=mk('tr'),td=mk('td','note','Nothing matches.');td.colSpan=cols.length;tr.append(td);t.append(tr);}
+    table.replaceChildren(t);};
+  q.oninput=()=>{st.q=q.value;draw();};gs.onchange=()=>{st.g=gs.value;draw();};draw();
+  // keep focus in the filter while refreshing
+  if(view.focus===id)requestAnimationFrame(()=>{q.focus();q.setSelectionRange(q.value.length,q.value.length);});
+  q.onfocus=()=>{view.focus=id;};q.onblur=()=>{if(view.focus===id)view.focus='';};
+  return wrap;}
+const C={
+  name:['name','Process',p=>p.name,(p)=>{const d=mk('div');d.append(mk('b',null,p.name));if(p.cmd)d.append(Object.assign(mk('span','cmd',p.cmd),{title:p.cmd}));return d;}],
+  group:['group','App',p=>p.group,p=>chip(p.group)],
+  user:['user','User',p=>p.user,p=>p.user],
+  pid:['pid','PID',p=>p.pid,p=>String(p.pid),1],
+  cpu:['cpu','CPU',p=>p.cpu,(p,td)=>{if(p.cpu>=50)td.classList.add('hot');return pct(p.cpu);},1],
+  mem:['rss','Memory',p=>p.rss,p=>B(p.rss),1],
+  thr:['threads','Threads',p=>p.threads,p=>String(p.threads),1],
+  rd:['read','Read',p=>p.read,p=>B(p.read,1),1],
+  wr:['write','Write',p=>p.write,p=>B(p.write,1),1],
+  vram:['vram','VRAM',p=>p.vram||0,p=>B(p.vram),1],
+  gpu:['gpu','GPU',p=>p.gpu||0,p=>pct(p.gpu||0),1],
+};
+function groupTable(gs,key,fmt,title){
+  const max=Math.max(1,...gs.map(g=>g[key])),t=mk('table'),hr=mk('tr');['App','Processes',title].forEach((h,i)=>hr.append(mk('th',i?'num':'',h)));t.append(hr);
+  for(const g of [...gs].sort((a,b)=>b[key]-a[key]).filter(g=>g[key]>0).slice(0,14)){const tr=mk('tr'),a=mk('td'),v=mk('td','num');a.append(chip(g.name));v.append(fmt(g[key]),bar(100*g[key]/max,'#73c8fa'));v.style.minWidth='140px';tr.append(a,mk('td','num',String(g.procs)),v);t.append(tr);}
+  const w=mk('div','tbl');w.append(t);return w;}
+/* ---- parts ---- */
+function render(){const d=data,body=[];
+  if(part==='cpu'){
+    body.push(mk('div','kpis'));const k=body[0];
+    k.append(kpi('Usage',pct(d.usage),d.model),kpi('Cores',d.physical?d.physical+' physical':d.logical+'',d.logical+' threads (logical CPUs)'),kpi('Load',d.load[0].toFixed(2),'5 min '+d.load[1].toFixed(2)+' · 15 min '+d.load[2].toFixed(2)),
+      kpi('Processes',String(d.procs),d.threads+' threads · '+d.running+' running'),kpi('Switches',Math.round(d.ctxt).toLocaleString()+'/s','interrupts '+Math.round(d.intr).toLocaleString()+'/s'),kpi('Uptime',uptime(d.uptime)));
+    body.push(chart('cpu',['CPU'],pct,['#69d3a0'],100));
+    body.push(mk('h3',null,'Per core'));const cores=mk('div','cores');
+    for(const c of d.cores){const e=mk('div','core');e.append(mk('span',null,'CPU '+c.id),mk('b',null,pct(c.usage)),bar(c.usage,c.usage>85?'#ff8f86':c.usage>60?'#f4c775':'#69d3a0'));if(c.mhz)e.append(mk('div',null,c.mhz+' MHz'));cores.append(e);}
+    body.push(cores);
+    if(d.temps.length){body.push(mk('h3',null,'Temperatures'));const t=mk('div','kpis');d.temps.forEach(s=>t.append(kpi(s.label,s.value.toFixed(1)+' °C')));body.push(t);}
+    const g=mk('div','grid2'),a=mk('div'),b=mk('div');a.append(mk('h3',null,'By app'),groupTable(d.groups,'cpu',pct,'CPU'));
+    b.append(mk('h3',null,'Top processes'),procs(d.top,[C.name,C.group,C.user,C.pid,C.cpu,C.mem,C.thr],'cpu','cpu'));g.append(a);body.push(g,b);
+    body.push(mk('p','note','CPU % is a share of the whole processor (all '+d.logical+' logical CPUs): 100% means every core is busy.'));
+  }else if(part==='memory'){
+    const m=d.meminfo,T=m.MemTotal||1,cache=Math.max(0,(m.Cached||0)-(m.Shmem||0)),kern=(m.Slab||0)+(m.KernelStack||0)+(m.PageTables||0);
+    const parts=[['Apps',m.AnonPages||0,'#73c8fa','Memory programs use (processes, containers, VMs)'],['RAM disks',m.Shmem||0,'#b58cff','tmpfs: on diskless Alpine the root filesystem, /run and Docker live here'],
+      ['Page cache',cache,'#69d3a0','File data kept for speed; given back when needed'],['Kernel',kern,'#f4c775','Slab caches, kernel stacks, page tables'],['Buffers',m.Buffers||0,'#5fa8a0','Block device buffers'],['Free',m.MemFree||0,'#2a3748','Not used at all']];
+    const used=T-(m.MemAvailable||0);
+    body.push(mk('div','kpis'));body[0].append(kpi('Total',B(T)),kpi('In use',B(used),pct(100*used/T)+' (excluding reclaimable cache)'),kpi('Available',B(m.MemAvailable),'for new programs without swapping'),
+      kpi('Swap',m.SwapTotal?B(m.SwapTotal-m.SwapFree):'none',m.SwapTotal?'of '+B(m.SwapTotal):'no swap configured'),kpi('Committed',B(m.Committed_AS),'promised to programs'));
+    body.push(chart('memory',['In use'],pct,['#b58cff'],100));
+    body.push(mk('h3',null,'Breakdown'));const st=mk('div','stack');parts.forEach(([n,v,c])=>{const i=mk('i');i.style.width=(100*v/T)+'%';i.style.background=c;i.title=n+': '+B(v);st.append(i);});body.push(st);
+    const lg=mk('div','legend');parts.forEach(([n,v,c,s])=>{const r=mk('div'),i=mk('i'),t=mk('span');i.style.background=c;t.append(n,mk('small',null,s));r.append(i,t,mk('b',null,B(v)));lg.append(r);});body.push(lg);
+    if(d.tmpfs.length){body.push(mk('h3',null,'RAM disks (tmpfs)'));const t=mk('table'),hr=mk('tr');['Mount','Used','Size',''].forEach((h,i)=>hr.append(mk('th',i&&i<3?'num':'',h)));t.append(hr);
+      d.tmpfs.forEach(x=>{const tr=mk('tr'),b=mk('td');b.append(bar(100*x.used/x.size,'#b58cff'));b.style.minWidth='120px';tr.append(mk('td',null,x.mount),mk('td','num',B(x.used)),mk('td','num',B(x.size)),b);t.append(tr);});const w=mk('div','tbl');w.append(t);body.push(w);}
+    const g=mk('div','grid2'),a=mk('div');a.append(mk('h3',null,'By app'),groupTable(d.groups,'mem',B,'Memory'));g.append(a);body.push(g);
+    const b=mk('div');b.append(mk('h3',null,'Top processes'),procs(d.top,[C.name,C.group,C.user,C.pid,C.mem,C.cpu,C.thr],'mem','rss'));body.push(b);
+    body.push(mk('p','note','Memory per process is its resident set (RSS); shared libraries count for every process that maps them, so the sum can exceed the total. A VM shows as its QEMU process.'));
+  }else if(part==='storage'){
+    const r=d.disks.reduce((a,x)=>a+x.read,0),w=d.disks.reduce((a,x)=>a+x.write,0);
+    body.push(mk('div','kpis'));body[0].append(kpi('Read',B(r,1)),kpi('Write',B(w,1)),kpi('Disks',String(d.disks.length)),kpi('Mounts',String(d.mounts.length)));
+    body.push(chart('storage',['Read','Write'],v=>B(v,1),['#73c8fa','#b58cff']));
+    body.push(mk('h3',null,'Disks'));const t=mk('table'),hr=mk('tr');['Disk','Size','Read','Write','IOPS (r / w)','Busy','Since boot (r / w)'].forEach((h,i)=>hr.append(mk('th',i?'num':'',h)));t.append(hr);
+    d.disks.forEach(x=>{const tr=mk('tr'),n=mk('td'),b=mk('td','num');n.append(mk('b',null,x.name));if(x.model)n.append(mk('span','cmd',x.model));b.append(pct(x.busy),bar(x.busy,x.busy>80?'#ff8f86':'#73c8fa'));
+      tr.append(n,mk('td','num',B(x.size)),mk('td','num',B(x.read,1)),mk('td','num',B(x.write,1)),mk('td','num',x.riops+' / '+x.wiops),b,mk('td','num',B(x.read_total)+' / '+B(x.write_total)));t.append(tr);});
+    const tw=mk('div','tbl');tw.append(t);body.push(tw);
+    body.push(mk('h3',null,'Mounts'));const t2=mk('table'),h2=mk('tr');['Mount','Device','Type','Used','Free','Size',''].forEach((h,i)=>h2.append(mk('th',i>2&&i<6?'num':'',h)));t2.append(h2);
+    d.mounts.forEach(x=>{const tr=mk('tr'),m=mk('td'),b=mk('td');m.append(mk('b',null,x.mount));if(x.ram)m.append(' ',mk('span','chip v','RAM'));const u=100*x.used/x.size;b.append(bar(u,u>90?'#ff8f86':u>75?'#f4c775':'#69d3a0'));b.style.minWidth='110px';
+      tr.append(m,mk('td',null,x.device),mk('td',null,x.fs),mk('td','num',B(x.used)),mk('td','num',B(x.free)),mk('td','num',B(x.size)),b);t2.append(tr);});
+    const tw2=mk('div','tbl');tw2.append(t2);body.push(tw2);
+    const b=mk('div');b.append(mk('h3',null,'Processes reading and writing'),procs(d.top,[C.name,C.group,C.user,C.pid,C.rd,C.wr],'io','write'));body.push(b);
+    if(!d.top.length)body.push(mk('p','note','No process is reading or writing to disk right now.'));
+  }else if(part==='gpu'){
+    if(!d.cards.length)body.push(mk('div','empty','No graphics card found.'));
+    for(const c of d.cards){const box=mk('div','gpucard'),h=mk('h4',null,c.name||(c.driver==='amdgpu'?'AMD Radeon':c.driver==='i915'||c.driver==='xe'?'Intel graphics':c.card));h.append(mk('small',null,c.card+' · '+c.driver+' · '+c.pci));box.append(h);
+      const k=mk('div','kpis');k.append(kpi('Load',c.busy>=0?c.busy+'%':'—'),kpi('VRAM',c.vram_total>0?B(c.vram_used):'—',c.vram_total>0?'of '+B(c.vram_total):''),kpi('GTT (shared)',c.gtt_total>0?B(c.gtt_used):'—',c.gtt_total>0?'of '+B(c.gtt_total):''),
+        kpi('Core clock',c.sclk||'—'),kpi('Memory clock',c.mclk||'—'),kpi('Power',c.power?c.power+' W':'—',c.power_cap?'limit '+c.power_cap+' W':''),kpi('Fan',c.fan>=0?c.fan+' RPM':'—'));
+      c.temps.forEach(s=>k.append(kpi(s.label,s.value.toFixed(1)+' °C')));box.append(k);
+      if(c.vram_total>0){box.append(mk('div','note','VRAM '+pct(100*c.vram_used/c.vram_total)),bar(100*c.vram_used/c.vram_total,'#b58cff'));}
+      box.append(mk('h3',null,'Processes using it'));
+      if(c.procs.length)box.append(procs(c.procs,[C.name,C.group,C.pid,C.gpu,C.vram,C.cpu],'gpu'+c.card,'vram'));
+      else box.append(mk('p','note','No process has the card open. A card passed through to a VM is used inside the VM and does not show here.'));
+      body.push(box);}
+    if(d.cards.length)body.splice(0,0,chart('gpu',['Load'],pct,['#b58cff'],100));
+  }else{
+    const ph=d.interfaces.filter(x=>['physical','wireless','bond'].includes(x.kind));
+    body.push(mk('div','kpis'));body[0].append(kpi('Download',B(ph.reduce((a,x)=>a+x.rx,0),1)),kpi('Upload',B(ph.reduce((a,x)=>a+x.tx,0),1)),
+      kpi('Connections',String(d.tcp.established||0),'established TCP · '+(d.tcp.time_wait||0)+' waiting to close'),kpi('Listening',String(d.listening.length),'ports open on the server'));
+    body.push(chart('network',['Down','Up'],v=>B(v,1),['#73c8fa','#cdb7ff']));
+    const st=view.net=view.net||{all:false};body.push(mk('h3',null,'Interfaces'));
+    const tb=mk('label','note');const cb=document.createElement('input');cb.type='checkbox';cb.checked=st.all;cb.style.cssText='width:14px;height:14px;min-width:0;min-height:0;margin-right:6px;vertical-align:-2px';cb.onchange=()=>{st.all=cb.checked;render();};tb.append(cb,'Show container links, loopback and interfaces that are down');body.push(tb);
+    const t=mk('table'),hr=mk('tr');['Interface','Kind','State','Speed','Down','Up','Total down / up','Errors / drops'].forEach((h,i)=>hr.append(mk('th',i>2?'num':'',h)));t.append(hr);
+    d.interfaces.filter(x=>st.all||(x.kind!=='docker'&&x.kind!=='loopback'&&(x.state==='up'||x.state==='unknown'))).forEach(x=>{const tr=mk('tr'),n=mk('td');n.append(mk('b',null,x.name));if(x.owner)n.append(' ',chip('VM: '+x.owner));if(x.addrs.length)n.append(mk('span','cmd',x.addrs.join(', ')));
+      tr.append(n,mk('td',null,x.kind),mk('td',null,x.state),mk('td','num',x.speed>0?(x.speed>=1000?x.speed/1000+' Gb/s':x.speed+' Mb/s'):'—'),mk('td','num',B(x.rx,1)),mk('td','num',B(x.tx,1)),mk('td','num',B(x.rx_total)+' / '+B(x.tx_total)),mk('td','num',x.errors+' / '+x.drops));t.append(tr);});
+    const tw=mk('div','tbl');tw.append(t);body.push(tw);
+    const g=mk('div','grid2');
+    if(d.containers.length){const a=mk('div'),t2=mk('table'),h2=mk('tr');['Container','Down','Up','Total down / up'].forEach((h,i)=>h2.append(mk('th',i?'num':'',h)));t2.append(h2);
+      d.containers.forEach(x=>{const tr=mk('tr'),n=mk('td');n.append(chip('Docker: '+x.name));tr.append(n,mk('td','num',B(x.rx,1)),mk('td','num',B(x.tx,1)),mk('td','num',B(x.rx_total)+' / '+B(x.tx_total)));t2.append(tr);});
+      const w=mk('div','tbl');w.append(t2);a.append(mk('h3',null,'Docker containers'),w);g.append(a);}
+    const c=mk('div'),t3=mk('table'),h3=mk('tr');['Process','App','Connections'].forEach((h,i)=>h3.append(mk('th',i===2?'num':'',h)));t3.append(h3);
+    d.connections.forEach(x=>{const tr=mk('tr'),a=mk('td');a.append(x.group?chip(x.group):'');tr.append(mk('td',null,x.process+(x.pid?' ('+x.pid+')':'')),a,mk('td','num',String(x.count)));t3.append(tr);});
+    const w3=mk('div','tbl');w3.append(t3);c.append(mk('h3',null,'Established connections by process'),d.connections.length?w3:mk('p','note','None.'));g.append(c);body.push(g);
+    body.push(mk('h3',null,'Listening ports'));const t4=mk('table'),h4=mk('tr');['Port','Protocol','Address','Process','App'].forEach(h=>h4.append(mk('th',null,h)));t4.append(h4);
+    d.listening.forEach(x=>{const tr=mk('tr'),a=mk('td');if(x.group)a.append(chip(x.group));tr.append(mk('td',null,String(x.port)),mk('td',null,x.proto),mk('td',null,x.addr),mk('td',null,x.process?(x.process+' ('+x.pid+')'):'—'),a);t4.append(tr);});
+    const w4=mk('div','tbl');w4.append(t4);body.push(w4);
+    body.push(mk('p','note','Ports published by Docker that show no process are forwarded by the firewall (iptables), not by a program. VM links (vnet…) are named after their VM.'));
+  }
+  $('sdBody').replaceChildren(...body);}
+$('sdClose').onclick=()=>$('sdDialog').close();
+$('sdDialog').addEventListener('close',()=>{clearTimeout(timer);hist={};});
+window.systemDetails=function(p){if(!$('sdDialog').open)$('sdDialog').showModal();show(p);};
+const cards={cpuCard:'cpu',ramCard:'memory',diskCard:'storage',gpuCard:'gpu',netCard:'network'};
+for(const [id,p] of Object.entries(cards)){const c=$(id);if(!c)continue;c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label',(c.querySelector('.res-head span')||{}).textContent+' details');
+  c.addEventListener('click',()=>window.systemDetails(p));c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();window.systemDetails(p);}});}
+})();
+</script>

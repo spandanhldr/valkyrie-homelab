@@ -117,7 +117,8 @@ class ApiTests(unittest.TestCase):
             return 200, {'ok': True}
         routes = {('GET', '/v1/updates'): (200, {'packages': []}), ('POST', '/v1/updates/check'): record,
                   ('POST', '/v1/updates/run'): record, ('POST', '/v1/updates/settings'): record,
-                  ('GET', '/v1/notifications'): (200, {'items': [], 'unread': 0}), ('POST', '/v1/notifications'): record}
+                  ('GET', '/v1/notifications'): (200, {'items': [], 'unread': 0}),
+                  ('GET', '/v1/system/details?part=cpu'): (200, {'cores': []}), ('POST', '/v1/notifications'): record}
         a, b = self.client(routes)
         with a, b, TestClient(main.app) as c:
             self.assertEqual(c.get('/v1/updates').status_code, 200)
@@ -134,6 +135,8 @@ class ApiTests(unittest.TestCase):
             self.assertNotIn('extra', sent[-1]['settings'])
             self.assertEqual(c.post('/v1/updates/settings', json={'settings': dict(settings, auto_at={'freq': 1}), 'password': 'pw'}).status_code, 400)
             self.assertEqual(c.get('/v1/notifications').json(), {'items': [], 'unread': 0})
+            self.assertEqual(c.get('/v1/system/details?part=cpu').json(), {'cores': []})
+            self.assertEqual(c.get('/v1/system/details?part=../x').status_code, 400)
             self.assertEqual(c.post('/v1/notifications', json={'action': 'read', 'id': 0}).status_code, 200)
             self.assertEqual(c.post('/v1/notifications', json={'action': 'rm', 'id': 0}).status_code, 400)
 

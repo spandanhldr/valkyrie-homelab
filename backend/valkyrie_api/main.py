@@ -799,6 +799,14 @@ async def updates_settings(request: Request):
                                    {"settings": settings, "password": data["password"]}, timeout=90)
 
 
+@app.get("/v1/system/details")
+def system_details(part: str = ""):
+    """Live details behind the Overview cards: cpu, memory, storage, gpu, network."""
+    if part not in ("cpu", "memory", "storage", "gpu", "network"):
+        return fail(400, "Invalid request.")
+    return agent.require("GET", "/v1/system/details?part=" + part, timeout=15)
+
+
 @app.get("/v1/notifications")
 def notifications():
     return agent.require("GET", "/v1/notifications", timeout=10)

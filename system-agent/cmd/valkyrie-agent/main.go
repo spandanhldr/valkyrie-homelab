@@ -34,6 +34,7 @@ import (
 	"valkyrie.local/system-agent/internal/rpc"
 	"valkyrie.local/system-agent/internal/shares"
 	"valkyrie.local/system-agent/internal/state"
+	"valkyrie.local/system-agent/internal/sysinfo"
 	"valkyrie.local/system-agent/internal/updates"
 	"valkyrie.local/system-agent/internal/vm"
 )
@@ -53,6 +54,7 @@ type Agent struct {
 	Shares  *shares.Manager
 	Updates *updates.Manager
 	Notes   *notify.Store
+	Sys     *sysinfo.Sampler
 	Admin   string
 }
 
@@ -555,6 +557,20 @@ func main() {
 	}
 	if u := os.Getenv("VALKYRIE_TEST_SECDB"); strings.HasPrefix(u, "http://127.0.0.1:") { // tests only
 		a.Updates.Secdb = u
+	}
+	a.Sys = sysinfo.New()
+	a.Sys.Containers = func() map[string]string {
+		c, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		list, err := a.Docker.List(c)
+		if err != nil {
+			return nil
+		}
+		m := map[string]string{}
+		for _, x := range list {
+			m[x.ID] = x.Name
+		}
+		return m
 	}
 	a.Updates.Load()
 	go a.Updates.Run(ctx)
