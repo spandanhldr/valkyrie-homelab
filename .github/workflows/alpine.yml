@@ -48,7 +48,12 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
       - name: Install QEMU
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends qemu-system-x86 dosfstools libarchive-tools python3-pexpect
+        run: |
+          # Only Ubuntu's own archive is needed; third-party sources preinstalled on the runner
+          # (Microsoft, …) sometimes fail and would stop apt-get update.
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -delete
+          for i in 1 2 3; do sudo apt-get update -q && break; sleep 15; done
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 dosfstools libarchive-tools python3-pexpect
       - name: Download the Alpine ISO and check its checksum
         run: |
           base="https://dl-cdn.alpinelinux.org/alpine/v$ALPINE/releases/x86_64"
