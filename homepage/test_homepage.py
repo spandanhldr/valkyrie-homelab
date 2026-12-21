@@ -103,6 +103,14 @@ class HomepageTests(unittest.TestCase):
         self.assertNotIn(b'innerHTML=v.',script)
         self.assertEqual(script.count(b'.innerHTML='),script.count(b'.innerHTML=svg(')+script.count(b".innerHTML=(ic?svg(ic):'')+label"))
 
+    def test_iso_actions_use_one_aligned_button_group(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('class="iso-actions" aria-label="Actions"',page)
+        self.assertIn(".iso-buttons{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}",page)
+        self.assertIn(".iso-buttons button{height:32px;min-height:32px;",page)
+        self.assertIn("const td=el('td','iso-actions'),buttons=el('div','iso-buttons');",page)
+        self.assertIn("buttons.append(mv,b);td.append(buttons);",page)
+
     def test_saved_projects(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         view=page.split(b'<section id="dockerView"',1)[1].split(b'</script>',1)[0]

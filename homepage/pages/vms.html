@@ -38,6 +38,10 @@ svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 section+section{margin-top:22px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap}
 table{width:100%;border-spacing:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 th{background:#182435;color:#acbfd6;font-size:12px}td{background:var(--panel)}tr:last-child td{border-bottom:0}
+/* ISO row actions share one flex line rather than aligning their different inline baselines. */
+.iso-actions{width:1%;white-space:nowrap;vertical-align:middle}
+.iso-buttons{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
+.iso-buttons button{height:32px;min-height:32px;justify-content:center;white-space:nowrap}
 .lock{max-width:420px;margin:40px auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;display:grid;gap:12px}
 .lock .vm-icon{width:44px;height:44px}
 label{display:grid;gap:5px;font-size:12px;color:var(--muted)}label.inline{display:flex;align-items:center;gap:8px;color:#d4deea}
@@ -132,7 +136,7 @@ dialog.wide{width:min(640px,96vw)}
 <span class="upname" id="isoName"></span><span class="uppct" id="isoPct">0%</span>
 <div class="uptrack"><i id="isoBar"></i></div>
 <span class="upstats" id="isoText">Starting…</span><button type="button" class="danger" id="isoCancel">Cancel upload</button></div>
-<table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th></th></tr></thead><tbody id="isos"></tbody></table>
+<table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th class="iso-actions" aria-label="Actions"></th></tr></thead><tbody id="isos"></tbody></table>
 <p class="hint" id="isoNote" style="margin-top:8px"></p>
 <p class="hint" style="margin-top:4px">ISOs and VMs are chosen separately: keep ISOs on the boot USB or any disk, and put each VM on another disk (New VM → Storage). Use <b>Move…</b> to put an ISO somewhere else. Large ISOs can also be copied over SSH into <code>/mnt/&lt;disk&gt;/valkyrie-vms/iso/</code> or <code>/media/usb/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
 </section>
@@ -256,10 +260,10 @@ function render(){
  for(const i of data.isos){const tr=el('tr');const b=el('button','danger');b.innerHTML=svg('trash')+'Delete';
   b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('POST','isos/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
   const mv=el('button',null,'Move…');mv.onclick=()=>openMove(i);
-  const td=el('td');td.style.whiteSpace='nowrap';
+  const td=el('td','iso-actions'),buttons=el('div','iso-buttons');
   const where=el('td',null,storeLabel(i.store,true));
   if(i.moving){mv.disabled=b.disabled=true;const p=el('div','hint','Moving to '+storeLabel(i.moving,true)+' · '+(i.progress||0)+'%');const t=el('div','isobar');const f=el('i');f.style.width=(i.progress||0)+'%';t.append(f);where.append(p,t);}
-  td.append(mv,' ',b);tr.append(el('td',null,i.name),where,el('td',null,bytes(i.size)),td);iso.append(tr);}
+  buttons.append(mv,b);td.append(buttons);tr.append(el('td',null,i.name),where,el('td',null,bytes(i.size)),td);iso.append(tr);}
  if(!data.isos.length){const tr=el('tr'),td=el('td','muted','No ISO files yet.');td.colSpan=4;tr.append(td);iso.append(tr);}
  const st=$('isoStore');const prev=st.value;st.replaceChildren(...storeOpts(storeList(c),false));
  if(prev&&[...st.options].some(o=>o.value===prev&&!o.disabled))st.value=prev;else{const f=[...st.options].find(o=>!o.disabled);if(f)st.value=f.value;}
