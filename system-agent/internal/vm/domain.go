@@ -892,6 +892,10 @@ func (m *Manager) apply(dom *Node, hw *Hardware, dir string, meta *Meta, caps Ca
 		}
 	}
 	counters := map[string]int{}
+	// libvirt derives drive addresses from disk target indices when omitted.
+	// Track every bus receiving a new target so old controller slots cannot
+	// collide with the targets we are assigning in this save.
+	changedDriveBuses := map[string]bool{}
 	var ordered []*Node
 	for i := range hw.Disks {
 		d := &hw.Disks[i]
@@ -916,14 +920,19 @@ func (m *Manager) apply(dom *Node, hw *Hardware, dir string, meta *Meta, caps Ca
 			}
 		}
 		t := node.Ensure("target")
-		if t.Attr("bus") != d.Bus {
+		pre := targetPrefix(d.Bus)
+		target := pre + letters(counters[pre])
+		counters[pre]++
+		oldBus, oldTarget := t.Attr("bus"), t.Attr("dev")
+		if oldBus != d.Bus {
 			node.RemoveAll("address")
 		}
-		pre := targetPrefix(d.Bus)
+		if oldBus != d.Bus || oldTarget != target || node.Find("address") == nil {
+			changedDriveBuses[d.Bus] = true
+		}
 		t.Attrs = nil
-		t.SetAttr("dev", pre+letters(counters[pre])).SetAttr("bus", d.Bus)
-		counters[pre]++
-		d.Target = t.Attr("dev")
+		t.SetAttr("dev", target).SetAttr("bus", d.Bus)
+		d.Target = target
 		drv := node.Ensure("driver")
 		drv.SetAttr("name", "qemu")
 		drv.SetAttr("cache", d.Cache)
@@ -989,6 +998,20 @@ func (m *Manager) apply(dom *Node, hw *Hardware, dir string, meta *Meta, caps Ca
 					}
 					p.deletes = append(p.deletes, src.Attr("file"))
 				}
+			}
+		}
+	}
+	// A drive address belongs to a controller slot, not just to the disk node.
+	// Renaming sdb to sda while keeping its original SATA unit 1 would conflict
+	// with a new sdb whose implicit address is also unit 1. Reset all managed
+	// drive addresses on each affected bus together (including unchanged names,
+	// which may have non-default slot assignments from an earlier edit).
+	// Keep explicit addresses on untouched buses and PCI/USB addresses on
+	// devices that did not change bus. libvirt assigns the new drive addresses.
+	for _, node := range ordered {
+		if changedDriveBuses[node.Find("target").Attr("bus")] {
+			if a := node.Find("address"); a != nil && a.Attr("type") == "drive" {
+				node.RemoveAll("address")
 			}
 		}
 	}

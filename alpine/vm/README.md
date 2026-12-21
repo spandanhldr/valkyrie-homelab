@@ -201,6 +201,8 @@ The setting applies at the VM's next start. Nested VMs work but are slower than 
 
 **Boot order:** every drive, card and PCI device has a number; lower boots first, `0` means never. Each number may be used once.
 
+**Adding or moving drives:** drives can be added at the bottom of the list or moved up/down before saving. The agent rebuilds target names and lets libvirt allocate controller slots on affected drive buses (SATA, SCSI and IDE), so old slots cannot collide with a newly added CD/DVD. The selected ISO, disk file and boot-order number stay with the drive. Target names and controller slots may change when the layout changes; an ordinary edit with unchanged drive targets and explicit addresses keeps those addresses. Shut down the VM before rearranging boot or system disks.
+
 **Notes:**
 
 - Changing **Secure Boot** resets the UEFI variables (boot entries are rebuilt); Windows usually finds its boot loader again by itself.
@@ -358,6 +360,7 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |
 | UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with **vm**. |
 | TPM errors when starting | The start error includes the last lines of `/var/log/swtpm/libvirt/qemu/<vm>-swtpm.log`. *Need read/write rights on statedir /var/lib/swtpm-localca*: update **core** (the agent hands that folder to the `qemu` user before each TPM VM starts). swtpm missing: `doas apk add swtpm`, re-run the installer with **vm**. |
+| Saving a new CD/DVD fails with `Found duplicate drive address` | Update the [core component](../core/README.md#install-or-update) from the latest source (shut down running VMs first). Then reload **Manage → Hardware**, add the CD/DVD at the end and save again. There is no need to move it above the existing CD/DVD or change boot order. |
 | Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or create the VM as **Windows 10 / 11**. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
