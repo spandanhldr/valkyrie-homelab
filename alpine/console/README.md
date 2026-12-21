@@ -172,6 +172,10 @@ Choosing a Compose file on **Docker install** opens a setup window, like an Unra
 | Folders and volumes | **On the server**: the host folder (suggestions list your mounted disks); `./data` is shown resolved to the project folder. **In the container**, **Read-only**. Docker named volumes are shown by name |
 | Variables | `environment:` names and values (values whose names contain *pass*, *secret*, *token* or *key* are hidden while typing) |
 
+Files exported from CasaOS (or similar tools) often contain empty values such as `container_name: ""`, which Docker Compose refuses (*container_name '' does not match pattern*). They are removed as soon as the file is chosen, and the window lists what was removed. `x-casaos:` sections stay; Compose ignores them.
+
+**Container name** is optional. Each container on the server needs its own name, so leave it empty unless you need a fixed one: Docker then names it `<project>-<service>-1`. The same name for two services (*container name "…" is already in use by service*), or the name of an existing container from another project, is marked before installing.
+
 Checks while you edit: a host port already used on the server is marked **Already in use by …** (another container, a VM port forward or a service on the server). Ports 80 and 443 (the dashboard), the same port twice, and invalid ports or paths must be fixed before *Use these settings*. A port already in use is a warning: the install fails while the other service holds it.
 
 **Advanced (YAML)** shows the whole file for anything the simple view does not cover (`build`, `networks`, `devices`, healthchecks, port ranges). Changes in either view carry over to the other. Your edits are written into the file with its comments and layout kept; an unchanged file is installed byte for byte. **Preview the file** shows the result.

@@ -398,7 +398,10 @@ def used_ports():
 
 @app.get("/v1/compose/ports")
 def compose_ports():
-    return {'ports': used_ports()}
+    """Ports and container names already taken, for the install dialog's checks."""
+    names = [{'name': str(c.get('name', '')), 'project': str(c.get('project') or '')}
+             for c in (INVENTORY.get('docker') or {}).get('containers', []) if c.get('name')]
+    return {'ports': used_ports(), 'containers': names}
 
 
 @app.get("/v1/compose/status")

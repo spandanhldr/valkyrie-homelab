@@ -166,7 +166,7 @@ $('dkForm').onsubmit=async e=>{
 };
 /* ---- setup dialog: edit the Compose file before installing (simple form or YAML) ---- */
 // The yaml library keeps the file's comments and layout; only edited values change.
-let Y=null,doc=null,dirty=false,mode='simple',used=[];
+let Y=null,doc=null,dirty=false,mode='simple',used=[],usedNames=[],cleaned=[];
 function loadYAML(){
   if(window.YAML)return Promise.resolve(window.YAML);
   return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='/__valkyrie/static/yaml/yaml.min.js';
@@ -178,8 +178,8 @@ function projectFolder(){
 async function openSetup(){
   $('dkSetupErr').textContent='';
   try{Y=await loadYAML();}catch(e){$('dkSetupNote').textContent=e.message;return;}
-  doc=Y.parseDocument(yaml,{keepSourceTokens:false});dirty=false;
-  try{const r=await authFetch('api/v1/compose/ports');const d=await r.json();used=r.ok&&Array.isArray(d.ports)?d.ports:[];}catch(e){used=[];}
+  doc=Y.parseDocument(yaml,{keepSourceTokens:false});dirty=false;cleaned=doc.errors.length?[]:tidy(doc);if(cleaned.length){yaml=doc.toString();dirty=false;$('dkPreview').textContent=yaml;$('dkSetupNote').textContent='Cleaned up: removed '+cleaned.join(', ')+'.';}
+  try{const r=await authFetch('api/v1/compose/ports');const d=await r.json();used=r.ok&&Array.isArray(d.ports)?d.ports:[];usedNames=r.ok&&Array.isArray(d.containers)?d.containers:[];}catch(e){used=[];usedNames=[];}
   const paths=new Set(['./data']);storageList.filter(o=>o.available&&/\((\/mnt\/[^)]*)\)$/.test(o.label)).forEach(o=>paths.add(o.label.match(/\((\/mnt\/[^)]*)\)$/)[1]+'/'));
   $('dkPathList').replaceChildren(...[...paths].map(v=>{const o=document.createElement('option');o.value=v;return o;}));
   $('dkSetupTitle').textContent='Set up '+($('dkProject').value.trim()||'the project');
@@ -188,6 +188,14 @@ async function openSetup(){
   if(doc.errors.length)$('dkSetupErr').textContent='The file is not valid YAML: '+doc.errors[0].message.split('\n')[0];
   $('dkSetup').showModal();}
 $('dkSetupOpen').onclick=openSetup;
+// Files exported by CasaOS and similar tools carry empty values Compose refuses
+// (container_name: "" fails validation). Drop them and say so.
+function tidy(d){
+  const out=[],svcs=d.get('services');if(!Y.isMap(svcs))return out;
+  for(const pair of svcs.items){const svc=pair.value;if(!Y.isMap(svc))continue;
+    for(const k of ['container_name','hostname','domainname']){const n=svc.get(k,true);
+      if(svc.has(k)&&(n==null||(Y.isScalar(n)&&(n.value==null||String(n.value).trim()==='')))){svc.delete(k);out.push(String(scal(pair.key))+': empty '+k);dirty=true;}}}
+  return out;}
 function currentText(){return mode==='advanced'?$('dkYamlText').value:(dirty?doc.toString():yaml);}
 function setMode(m){
   if(m==='simple'&&mode==='advanced'&&$('dkYamlText')){const text=$('dkYamlText').value,d=Y.parseDocument(text);
@@ -291,7 +299,8 @@ function renderSimple(){
     const card=mk('section','svc'),h=mk('h3',null,name);h.append(mk('small',null,'service'));card.append(h);
     const g=mk('div','grid2');
     g.append(field('Image',textIn(String(scal(svc.get('image'))??''),'e.g. nginx:latest',v=>setVal(svc,'image',v))));
-    g.append(field('Container name',textIn(String(scal(svc.get('container_name'))??''),'automatic',v=>setVal(svc,'container_name',v))));
+    const cn=textIn(String(scal(svc.get('container_name'))??''),'automatic',v=>{setVal(svc,'container_name',v);check();});cn.dataset.cname=name;
+    g.append(field('Container name',cn,mk('span','hint','Must be unique on the server. Empty: '+($('dkProject').value.trim()||'project')+'-'+name+'-1')));
     const rs=document.createElement('select');[['','Not set (no)'],['unless-stopped','Unless stopped'],['always','Always'],['on-failure','On failure'],['no','No']].forEach(([v,l])=>{const o=mk('option',null,l);o.value=v;rs.append(o);});
     rs.value=String(scal(svc.get('restart'))??'');if(rs.value!==String(scal(svc.get('restart'))??''))rs.value='';rs.onchange=()=>setVal(svc,'restart',rs.value);
     g.append(field('Restart',rs));
@@ -308,11 +317,19 @@ function check(){
     if((+v===443||+v===80)&&i.dataset.proto==='tcp'){msg.className='msg bad';msg.textContent='Used by the Valkyrie dashboard';problems++;continue;}
     const u=used.find(x=>x.port===+v&&x.proto===i.dataset.proto&&!(x.project&&x.project===project));
     if(u){msg.className='msg warn';msg.textContent='Already in use'+(u.by?' by '+u.by:' on the server');warns++;}}
+  const names={};
+  for(const i of document.querySelectorAll('#dkSetupBody input[data-cname]')){const v=i.value.trim();let m=i.parentElement.querySelector('.bad,.warn.cn');if(m)m.remove();
+    let why='';if(v){if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/.test(v))why='Letters, digits, _ . - (at least 2), or empty';
+      else if(names[v])why='Also used by service '+names[v]+': each container needs its own name';
+      else{const u=usedNames.find(x=>x.name===v&&x.project!==project);if(u)why='A container with this name already exists'+(u.project?' (project '+u.project+')':'');}
+      names[v]=i.dataset.cname;}
+    i.classList.toggle('badin',!!why);if(why){i.parentElement.append(mk('div','bad',why));problems++;}}
   for(const i of document.querySelectorAll('#dkSetupBody input[data-cpath]')){const ok=/^\/./.test(i.value.trim());i.classList.toggle('badin',!ok);
     let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Absolute path, e.g. /data');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
   for(const i of document.querySelectorAll('#dkSetupBody input[data-env]')){const ok=/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(i.value.trim());
     let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Letters, digits and _');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
   const sum=document.querySelector('#dkSetupBody .summary');
+  if(sum&&cleaned.length&&!problems&&!warns){sum.hidden=false;sum.textContent='Cleaned up for Docker Compose: removed '+cleaned.join(', ')+'.';return;}
   if(sum){sum.hidden=!problems&&!warns;sum.textContent=problems?problems+' field'+(problems>1?'s need':' needs')+' fixing.':warns?warns+' port'+(warns>1?'s are':' is')+' already in use: the install fails unless the other service stops first. Change the host port to install both.':'';}}
 /* ---- saved projects (USB, data disks, RAM) ---- */
 (tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};

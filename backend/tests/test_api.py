@@ -110,6 +110,13 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/v1/vms/deb/secrets').status_code, 404)
             self.assertEqual(len(sent), 4)
 
+    def test_compose_ports_lists_names(self):
+        main.INVENTORY['docker'] = {'available': True, 'containers': [
+            {'name': 'jellyfin', 'project': 'media', 'ports': [{'host': 8096, 'proto': 'tcp'}]}]}
+        d = TestClient(main.app).get('/v1/compose/ports').json()
+        self.assertIn({'name': 'jellyfin', 'project': 'media'}, d['containers'])
+        self.assertTrue(any(p['port'] == 8096 and p['by'] == 'jellyfin' for p in d['ports']))
+
     def test_compose_projects(self):
         sent = []
         def record(body, raw):
