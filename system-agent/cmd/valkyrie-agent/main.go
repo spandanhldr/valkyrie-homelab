@@ -28,12 +28,14 @@ import (
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/files"
 	"valkyrie.local/system-agent/internal/launcher"
+	"valkyrie.local/system-agent/internal/migrate"
 	"valkyrie.local/system-agent/internal/notify"
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
 	"valkyrie.local/system-agent/internal/shares"
 	"valkyrie.local/system-agent/internal/state"
+	"valkyrie.local/system-agent/internal/storage"
 	"valkyrie.local/system-agent/internal/sysinfo"
 	"valkyrie.local/system-agent/internal/updates"
 	"valkyrie.local/system-agent/internal/vm"
@@ -55,6 +57,7 @@ type Agent struct {
 	Updates *updates.Manager
 	Notes   *notify.Store
 	Sys     *sysinfo.Sampler
+	Migrate *migrate.Manager
 	Admin   string
 }
 
@@ -317,6 +320,10 @@ func (a *Agent) DiskRoutes(s *rpc.Server) {
 		if !a.checked(w, r, 4096, &body, &body.Password) {
 			return
 		}
+		if why := a.Migrate.Busy(); why != "" {
+			rpc.JSON(w, 409, rpc.Error(why))
+			return
+		}
 		if err := a.Disks.Start(r.Context(), body.Op); err != nil {
 			refuse(w, err)
 			return
@@ -538,23 +545,59 @@ func main() {
 	homepageDone := make(chan struct{})
 	go func() { l.Run(ctx); close(homepageDone) }()
 	defer func() { <-homepageDone }()
-	a.Power.Busy = a.Compose.Busy
-	a.Compose.Blocked = a.Power.Pending
+	// A disk migration stops and moves Docker projects, VMs and shares: nothing else may
+	// change them (or reboot) meanwhile, and it waits for other work to finish.
+	a.Migrate = migrate.New()
+	a.Migrate.Disks = func() []storage.Disk {
+		f := a.Compose.Disks
+		f.Owner = 0
+		return f.List()
+	}
+	a.Migrate.Compose, a.Migrate.VMs, a.Migrate.Shares = a.Compose, a.VMs, a.Shares
+	a.Migrate.Other = func() string {
+		for _, why := range []string{a.Power.Pending(), a.Compose.Busy()} {
+			if why != "" {
+				return why
+			}
+		}
+		if a.Disks.Status().Running {
+			return "A disk operation is running."
+		}
+		if a.VMs.JobStatus().Running {
+			return "A VM job (snapshot or clone) is running."
+		}
+		if a.Updates != nil && a.Updates.Status().Running {
+			return "Updates are being installed."
+		}
+		return ""
+	}
+	first := func(fs ...func() string) func() string {
+		return func() string {
+			for _, f := range fs {
+				if why := f(); why != "" {
+					return why
+				}
+			}
+			return ""
+		}
+	}
+	a.Power.Busy = first(a.Compose.Busy, a.Migrate.Busy)
+	a.Compose.Blocked = first(a.Power.Pending, a.Migrate.Busy)
+	a.VMs.Blocked = a.Migrate.Busy
 	// Notifications (the bell) and updates: settings, history and the list are in
 	// /etc/valkyrie-agent, saved with the system configuration (lbu).
 	a.Notes = notify.New("/etc/valkyrie-agent/notifications.json")
 	a.Compose.Notify = a.note("docker", "#docker")
+	a.Migrate.Notify = a.note("disks", "#disks")
+	if a.Disks.Lbu != nil {
+		a.Migrate.Lbu = func() error { return a.Disks.Lbu(context.Background()) }
+	}
 	a.VMs.Notify = a.note("vms", "#vms")
 	a.Updates = updates.New()
 	a.Updates.Notify = a.note("updates", "#updates")
 	a.Updates.Lbu = a.Disks.Lbu
 	a.Updates.Reboot = func(ctx context.Context) error { return a.Power.Do(ctx, "reboot") }
-	a.Updates.Busy = func() string {
-		if p := a.Power.Pending(); p != "" {
-			return p
-		}
-		return a.Compose.Busy()
-	}
+	a.Updates.Busy = first(a.Power.Pending, a.Compose.Busy, a.Migrate.Busy)
 	if u := os.Getenv("VALKYRIE_TEST_SECDB"); strings.HasPrefix(u, "http://127.0.0.1:") { // tests only
 		a.Updates.Secdb = u
 	}
@@ -574,6 +617,7 @@ func main() {
 	}
 	a.Updates.Load()
 	go a.Updates.Run(ctx)
+	a.Migrate.Recover() // before restores: removes the partial copy of an interrupted migration
 	go a.Compose.RestoreAll()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})
@@ -588,6 +632,7 @@ func main() {
 	a.TerminalRoutes(rs)
 	a.ShareRoutes(rs)
 	a.UpdateRoutes(rs)
+	a.MigrateRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

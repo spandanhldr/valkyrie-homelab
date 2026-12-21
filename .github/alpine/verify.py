@@ -23,6 +23,7 @@ BASE = "https://" + HOST
 PROJECT = "cihttp"
 STORE = "disk:data"
 DISK = "vda"  # the test VM's data disk (virtio)
+STORE2, DISK2 = "disk:data2", "vdb"  # the second data disk, everything is moved to it
 COMPOSE = """services:
   web:
     image: public.ecr.aws/docker/library/busybox:latest
@@ -154,36 +155,87 @@ def app_answers():
     return False
 
 
+def prepare_disk(d, dev, folder):
+    pw = d.password
+    status, disks = d.api("GET", "disks")
+    disk = next((x for x in disks.get("disks", []) if x.get("name") == dev), None)
+    if not check(disk is not None and not disk.get("protected"), f"data disk {dev} listed and not protected"):
+        log(str(disks)[:1500])
+        return
+    status, r = d.api("POST", "disks/op", {"kind": "table", "device": dev, "table": "gpt", "confirm": dev, "password": pw})
+    check(status == 200, f"disk op table on {dev} → {status} {r}")
+    d.wait("disks/job", lambda j: not j.get("running"), "disk job")
+    status, disks = d.api("GET", "disks")
+    disk = next(x for x in disks["disks"] if x["name"] == dev)
+    gap = max(disk.get("free") or [{"start": 1 << 20, "size": disk["size"] - (2 << 20)}], key=lambda g: g["size"])
+    mib = 1 << 20
+    start = -(-gap["start"] // mib) * mib
+    size = (gap["start"] + gap["size"] - start) // mib * mib
+    status, r = d.api("POST", "disks/op", {"kind": "create", "device": dev, "start": start, "size": size,
+                                           "fstype": "ext4", "label": folder, "confirm": dev, "password": pw})
+    check(status == 200, f"disk op create on {dev} → {status} {r}")
+    job = d.wait("disks/job", lambda j: not j.get("running"), "create partition")
+    check(bool(job and job.get("done")), f"partition created on {dev} ({job and job.get('error')})")
+    status, r = d.api("POST", "disks/op", {"kind": "mount", "device": dev + "1", "dir": folder, "persist": True, "password": pw})
+    check(status == 200, f"disk op mount {dev}1 → {status} {r}")
+    job = d.wait("disks/job", lambda j: not j.get("running"), "mount")
+    check(bool(job and job.get("done")) and os.path.ismount("/mnt/" + folder), f"{dev}1 mounted at /mnt/{folder} and saved for boot")
+
+
+def migrate(d):
+    """Move everything from /mnt/data to /mnt/data2 with the VM running."""
+    pw = d.password
+    status, r = d.api("POST", "vms/civm/start", {})
+    check(status == 200, f"VM started before the disk move → {status} {r}")
+    status, p = d.api("GET", "migrate/plan?source=" + STORE + "&target=" + STORE2)
+    check(status == 200 and not p.get("problems"), f"migration plan has no problems ({p.get('problems') or p.get('error')})")
+    check(any(x["name"] == PROJECT and x["stored"] and x["running"] for x in p.get("projects", [])), "plan: the Compose project moves and restarts")
+    check(any(v["name"] == "civm" and v["stored"] and v["running"] for v in p.get("vms", [])), "plan: the running VM moves")
+    check("cishare" in p.get("shares", []), "plan: the share moves")
+    status, r = d.api("GET", "migrate/plan?source=" + STORE + "&target=" + STORE)
+    check(status == 409, f"plan refuses the same disk twice → {status}")
+    status, r = d.api("POST", "migrate/start", {"source": STORE, "target": STORE2, "checksum": True, "accept": False, "password": pw})
+    check(status == 200, f"migration started → {status} {r}")
+    # (a harmless change: the label it already has)
+    status, r = d.api("POST", "disks/op", {"kind": "label", "device": DISK2 + "1", "label": "data2", "password": pw})
+    check(status == 409, f"disk changes refused while moving → {status} {r}")
+    status, r = d.api("POST", "compose/deploy", {"project": "other", "storage": STORE2, "restore": False, "yaml": COMPOSE, "password": pw})
+    check(status != 200, f"Docker installs refused while moving → {status} {r}")
+    m = d.wait("migrate", lambda j: not j["status"].get("running"), "disk migration", timeout=1200, every=5)
+    st = (m or {}).get("status", {})
+    if not check(st.get("result") == "ok", f"migration finished ({st.get('result')}: {st.get('error')}; warnings {st.get('warnings')})"):
+        log(st.get("output", "")[-4000:])
+    check(app_answers(), "the web server answers again, now from /mnt/data2")
+    status, projects = d.api("GET", "compose/projects")
+    pr = next((x for x in projects.get("projects", []) if x["name"] == PROJECT), {})
+    check(pr.get("storage") == STORE2 and pr.get("restore") is True, f"project now on {STORE2}, restore kept ({pr})")
+    status, vms = d.api("GET", "vms")
+    v = next((x for x in vms.get("vms", []) if x["name"] == "civm"), {})
+    check(v.get("storage") == STORE2 and v.get("state") == "running", f"VM civm on {STORE2} and running again ({v.get('storage')}, {v.get('state')})")
+    blk = sh("virsh -c qemu:///system domblklist civm").stdout
+    check("/mnt/data2/valkyrie-vms/civm/" in blk and "/mnt/data/" not in blk, "libvirt uses the disk image on /mnt/data2")
+    status, shares = d.api("GET", "shares")
+    s = next((x for x in shares.get("shares", []) if x["name"] == "cishare"), {})
+    check(s.get("path") == "/mnt/data2/share", f"share now at /mnt/data2/share ({s.get('path')})")
+    r = sh("smbclient -L //127.0.0.1 -U ciuser%ci-share-pass1 2>&1 || true")
+    if "not found" not in r.stdout:
+        check("cishare" in r.stdout, "Samba lists the moved share")
+    import glob
+    holds = glob.glob("/mnt/data/valkyrie-old-*")
+    check(len(holds) == 1 and os.path.isdir(holds[0] + "/valkyrie-stacks/" + PROJECT) and not os.path.exists("/mnt/data/valkyrie-stacks"),
+          f"old data put aside on /mnt/data ({holds})")
+    status, r = d.api("POST", "vms/civm/stop", {})
+    check(status == 200, f"VM stopped → {status} {r}")
+
+
 def phase_install(d):
     services()
     pages(d)
     pw = d.password
 
-    # Data disk (the VM's virtio disk, vda): partition table, ext4, mounted at boot.
-    status, disks = d.api("GET", "disks")
-    disk = next((x for x in disks.get("disks", []) if x.get("name") == DISK), None)
-    if not check(disk is not None and not disk.get("protected"), f"data disk {DISK} listed and not protected"):
-        log(str(disks)[:1500])
-        return
-    for op in ({"kind": "table", "device": DISK, "table": "gpt", "confirm": DISK},):
-        status, r = d.api("POST", "disks/op", {**op, "password": pw})
-        check(status == 200, f"disk op {op['kind']} → {status} {r}")
-        d.wait("disks/job", lambda j: not j.get("running"), "disk job")
-    status, disks = d.api("GET", "disks")
-    disk = next(x for x in disks["disks"] if x["name"] == DISK)
-    gap = max(disk.get("free") or [{"start": 1 << 20, "size": disk["size"] - (2 << 20)}], key=lambda g: g["size"])
-    mib = 1 << 20
-    start = -(-gap["start"] // mib) * mib
-    size = (gap["start"] + gap["size"] - start) // mib * mib
-    status, r = d.api("POST", "disks/op", {"kind": "create", "device": DISK, "start": start, "size": size,
-                                           "fstype": "ext4", "label": "data", "confirm": DISK, "password": pw})
-    check(status == 200, f"disk op create → {status} {r}")
-    job = d.wait("disks/job", lambda j: not j.get("running"), "create partition")
-    check(bool(job and job.get("done")), f"partition created ({job and job.get('error')})")
-    status, r = d.api("POST", "disks/op", {"kind": "mount", "device": DISK + "1", "dir": "data", "persist": True, "password": pw})
-    check(status == 200, f"disk op mount → {status} {r}")
-    job = d.wait("disks/job", lambda j: not j.get("running"), "mount")
-    check(bool(job and job.get("done")) and os.path.ismount("/mnt/data"), f"{DISK}1 mounted at /mnt/data and saved for boot")
+    # Data disks (the VM's virtio disks): partition table, ext4, mounted at boot.
+    prepare_disk(d, DISK, "data")
+    prepare_disk(d, DISK2, "data2")
 
     # Docker: a Compose project on the data disk, started again after a reboot.
     status, r = d.api("POST", "compose/deploy", {"project": PROJECT, "storage": STORE, "restore": True,
@@ -260,6 +312,9 @@ def phase_install(d):
     if UPDATED["packages"]:
         check(any("Reboot needed" in x["title"] for x in n.get("items", [])), "notification: reboot needed after the update")
 
+    # Disk migration: everything from /mnt/data to /mnt/data2, checked again after the reboot.
+    migrate(d)
+
     # Everything above saved itself; save once more like the operator would.
     check(sh("lbu commit").returncode == 0, "lbu commit")
 
@@ -267,15 +322,19 @@ def phase_install(d):
 def phase_reboot(d):
     services()
     pages(d)
-    check(os.path.ismount("/mnt/data"), "data disk mounted again at /mnt/data")
+    check(os.path.ismount("/mnt/data") and os.path.ismount("/mnt/data2"), "both data disks mounted again")
     s = d.wait("compose/projects", lambda j: any(x["name"] == PROJECT and x.get("running") for x in j.get("projects", [])),
                "project restored after reboot", timeout=900, every=10)
     check(s is not None, "Compose project started again after the reboot (images pulled again into RAM)")
     check(app_answers(), "the restored web server answers on port 8099")
     status, vms = d.api("GET", "vms")
-    check(any(v.get("name") == "civm" for v in vms.get("vms", [])), "VM civm still listed (its disk survived)")
+    v = next((x for x in vms.get("vms", []) if x.get("name") == "civm"), {})
+    check(v.get("storage") == STORE2 and not v.get("error"), f"VM civm still listed on {STORE2} after the reboot ({v})")
+    status, projects = d.api("GET", "compose/projects")
+    pr = next((x for x in projects.get("projects", []) if x["name"] == PROJECT), {})
+    check(pr.get("storage") == STORE2, f"Compose project restored from {STORE2} ({pr})")
     status, shares = d.api("GET", "shares")
-    check(any(x.get("name") == "cishare" for x in shares.get("shares", [])), "share cishare still there")
+    check(any(x.get("name") == "cishare" and x.get("path") == "/mnt/data2/share" for x in shares.get("shares", [])), "share cishare still there, on /mnt/data2")
     check("ciuser" in (sh("getent group valshare").stdout or ""), "share user ciuser still exists")
     status, u = d.api("GET", "updates")
     st = u.get("settings", {})
@@ -299,7 +358,16 @@ def phase_reboot(d):
     status, isos = d.api("GET", "vms")
     check(any(i["id"] == "usb:ci.iso" for i in isos.get("isos", [])), "ISO on the boot USB still listed after the reboot")
     status, r = d.api("POST", "vms/civm/delete", {"confirm": "civm"})
-    check(status == 200 and not os.path.exists("/mnt/data/valkyrie-vms/civm"), "VM deleted with its folder")
+    check(status == 200 and not os.path.exists("/mnt/data2/valkyrie-vms/civm"), "VM deleted with its folder")
+    # The old copy of the moved disk, deleted from the Disks page.
+    status, m = d.api("GET", "migrate")
+    rec = next((r for r in m.get("history", []) if r.get("result") == "ok" and not r.get("deleted")), None)
+    check(rec is not None and os.path.isdir(rec["holding"]), f"migration kept in the history after the reboot ({rec})")
+    if rec:
+        status, r = d.api("POST", "migrate/delete-old", {"id": rec["id"], "password": d.password})
+        check(status == 200, f"delete old copy → {status} {r}")
+        d.wait("migrate", lambda j: not j["status"].get("running"), "deleting the old copy", timeout=300)
+        check(not os.path.exists(rec["holding"]), "old copy deleted")
     # With no VM using it, the ISO moves from the USB to the data disk.
     status, r = d.api("POST", "isos/move", {"id": "usb:ci.iso", "to": STORE})
     check(status == 200, f"ISO move started → {status} {r}")

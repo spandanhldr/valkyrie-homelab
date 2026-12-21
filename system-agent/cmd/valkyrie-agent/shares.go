@@ -35,6 +35,10 @@ func (a *Agent) ShareRoutes(s *rpc.Server) {
 		if !a.checked(w, r, 16<<10, &body, &body.Password) {
 			return
 		}
+		if why := a.Migrate.Busy(); why != "" {
+			rpc.JSON(w, 409, rpc.Error(why))
+			return
+		}
 		if err := a.Shares.SaveShare(r.Context(), body.Share, body.Old); err != nil {
 			sharesFail(w, err)
 			return
@@ -48,6 +52,10 @@ func (a *Agent) ShareRoutes(s *rpc.Server) {
 			Password string `json:"password"`
 		}
 		if !a.checked(w, r, 4096, &body, &body.Password) {
+			return
+		}
+		if why := a.Migrate.Busy(); why != "" {
+			rpc.JSON(w, 409, rpc.Error(why))
 			return
 		}
 		if err := a.Shares.DeleteShare(r.Context(), body.Name); err != nil {

@@ -1,0 +1,174 @@
+<div id="mgPanel" hidden>
+<div class="mgcard" id="mgProg" hidden role="status" aria-live="polite">
+<div class="mghead"><div class="mgring" id="mgRing" aria-hidden="true"></div><div style="flex:1;min-width:0"><b id="mgTitle">Moving disk</b><p class="note" id="mgSub"></p></div>
+<button type="button" class="b" id="mgDismiss" hidden>Dismiss</button></div>
+<ol class="mgsteps" id="mgSteps"></ol>
+<div class="mgbar"><i id="mgBar"></i></div>
+<p class="note" id="mgNums"></p>
+<div id="mgWarn"></div>
+<details id="mgOut"><summary>Details</summary><pre id="mgOutText"></pre></details>
+</div>
+<div id="mgHist"></div>
+</div>
+<dialog class="ed" id="mgDialog" aria-labelledby="mgDlgTitle"><form id="mgForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="mgDlgTitle">Move everything to another disk</h2><p>Copies every file from one data disk to another, checks the copy, and points Docker projects, containers, VMs, ISOs and shares at the new disk. The old data is kept until you delete it.</p></div></div>
+<div class="edbody"><div class="fields">
+<div class="mgpick"><label>From<select id="mgFrom"></select></label><span class="mgarrow" aria-hidden="true">→</span><label>To<select id="mgTo"></select></label></div>
+<div id="mgPlan"><p class="note">Choose two disks.</p></div>
+<label class="chk"><input type="checkbox" id="mgSum" checked>Compare every byte after copying (slower, safest)</label>
+<label class="chk" id="mgAccRow" hidden><input type="checkbox" id="mgAcc">I will recreate the containers listed above myself</label>
+<label>Server password<input type="password" id="mgPw" autocomplete="current-password"></label>
+</div></div>
+<div class="edfoot"><span class="err" id="mgErr" role="status"></span><button type="button" id="mgCancel">Cancel</button><button type="submit" class="save" id="mgGo" disabled>Start moving</button></div>
+</form></dialog>
+<dialog class="ed" id="mgDelDialog" aria-labelledby="mgDelTitle"><form id="mgDelForm" autocomplete="off" novalidate>
+<div class="edhead"><div><h2 id="mgDelTitle">Delete the old copy</h2><p id="mgDelText"></p></div></div>
+<div class="edbody"><div class="fields"><div class="warnbox" id="mgDelWarn"></div>
+<label>Type <b id="mgDelName"></b> to confirm<input id="mgDelConfirm" spellcheck="false" autocomplete="off"></label>
+<label>Server password<input type="password" id="mgDelPw" autocomplete="current-password"></label></div></div>
+<div class="edfoot"><span class="err" id="mgDelErr" role="status"></span><button type="button" id="mgDelCancel">Cancel</button><button type="submit" class="save danger" id="mgDelGo">Delete</button></div>
+</form></dialog>
+<style>
+#mgPanel{margin-top:14px;display:grid;gap:12px}
+#dkView .mgcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:10px}
+#dkView .mghead{display:flex;gap:14px;align-items:center}#dkView .mghead b{font-size:15px}#dkView .mghead p{margin:2px 0 0}
+#dkView .mgring{width:34px;height:34px;border-radius:50%;border:3px solid #1d2a3a;border-top-color:var(--accent);animation:mgspin 1s linear infinite;flex:none}
+#dkView .mgring.ok{animation:none;border-color:var(--ok);display:grid;place-items:center}#dkView .mgring.ok::after{content:"✓";color:var(--ok);font-weight:800}
+#dkView .mgring.bad{animation:none;border-color:var(--bad);display:grid;place-items:center}#dkView .mgring.bad::after{content:"!";color:var(--bad);font-weight:800}
+@keyframes mgspin{to{transform:rotate(360deg)}}
+#dkView .mgsteps{display:flex;gap:6px;list-style:none;padding:0;margin:0;flex-wrap:wrap;font-size:12px}
+#dkView .mgsteps li{padding:4px 10px;border-radius:20px;background:#142030;color:var(--muted)}
+#dkView .mgsteps li.done{color:var(--ok)}#dkView .mgsteps li.done::before{content:"✓ "}
+#dkView .mgsteps li.now{background:#173552;color:#d6ecff}#dkView .mgsteps li.fail{background:#3a2220;color:var(--bad)}
+#dkView .mgbar{height:6px;border-radius:6px;background:#1c2838;overflow:hidden}#dkView .mgbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .6s}
+#dkView .mgwarn{border:1px solid #5a4a28;background:#2a2414;color:#f4dca0;border-radius:9px;padding:8px 12px;font-size:12px;margin-top:6px}
+#dkView .mgerr{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:8px 12px;font-size:12px}
+#dkView #mgOut pre{max-height:260px;overflow:auto;background:#070c14;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:11px;white-space:pre-wrap;color:#c9dbef}
+#dkView #mgHist table{width:100%;border-collapse:collapse;font-size:12px}#dkView #mgHist tbody tr{cursor:default}#dkView #mgHist tbody tr:hover{background:none}
+#mgDialog{width:min(820px,96vw)}#mgDialog .fields{display:grid;gap:12px}
+#mgDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+#mgDialog .fields select,#mgDialog .fields input:not([type=checkbox]){width:100%;min-width:0;flex:none}
+#mgDialog .mgpick{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}#mgDialog .mgarrow{font-size:20px;color:var(--muted);padding-bottom:8px}
+#mgDialog .chk,#mgDelDialog .chk{flex-direction:row!important;align-items:center;gap:8px;color:#d6e2f0!important}
+#mgDialog .chk input{width:15px;height:15px;min-width:0;flex:none;margin:0;accent-color:var(--accent)}
+#mgDialog .sec{border:1px solid var(--line);background:#0f1824;border-radius:10px;padding:10px 12px;font-size:12px;color:#c9d6e6}
+#mgDialog .sec h4{margin:0 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#9fb3c8}
+#mgDialog .sec ul{margin:0;padding-left:18px;display:grid;gap:3px}#mgDialog .sec code{font-size:11px;color:#9fd0ff}
+#mgDialog .tag{display:inline-block;font-size:10.5px;border-radius:5px;padding:1px 6px;margin-left:6px;background:#1d2a3b;color:#b8c8dc}
+#mgDialog .tag.run{background:#14302a;color:#84e3b6}
+#mgDialog .bad{border-color:#5a3328;background:#2a1914;color:#ffd2c0}#mgDialog .warn{border-color:#5a4a28;background:#2a2414;color:#f4dca0}
+#mgDialog .sizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+#mgDialog .sizes div{background:#0f1824;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px}#mgDialog .sizes b{display:block;font-size:16px;color:#e7edf7}
+#mgDelDialog .fields{display:grid;gap:10px}#mgDelDialog .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+#mgDelDialog .fields input{width:100%;min-width:0}#mgDelDialog .warnbox{border:1px solid #5a3328;background:#2a1914;color:#ffd2c0;border-radius:9px;padding:9px 12px;font-size:12px}
+</style>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;};
+const size=b=>{if(!(b>0))return '0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<u.length-1){b/=1000;i++;}return (b>=100||i===0?Math.round(b):b.toFixed(1))+' '+u[i];};
+async function api(path,opts={}){
+  const o={...opts,headers:{...(opts.headers||{})}};
+  if(o.body!==undefined&&typeof o.body!=='string'){o.body=JSON.stringify(o.body);o.headers['Content-Type']='application/json';}
+  const r=await authFetch('api/v1/'+path,o);if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(r.status===404&&path.startsWith('migrate')?'Moving disks needs the latest core update on the server.':d.error||('The server answered '+r.status+'.'));return d;}
+const STEPS=['Stop','Copy','Check','Switch','Start'];
+let timer=0,stores=[],plan=null,planSeq=0,dismissed='';
+const head=document.querySelector('#dkView>header');
+const open=document.createElement('button');open.type='button';open.className='b';open.id='mgOpen';open.textContent='Move to another disk…';
+open.style.cssText='display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px;flex:none';
+head.insertBefore(open,$('dkRefresh'));head.after($('mgPanel'));
+
+async function refresh(){
+  clearTimeout(timer);
+  let d;try{d=await api('migrate');}catch(e){$('mgPanel').hidden=true;return;}
+  const s=d.status||{},hist=d.history||[];
+  const show=s.running||(s.id&&s.finished&&dismissed!==s.id&&Date.now()/1000-s.finished<86400);
+  $('mgProg').hidden=!show;if(show)progress(s);
+  history(hist,s.running);
+  $('mgPanel').hidden=!show&&!hist.length;open.disabled=!!s.running;
+  if(s.running&&!$('dkView').hidden)timer=setTimeout(refresh,1500);
+  else if(s.running)timer=setTimeout(refresh,5000);
+}
+function progress(s){
+  const del=s.kind==='delete';
+  $('mgTitle').textContent=s.running?(del?'Deleting the old copy':'Moving '+s.source+' to '+s.target):
+    s.result==='ok'?(del?'Old copy deleted':'Moved to '+s.target):s.result==='rolled-back'?'Move cancelled: nothing changed':'Failed';
+  $('mgSub').textContent=s.running?s.phase:s.result==='ok'?(del?s.phase:'Everything now uses '+s.target+'.'):s.error||'';
+  $('mgRing').className='mgring'+(s.running?'':s.result==='ok'?' ok':' bad');
+  $('mgSteps').hidden=del;$('mgSteps').replaceChildren(...STEPS.map((n,i)=>{const k=i+1;const li=el('li',null,(k)+'. '+n);
+    if(k<s.step||(!s.running&&s.result==='ok'))li.className='done';else if(k===s.step)li.className=s.running?'now':(s.result==='ok'?'done':'fail');return li;}));
+  const copying=s.running&&s.step===2;$('mgBar').parentElement.hidden=!copying&&s.running;
+  $('mgBar').style.width=(s.running?(copying?s.percent:0):100)+'%';
+  $('mgNums').textContent=copying?size(s.done)+' copied · '+s.percent+'%'+(s.speed?' · '+s.speed:''):'';
+  $('mgWarn').replaceChildren(...(s.warnings||[]).map(w=>el('div','mgwarn',w)),...(!s.running&&s.result!=='ok'&&s.error?[el('div','mgerr',s.error)]:[]));
+  const pre=$('mgOutText'),stick=pre.scrollTop+pre.clientHeight>=pre.scrollHeight-20;pre.textContent=s.output||'';if(stick)pre.scrollTop=pre.scrollHeight;
+  $('mgDismiss').hidden=s.running;$('mgDismiss').onclick=()=>{dismissed=s.id;$('mgProg').hidden=true;};
+}
+function history(h,busy){
+  if(!h.length){$('mgHist').replaceChildren();return;}
+  const box=el('div','disk');box.append(el('h3',null,'Disk moves'));box.firstChild.style.cssText='margin:0 0 8px;font-size:15px';
+  const t=el('table'),hr=el('tr');['When','From','To','Result','Old copy'].forEach(x=>hr.append(el('th',null,x)));const th=el('thead');th.append(hr);const tb=el('tbody');
+  for(const r of h){const tr=el('tr'),oc=el('td','wrap');
+    if(r.result==='ok'&&r.holding&&!r.deleted){oc.append(el('code',null,r.holding),' ');const b=el('button','b danger','Delete old copy…');b.type='button';b.disabled=busy;b.onclick=()=>askDelete(r);oc.append(b);}
+    else oc.textContent=r.deleted?'Deleted':'—';
+    tr.append(el('td',null,new Date(r.started*1000).toLocaleString()),el('td',null,r.source_mount),el('td',null,r.target_mount),
+      el('td','wrap',r.result==='ok'?'Done'+((r.warnings||[]).length?' · '+r.warnings.join(' '):''):r.result==='rolled-back'?'Cancelled, nothing changed'+(r.error?': '+r.error:''):'Failed'+(r.error?': '+r.error:'')),oc);tb.append(tr);}
+  t.append(th,tb);const w=el('div','tablewrap');w.append(t);box.append(w);$('mgHist').replaceChildren(box);}
+
+/* ---- the dialog ---- */
+open.onclick=async()=>{
+  $('mgErr').textContent='';$('mgPw').value='';$('mgGo').disabled=true;$('mgPlan').replaceChildren(el('p','note','Reading disks…'));$('mgDialog').showModal();
+  try{const d=await api('compose/storage');stores=(d.storages||[]).filter(o=>o.id.startsWith('disk:'));}catch(e){$('mgPlan').replaceChildren(el('p','err',e.message));return;}
+  if(stores.length<2){$('mgPlan').replaceChildren(el('div','sec warn',stores.length?'Only one data disk is mounted under /mnt. Mount the new disk first (format it as ext4 if it is new, then Mount with "Mount it again at every boot").':'No data disk is mounted under /mnt.'));return;}
+  for(const [id,def] of [['mgFrom',0],['mgTo',1]]){const s=$(id);s.replaceChildren(...stores.map(o=>{const x=el('option',null,o.label+(o.available?' · '+size(o.free)+' free':' · not usable: '+o.reason));x.value=o.id;x.disabled=!o.available;return x;}));
+    const usable=stores.filter(o=>o.available);if(usable[def])s.value=usable[def].id;}
+  check();};
+$('mgFrom').onchange=$('mgTo').onchange=()=>check();
+$('mgCancel').onclick=()=>$('mgDialog').close();
+$('mgAcc').onchange=()=>gate();
+function gate(){$('mgGo').disabled=!plan||plan.problems.length>0||(plan.manual.length>0&&!$('mgAcc').checked);}
+const sec=(title,cls,...items)=>{const s=el('div','sec'+(cls?' '+cls:''));s.append(el('h4',null,title));const ul=el('ul');items.forEach(i=>{const li=el('li');li.append(...[].concat(i));ul.append(li);});s.append(ul);return s;};
+async function check(){
+  const from=$('mgFrom').value,to=$('mgTo').value;plan=null;gate();$('mgAccRow').hidden=true;$('mgAcc').checked=false;
+  if(!from||!to){$('mgPlan').replaceChildren(el('p','note','Choose two disks.'));return;}
+  if(from===to){$('mgPlan').replaceChildren(el('div','sec warn','Choose two different disks.'));return;}
+  const seq=++planSeq;$('mgPlan').replaceChildren(el('p','note','Checking what uses '+from.slice(5)+'…'));
+  let p;try{p=await api('migrate/plan?'+new URLSearchParams({source:from,target:to}));}catch(e){if(seq===planSeq)$('mgPlan').replaceChildren(el('div','sec bad',e.message));return;}
+  if(seq!==planSeq)return;plan=p;const out=[];
+  const sz=el('div','sizes');const box=(k,v,n)=>{const d=el('div');d.append(k,el('b',null,v));if(n)d.append(el('span','note',n));return d;};
+  sz.append(box('To copy',size(p.source.used),p.source.mount),box('Free on the new disk',size(p.target.free),p.target.mount));out.push(sz);
+  if(p.problems.length)out.push(sec('Cannot start','bad',...p.problems));
+  out.push(sec('What moves (everything on '+p.source.mount+')',null,...(p.entries.length?p.entries.map(e=>[el('code',null,p.source.mount+'/'+e),' → ',el('code',null,p.target.mount+'/'+e)]):['Nothing'])));
+  const tag=(t,run)=>el('span','tag'+(run?' run':''),t);
+  if(p.projects.length)out.push(sec('Docker projects','',...p.projects.map(x=>[el('b',null,x.name),tag(x.stored?'folder moves':'paths in compose.yaml/.env updated'),...(x.stored&&x.refs?[tag('paths in compose.yaml/.env updated')]:[]),...(x.running?[tag('stopped and started again',1)]:[])])));
+  if(p.vms.length)out.push(sec('Virtual machines','',...p.vms.map(v=>[el('b',null,v.name),tag(v.stored?'disks, snapshots and settings move':'ISO or disk paths updated'),...(v.running?[tag('shut down and started again',1)]:[])])));
+  if(p.isos.length)out.push(sec('ISOs','',p.isos.length+' file(s): '+p.isos.join(', ')));
+  if(p.shares.length)out.push(sec('Shares','',...p.shares.map(n=>[el('b',null,n),tag('folder updated'),tag('offline during the copy',1)])));
+  if(p.manual.length){out.push(sec('Containers to fix yourself','warn',...p.manual.map(c=>[el('b',null,c.name),' uses ',...c.paths.flatMap((x,i)=>[i?', ':'',el('code',null,x)]),' — '+c.why+'. '+(c.running?'It is stopped and not started again; ':'')+'recreate it with paths on '+p.target.mount+'.'])));$('mgAccRow').hidden=false;}
+  if(p.notes.length)out.push(sec('Good to know','',...p.notes,'If anything fails before the end, the copy is removed and everything keeps using '+p.source.mount+'. When it finishes, the old data stays in '+p.source.mount+'/valkyrie-old-… until you delete it here.'));
+  $('mgPlan').replaceChildren(...out);gate();}
+$('mgForm').onsubmit=async e=>{e.preventDefault();if($('mgGo').disabled)return;
+  if(!$('mgPw').value){$('mgErr').textContent='Enter your server password.';return;}
+  $('mgGo').disabled=true;$('mgErr').textContent='Starting…';
+  try{await api('migrate/start',{method:'POST',body:{source:$('mgFrom').value,target:$('mgTo').value,checksum:$('mgSum').checked,accept:$('mgAcc').checked,password:$('mgPw').value}});
+    $('mgPw').value='';$('mgDialog').close();dismissed='';refresh();}
+  catch(err){$('mgErr').textContent=err.message;gate();}};
+
+/* ---- deleting the old copy ---- */
+let delRec=null;
+function askDelete(r){delRec=r;const name=r.holding.split('/').pop();
+  $('mgDelText').textContent='From the move of '+r.source_mount+' to '+r.target_mount+' on '+new Date(r.started*1000).toLocaleString()+'.';
+  $('mgDelWarn').textContent='This permanently deletes '+r.holding+' ('+size(r.size)+' when it was moved). Do it only after checking that your Docker apps, VMs and shares work from '+r.target_mount+'.';
+  $('mgDelName').textContent=name;$('mgDelConfirm').value='';$('mgDelPw').value='';$('mgDelErr').textContent='';$('mgDelDialog').showModal();}
+$('mgDelCancel').onclick=()=>$('mgDelDialog').close();
+$('mgDelForm').onsubmit=async e=>{e.preventDefault();const name=delRec.holding.split('/').pop();
+  if($('mgDelConfirm').value.trim()!==name){$('mgDelErr').textContent='Type '+name+' exactly.';return;}
+  if(!$('mgDelPw').value){$('mgDelErr').textContent='Enter your server password.';return;}
+  $('mgDelGo').disabled=true;
+  try{await api('migrate/delete-old',{method:'POST',body:{id:delRec.id,password:$('mgDelPw').value}});$('mgDelDialog').close();dismissed='';refresh();}
+  catch(err){$('mgDelErr').textContent=err.message;}finally{$('mgDelGo').disabled=false;$('mgDelPw').value='';}};
+
+const prev=window.disksView.open;window.disksView.open=()=>{prev();refresh();};
+})();
+</script>

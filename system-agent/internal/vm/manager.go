@@ -40,6 +40,7 @@ type Manager struct {
 	videos      map[string]bool // video models this QEMU build offers (nil: unknown)
 	videoLogged map[string]bool
 	Notify      func(level, key, title, body string) // dashboard notifications
+	Blocked     func() string                        // a disk migration: no new VMs or ISOs
 }
 
 func New() *Manager {
@@ -228,6 +229,9 @@ func preset(in CreateInput, caps Caps) *Hardware {
 }
 
 func (m *Manager) Create(in CreateInput) error {
+	if err := m.blocked(); err != nil {
+		return err
+	}
 	if err := m.libvirtUp(); err != nil {
 		return err
 	}
@@ -794,6 +798,9 @@ func (m *Manager) isoUsers(p string) []string {
 }
 
 func (m *Manager) DeleteISO(id string) error {
+	if err := m.blocked(); err != nil {
+		return err
+	}
 	p, err := m.ISOPath(id)
 	if err != nil {
 		return err
@@ -852,6 +859,9 @@ func (c countWriter) Write(b []byte) (int, error) {
 // MoveISO moves an ISO to another store in the background (ISOs() shows the progress).
 // VMs using it must eject it first, because their configuration names the old path.
 func (m *Manager) MoveISO(id, to string) error {
+	if err := m.blocked(); err != nil {
+		return err
+	}
 	src, err := m.ISOPath(id)
 	if err != nil {
 		return err
@@ -966,6 +976,9 @@ func (m *Manager) moveISO(src, dir, name, from, to string, mv *isoMove) error {
 
 // UploadISO streams an ISO into the chosen storage.
 func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) error {
+	if err := m.blocked(); err != nil {
+		return err
+	}
 	dir, err := m.ISOPrecheck(kind, name, length)
 	if err != nil {
 		return err

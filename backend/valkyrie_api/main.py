@@ -310,6 +310,40 @@ def disk_job():
     return agent.require("GET", "/v1/disks/job")
 
 
+DISK_ID = __import__("re").compile(r"disk:[a-z0-9][a-z0-9_-]{0,31}")
+
+
+@app.get("/v1/migrate")
+def migrate_status():
+    return agent.require("GET", "/v1/migrate")
+
+
+@app.get("/v1/migrate/plan")
+def migrate_plan(source: str = "", target: str = ""):
+    """What moving every file from one data disk to another would do (nothing changes)."""
+    if not DISK_ID.fullmatch(source) or not DISK_ID.fullmatch(target):
+        return fail(400, "Choose two data disks.")
+    return agent.require("GET", "/v1/migrate/plan?source=" + quote(source) + "&target=" + quote(target), timeout=120)
+
+
+@app.post("/v1/migrate/{action}")
+async def migrate_action(action: str, request: Request):
+    fields = {"start": {"source": str, "target": str, "checksum": bool, "accept": bool, "password": str},
+              "delete-old": {"id": str, "password": str}}.get(action)
+    if fields is None:
+        return fail(404, "Unknown action.")
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    body = {}
+    for key, kind in fields.items():
+        if not isinstance(data.get(key), kind):
+            return fail(400, "Invalid " + key + ".")
+        body[key] = data[key]
+    return await asyncio.to_thread(agent.require, "POST", "/v1/migrate/" + action, body, timeout=120)
+
+
 @app.get("/v1/disks/{name}/smart")
 def disk_smart(name: str):
     if not DISK_NAME.fullmatch(name):

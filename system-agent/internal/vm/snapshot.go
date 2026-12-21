@@ -409,6 +409,9 @@ func copyDir(src, dst string) error {
 // cards get new MAC addresses, routed cards become NAT and port forwards are dropped
 // (they would clash with the original).
 func (m *Manager) Clone(src, dst, storage string) error {
+	if err := m.blocked(); err != nil {
+		return err
+	}
 	if !NameRE.MatchString(dst) || dst == "iso" {
 		return errors.New(`New name: lowercase letters, digits and hyphens, up to 31 characters (not "iso").`)
 	}

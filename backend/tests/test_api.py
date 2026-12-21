@@ -140,6 +140,29 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.post('/v1/notifications', json={'action': 'read', 'id': 0}).status_code, 200)
             self.assertEqual(c.post('/v1/notifications', json={'action': 'rm', 'id': 0}).status_code, 400)
 
+    def test_migrate(self):
+        sent = []
+        def record(body, raw):
+            sent.append(body)
+            return 202, {'ok': True}
+        routes = {('GET', '/v1/migrate'): (200, {'status': {}, 'history': []}),
+                  ('GET', '/v1/migrate/plan?source=disk%3Aa&target=disk%3Ab'): (200, {'problems': []}),
+                  ('POST', '/v1/migrate/start'): record, ('POST', '/v1/migrate/delete-old'): record}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/migrate').status_code, 200)
+            self.assertEqual(c.get('/v1/migrate/plan?source=disk:a&target=disk:b').json(), {'problems': []})
+            for q in ('source=disk:a', 'source=/mnt/a&target=disk:b', 'source=disk:a&target=disk:../b', 'source=ram&target=disk:b'):
+                self.assertEqual(c.get('/v1/migrate/plan?' + q).status_code, 400, q)
+            ok = {'source': 'disk:a', 'target': 'disk:b', 'checksum': True, 'accept': False, 'password': 'pw'}
+            self.assertEqual(c.post('/v1/migrate/start', json=dict(ok, extra=1)).status_code, 200)
+            self.assertEqual(sent[-1], ok)
+            for bad in (dict(ok, checksum='yes'), {k: v for k, v in ok.items() if k != 'password'}, dict(ok, source=1)):
+                self.assertEqual(c.post('/v1/migrate/start', json=bad).status_code, 400, bad)
+            self.assertEqual(c.post('/v1/migrate/delete-old', json={'id': 'x', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(c.post('/v1/migrate/rm-rf', json={}).status_code, 404)
+            self.assertEqual(len(sent), 2)
+
     def test_compose_ports_lists_names(self):
         main.INVENTORY['docker'] = {'available': True, 'containers': [
             {'name': 'jellyfin', 'project': 'media', 'ports': [{'host': 8096, 'proto': 'tcp'}]}]}

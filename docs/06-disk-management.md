@@ -69,6 +69,49 @@ Expected: the mount line, an fstab line like `UUID=… /mnt/ssd ext4 defaults,no
 3. Select the first → **Resize…** → enter the larger size (the dialog shows the maximum) → type the disk name.
 4. Mount it again.
 
+## Move everything to another disk
+
+Use this when you add a new SSD or HDD and want everything from an old data disk on it. **Move to another disk…** (top right of the Disks page) copies every file and folder, checks the copy, and points everything that used the old disk at the new one:
+
+| What | What changes |
+| --- | --- |
+| Docker projects saved on the old disk | Their folder moves to `/mnt/<new>/valkyrie-stacks/`; paths to the old disk in `compose.yaml` and `.env` are changed; running ones are removed (`docker compose down`, named volumes kept) and started again from the new folder |
+| Docker projects saved elsewhere (USB, another disk) that name paths on the old disk | Those paths in `compose.yaml` and `.env` are changed; running ones are recreated |
+| VMs on the old disk | Folder, disk images, snapshot overlays (their base image path inside the qcow2 file too), UEFI variables, TPM state and saved snapshots move; libvirt's definition is replaced; running VMs are shut down (turned off after 2 minutes) and started again |
+| VMs elsewhere using an ISO or disk image on the old disk | Their paths are changed |
+| ISOs | Move with the rest of `valkyrie-vms` |
+| SMB shares on the old disk | Their folder is changed; Samba is stopped during the copy and started again |
+| Your other files and folders | Copied as they are (owners, permissions, links, sparse files) |
+
+Changed files keep their previous version next to them as `<file>.before-migration`.
+
+**Containers Valkyrie cannot change:** a container started with `docker run`, or from a project whose files do not name the path (a variable set somewhere else), keeps pointing at the old disk. The window lists each one with its paths; you tick that you will recreate it yourself, it is stopped and not started again.
+
+### How it runs
+
+1. **Check** (when you choose the disks; nothing changes): what moves, what uses the disk, free space (the used space of the old disk plus 1 GiB must be free on the new one), and names that already exist on the new disk. Two disks can both have Valkyrie folders: `valkyrie-stacks`, `valkyrie-vms` and `valkyrie-vms/iso` are merged as long as no project, VM or ISO has the same name on both.
+2. **Stop** what uses the old disk.
+3. **Copy** with `rsync -aHAXS --numeric-ids` (progress and speed shown).
+4. **Check the copy**: sizes and times, or every byte with *Compare every byte* (default, slower).
+5. **Switch**: change the paths, put the old data aside in `/mnt/<old>/valkyrie-old-<date>-<time>/`, define the VMs again, update the shares, `lbu commit`.
+6. **Start** everything again from the new disk.
+
+If anything fails before or during the switch, the copy is removed from the new disk, changed files are put back and everything starts again from the old disk; the history says *Cancelled, nothing changed* with the reason. If the agent restarts in the middle of the copy (an update, a power cut), the partial copy is removed when it starts again. Docker installs, VM creation, ISO uploads, disk changes, share changes, updates and reboots wait while a move runs. Do not change files on either disk meanwhile (Files page, SMB, SSH).
+
+### Afterwards
+
+Both disks stay mounted (at boot too). Check your apps, VMs and shares, then delete the old copy under **Disk moves → Delete old copy…** (type the folder name and your password). Until then you can still find every old file in `valkyrie-old-…`.
+
+Check on the server:
+
+```sh
+ls /mnt/<new>/valkyrie-stacks /mnt/<new>/valkyrie-vms
+ls -d /mnt/<old>/valkyrie-old-*            # the old data, until you delete it
+doas virsh domblklist <vm>                 # disk paths now under /mnt/<new>
+grep path /etc/valkyrie-shares/shares.json
+doas grep Migration /var/log/valkyrie-agent.log | tail -40
+```
+
 ## Troubleshooting
 
 | Problem | Check |
@@ -79,10 +122,12 @@ Expected: the mount line, an fstab line like `UUID=… /mnt/ssd ext4 defaults,no
 | Unmount fails: *target is busy* | Stop the containers or VMs using it, close terminals in that folder. `doas fuser -vm /mnt/NAME` lists the processes. |
 | New partition does not appear | Some USB adapters do not report changes: disconnect and reconnect the disk, or reboot. |
 | No SMART data | Many USB enclosures hide it; virtual disks have none. Try `doas smartctl -d sat -a /dev/sdX` over SSH. |
+| *Move to another disk* is greyed out or refused | The reason is shown in the window: another job running, not enough space, names already on the new disk, or *rsync is not installed* (re-run the installer with **core**). |
+| A VM did not start after a move | The finished move lists it as a warning with libvirt's reason; start it on the VMs page. `doas qemu-img info -U --backing-chain /mnt/<new>/valkyrie-vms/<vm>/*.qcow2` shows the image chain. |
 | Mount at boot did not happen | `doas grep 'disks:' /var/log/valkyrie-agent.log` shows the agent's attempt; check the UUID with `doas blkid`. |
 
 Logs: `/var/log/valkyrie-agent.log`. The previous `/etc/fstab` is kept as `/etc/fstab.valkyrie-backup` after each change.
 
 ## What was tested
 
-Every operation (GPT and MBR tables, all seven filesystems, create with partition types and names, primary/extended/logical partitions including gaps in the numbering, boot and GPT flags, delete, grow and shrink for ext4/NTFS/Btrfs, XFS grow, a shrink that does not fit, labels, checks and repairs, mount at boot, unmount, wipe) runs automatically on throw-away loop devices in the [System Agent workflow](../.github/workflows/system-agent.yml), and was tested through the dashboard on loop devices. Real USB/SATA/NVMe hardware, SMART on real disks and a reboot with a kept mount still need a check on your server.
+Every operation (GPT and MBR tables, all seven filesystems, create with partition types and names, primary/extended/logical partitions including gaps in the numbering, boot and GPT flags, delete, grow and shrink for ext4/NTFS/Btrfs, XFS grow, a shrink that does not fit, labels, checks and repairs, mount at boot, unmount, wipe) runs automatically on throw-away loop devices in the [System Agent workflow](../.github/workflows/system-agent.yml), and was tested through the dashboard on loop devices. Moving a disk is tested automatically on throw-away folders (including failures that must undo everything) and on a real diskless Alpine server in the [Alpine workflow](../.github/workflows/alpine.yml): two virtual disks, a Compose project, a running VM, a share and an ISO moved, checked, rebooted and checked again, then the old copy deleted. It was also tested through the dashboard with real libvirt VMs with snapshot overlays and a TPM. Real USB/SATA/NVMe hardware, SMART on real disks and a reboot with a kept mount still need a check on your server.

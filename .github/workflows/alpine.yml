@@ -73,7 +73,7 @@ jobs:
           curl -fsSL "$base/$1" -o alpine.iso
           echo "$2  alpine.iso" | sha256sum -c -
           mkdir isoroot && bsdtar -xf alpine.iso -C isoroot && chmod -R u+w isoroot
-      - name: Make the boot USB (FAT32, ISO contents) and an empty data disk
+      - name: Make the boot USB (FAT32, ISO contents) and two empty data disks
         run: |
           truncate -s 6G usb.img
           printf 'label: dos\nstart=2048, type=c, bootable\n' | sfdisk -q usb.img
@@ -83,6 +83,7 @@ jobs:
           sudo cp -r isoroot/. usb/
           sudo umount usb && sudo losetup -d "$dev"
           truncate -s 20G data.img
+          truncate -s 20G data2.img
       - name: Boot, set up, install, use, reboot
         run: python3 .github/alpine/diskless.py isoroot usb.img data.img "$GITHUB_REPOSITORY" "$GITHUB_SHA" 2>&1 | tee serial.log; exit "${PIPESTATUS[0]}"
         shell: bash

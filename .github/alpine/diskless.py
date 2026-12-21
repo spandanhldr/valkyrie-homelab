@@ -22,6 +22,7 @@ import time
 import pexpect
 
 ISO, USB, DATA, REPO, SHA = sys.argv[1:6]
+DATA2 = os.path.join(os.path.dirname(DATA) or ".", "data2.img")  # second data disk (vdb): disk migration
 PASSWORD = "Valkyrie-CI-" + SHA[:8]
 PROMPT = "CI-READY> "
 
@@ -53,6 +54,7 @@ qemu = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", "6144", "-smp
         "-device", "qemu-xhci",
         "-drive", f"if=none,id=usb,format=raw,file={USB}", "-device", "usb-storage,drive=usb,removable=on",
         "-drive", f"if=virtio,format=raw,file={DATA}",
+        *(["-drive", f"if=virtio,format=raw,file={DATA2}"] if os.path.exists(DATA2) else []),
         "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0"]
 print("QEMU:", " ".join(qemu), flush=True)
 vm = pexpect.spawn(qemu[0], qemu[1:], encoding="utf-8", codec_errors="replace", timeout=900, maxread=65536)
