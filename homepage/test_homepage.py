@@ -160,6 +160,22 @@ class HomepageTests(unittest.TestCase):
         self.assertIn("options:{secure_boot:",page)
         self.assertIn("disk_bus:$('f_disk_bus').value,nic_model:$('f_nic_model').value",page)
 
+    def test_vm_tabs_share_vertical_spacing(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('#detail{--tab-gap:12px}',page)
+        self.assertIn('margin:4px 0 var(--tab-gap)',page)
+        self.assertIn('#tabBody{display:flex;flex-direction:column;gap:var(--tab-gap);min-width:0}',page)
+        self.assertIn('gap:var(--tab-gap,12px)',page)
+        self.assertNotIn("acts.style.marginTop",page)
+        self.assertNotIn("list.style.marginTop",page)
+        self.assertIn("editorGroup.append(ed.box,ed.stat)",page)
+        self.assertIn("editorGroup,(()=>{const b=el('div','savebar')",page)
+        # The shared parent separates explanatory paragraphs and panels; they
+        # must remain its direct children in every tab, including after redraw.
+        self.assertIn("body.append(el('p','note','Rules apply at once",page)
+        self.assertIn("body.append(el('p','note',d.running?",page)
+        self.assertIn("body.replaceChildren(el('p','note','The full libvirt domain XML",page)
+
     def test_vm_summary_actions_and_page_header(self):
         page=(Path(__file__).parent/'pages'/'vms.html').read_text()
         self.assertIn('<header id="vmHeader"><h1>Virtual machines</h1>',page)

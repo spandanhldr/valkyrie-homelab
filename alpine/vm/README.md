@@ -170,7 +170,7 @@ Switching the Windows disk from SATA to VirtIO later needs the virtio-win driver
 
 ## The Manage page
 
-**Manage** on a VM's card opens its page. The power buttons are at the top right: **Start**, **Console**, **Pause**/**Resume**, **Shut down** (ACPI power button), **Reboot**, **Force off** (pull the plug).
+**Manage** on a VM's card opens its page. Read the explanatory note above the Firewall, Snapshots and XML panels before making changes: it explains when rules take effect, whether the VM must be stopped, and why saving XML requires a password. The power buttons are at the top right: **Start**, **Console**, **Pause**/**Resume**, **Shut down** (ACPI power button), **Reboot**, **Force off** (pull the plug).
 
 | Tab | What it does |
 | --- | --- |

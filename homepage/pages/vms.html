@@ -85,12 +85,16 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .dhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.dhead h2{font-size:20px;letter-spacing:-.02em}
 .dhead .actions{margin-left:auto}.pill{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:#1a2636;color:#8c9aab}
 .pill.on{background:#14302a;color:var(--ok)}.pill.warn{background:#2a2414;color:var(--warn)}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 14px;flex-wrap:wrap}
+/* All VM tabs share one vertical rhythm: tab divider, notes, panels and actions. */
+#detail{--tab-gap:12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 var(--tab-gap);flex-wrap:wrap}
+#tabBody{display:flex;flex-direction:column;gap:var(--tab-gap);min-width:0}
+#tabBody>*{min-width:0}
 .tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--muted);min-height:0}
 .tabs button[aria-selected=true]{color:#e7edf7;border-bottom-color:var(--accent)}.tabs button:hover{color:#e7edf7}
 .note{font-size:12px;color:var(--muted);line-height:1.5}.note.warn{color:var(--warn)}.note b{color:#d6e2f0}
-.banner{border:1px solid #5a4a28;background:#221d12;color:#f4dca0;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:12px}
-.hw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.banner{border:1px solid #5a4a28;background:#221d12;color:#f4dca0;border-radius:10px;padding:9px 12px;font-size:12.5px}
+.hw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--tab-gap,12px)}
 @media(max-width:1300px){.hw{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:880px){.hw{grid-template-columns:1fr}}
 .sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;align-content:start;min-width:0;margin:0}
@@ -132,7 +136,7 @@ textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e7edf7
 .tbl th,.tbl td{padding:6px 8px;border-bottom:1px solid #1d2a3a;text-align:left;vertical-align:middle}.tbl th{background:#182435;color:#acbfd6;font-size:11.5px}
 .tbl td input,.tbl td select{min-height:28px;padding:3px 6px;width:100%;min-width:0}.tbl td input[type=checkbox]{width:16px}
 .tbl tr:last-child td{border-bottom:0}.tbl td.act{white-space:nowrap;text-align:right}.tbl td.act button{min-height:26px;padding:2px 7px}
-.savebar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 0;background:linear-gradient(transparent,#0b111b 35%);margin-top:8px}
+.savebar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 0;background:linear-gradient(transparent,#0b111b 35%)}
 .savebar .err{margin-right:auto}
 .snap{display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 12px}
 .snap .tree{color:#5d6b7d;font-family:ui-monospace,monospace}.snap .meta{flex:1;min-width:0}.snap .meta small{display:block}
@@ -410,7 +414,7 @@ async function summaryTab(body){
  if(v.error)body.append(el('div','banner',v.error));
  if(v.description)body.append(el('p','note',v.description));
  body.append(kv);
- const acts=el('div','actions');acts.style.marginTop='14px';
+ const acts=el('div','actions');
  acts.append(smallBtn('Clone','copy',()=>openClone(v)),smallBtn('Delete','trash',async()=>{
   if(isOn(v)){toast('Shut the VM down before deleting it.');return;}
   const n=prompt(`Delete ${v.name}, its disks, snapshots and TPM state permanently? Type the name to confirm.`);if(!n)return;
@@ -590,7 +594,7 @@ async function snapshotsTab(body){
  take.onclick=async()=>{take.disabled=true;try{await api('POST',`vms/${current}/snapshots`,{action:'create',name:s.name,description:s.description,memory:d.running});toast('Taking snapshot…');refresh();}catch(e){toast(e.message);}finally{take.disabled=false;}};
  f.append(fld('Name',inp(s,'name',{maxLength:40})),fld('Description',inp(s,'description',{maxLength:500})));
  form.append(el('h3',null,'New snapshot'),f,el('div','actions').appendChild(take).parentNode);body.append(form);
- const list=el('div','snaps');list.style.marginTop='12px';
+ const list=el('div','snaps');
  const depth={};for(const x of d.snapshots)depth[x.name]=x.parent&&depth[x.parent]!=null?depth[x.parent]+1:0;
  for(const x of d.snapshots){
   const r=el('div','snap'+(x.current?' cur':''));r.append(el('span','tree','  '.repeat(depth[x.name])+'└'));
@@ -653,13 +657,14 @@ function xmlEditor(value){
 async function xmlTab(body){
  const d=await api('GET',`vms/${current}/xml`);
  const ed=xmlEditor(d.xml),ta=ed.ta;
+ const editorGroup=el('div','xmlgroup');editorGroup.append(ed.box,ed.stat);
  const pw=Object.assign(el('input'),{type:'password',placeholder:'Your password',autocomplete:'current-password'});
  const err=el('span','err'),save=el('button','primary','Save XML');
  save.onclick=async()=>{if(!pw.value){err.textContent='Enter your password.';return;}save.disabled=true;err.textContent='Checking…';
   try{await api('POST',`vms/${current}/xml`,{xml:ta.value,password:pw.value});pw.value='';err.textContent='';toast('XML saved and validated by libvirt.');refresh();showTab('xml');}
   catch(e){err.textContent=e.message;}finally{save.disabled=false;}};
  body.replaceChildren(el('p','note','The full libvirt domain XML, like virt-manager\'s XML editor. libvirt checks it against its schema before saving. The name and UUID cannot change here; Valkyrie\'s own settings are under <metadata><valkyrie:vm>. Saving needs your password because XML can give the VM any host file or device.'),
-  ed.box,ed.stat,(()=>{const b=el('div','savebar');b.append(err,smallBtn('Reload',null,()=>showTab('xml')),pw,save);return b;})());
+  editorGroup,(()=>{const b=el('div','savebar');b.append(err,smallBtn('Reload',null,()=>showTab('xml')),pw,save);return b;})());
 }
 
 /* ---- clone ---- */
