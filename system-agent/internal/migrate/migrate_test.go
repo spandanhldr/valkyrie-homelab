@@ -152,6 +152,14 @@ func setup(t *testing.T) *world {
 	m.State = filepath.Join(d, "migrations.json")
 	m.Owner = uint32(os.Getuid())
 	m.VMWait = time.Second
+	// The test folders share one filesystem (a small RAM disk on the server during
+	// installation), so the space check gets fixed numbers.
+	m.Statfs = func(path string) (int64, int64) {
+		if path == src {
+			return 100 << 20, 1 << 30
+		}
+		return 0, 50 << 30
+	}
 	m.Disks = func() []storage.Disk {
 		return []storage.Disk{{ID: "disk:disk-a", Name: "disk-a", Mount: src, FSType: "ext4", Available: true},
 			{ID: "disk:disk-b", Name: "disk-b", Mount: dst, FSType: "ext4", Available: true}}
@@ -210,6 +218,16 @@ func TestPlan(t *testing.T) {
 	}
 	if err := w.m.Start(Options{Source: "disk:disk-a", Target: "disk:disk-b", Accept: true}); err == nil {
 		t.Fatal("started with conflicts")
+	}
+	w.m.Statfs = func(path string) (int64, int64) {
+		if path == w.src {
+			return 10 << 30, 1 << 30
+		}
+		return 0, 10 << 30 // 10 GiB used, 10 GiB free: the 1 GiB margin does not fit
+	}
+	p, _ = w.m.Plan("disk:disk-a", "disk:disk-b")
+	if !strings.Contains(strings.Join(p.Problems, " "), "Not enough space") {
+		t.Fatal("space ignored", p.Problems)
 	}
 	w.m.Other = func() string { return "A Docker install is running." }
 	p, _ = w.m.Plan("disk:disk-a", "disk:disk-b")

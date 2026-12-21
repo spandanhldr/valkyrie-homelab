@@ -78,6 +78,7 @@ type Manager struct {
 	Rsync   string
 	Owner   uint32
 	VMWait  time.Duration
+	Statfs  func(path string) (used, free int64) // space on a mount (tests replace it)
 
 	mu     sync.Mutex
 	status Status
@@ -85,7 +86,7 @@ type Manager struct {
 
 func New() *Manager {
 	return &Manager{State: "/etc/valkyrie-agent/migrations.json", Rsync: "rsync", VMWait: 2 * time.Minute,
-		status: Status{Phase: "Ready"}}
+		Statfs: statfs, status: Status{Phase: "Ready"}}
 }
 
 // ------------------------------------------------------------------ plan ---
@@ -171,8 +172,8 @@ func (m *Manager) Plan(source, target string) (*Plan, error) {
 		Manual: []Manual{}, Problems: []string{}, Notes: []string{}}
 	p.Source = Disk{ID: src.ID, Mount: src.Mount, Label: src.Label()}
 	p.Target = Disk{ID: dst.ID, Mount: dst.Mount, Label: dst.Label()}
-	p.Source.Used, p.Source.Free = statfs(src.Mount)
-	p.Target.Used, p.Target.Free = statfs(dst.Mount)
+	p.Source.Used, p.Source.Free = m.Statfs(src.Mount)
+	p.Target.Used, p.Target.Free = m.Statfs(dst.Mount)
 	for _, d := range []*storage.Disk{src, dst} {
 		if !d.Available {
 			p.Problems = append(p.Problems, d.Mount+": "+d.Reason)
