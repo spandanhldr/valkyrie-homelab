@@ -111,6 +111,36 @@ class HomepageTests(unittest.TestCase):
         self.assertIn("const td=el('td','iso-actions'),buttons=el('div','iso-buttons');",page)
         self.assertIn("buttons.append(mv,b);td.append(buttons);",page)
 
+    def test_vm_embedded_spacing_and_firmware_flags(self):
+        dashboard=(Path(__file__).parent/'templates'/'index.html').read_text()
+        vm=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('#vmView{margin-right:calc(-1 * var(--page-gutter,24px))}',dashboard)
+        self.assertIn('--page-gutter:16px',dashboard)
+        self.assertIn('calc(var(--vm-gutter,24px) - (100vw - 100%))',vm)
+        self.assertIn('host.getComputedStyle(main).paddingRight',vm)
+        self.assertIn('.hw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))',vm)
+        self.assertIn("const fwFlags=el('div','f firmware-flags');",vm)
+        self.assertIn("fwFlags.append(chkIn(hw,'secure_boot','Secure Boot'),chkIn(hw,'tpm','TPM 2.0'),chkIn(hw,'boot_menu','Boot menu'));",vm)
+        self.assertIn("sec('Firmware and machine',f3,fwFlags,f4",vm)
+
+    def test_iso_upload_and_move_controls(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('type="button" id="isoChoose"',page)
+        self.assertIn('id="isoFile" accept=".iso" hidden',page)
+        self.assertIn("$('isoChoose').onclick=()=>$('isoFile').click()",page)
+        self.assertIn("['isoFile','isoChoose','isoStore'])$(id).disabled=busy",page)
+        self.assertIn("const store=$('isoStore').value;setISOInputBusy(true);",page)
+        self.assertIn("setISOInputBusy(false);return;",page)
+        self.assertIn("svg('move')+'Move'",page)
+        self.assertNotIn('Move…',page)
+
+    def test_disk_move_action_matches_theme(self):
+        page=(Path(__file__).parent/'templates'/'views'/'migrate.html').read_text()
+        self.assertIn("open.className='b';open.id='mgOpen'",page)
+        self.assertIn('</svg>Move to another disk',page)
+        self.assertNotIn('Move to another disk…',page)
+        self.assertNotIn('open.style.cssText',page)
+
     def test_vm_form_hints_do_not_stretch_controls(self):
         page=(Path(__file__).parent/'pages'/'vms.html').read_text()
         self.assertIn('.f>label:not(.chk)>:is(input,select){width:100%;min-width:0;height:32px;min-height:32px}',page)

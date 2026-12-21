@@ -76,8 +76,7 @@ async function api(path,opts={}){
 const STEPS=['Stop','Copy','Check','Switch','Start'];
 let timer=0,stores=[],plan=null,planSeq=0,dismissed='';
 const head=document.querySelector('#dkView>header');
-const open=document.createElement('button');open.type='button';open.className='b';open.id='mgOpen';open.textContent='Move to another disk…';
-open.style.cssText='display:inline-flex;align-items:center;gap:6px;width:auto;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:12px;flex:none';
+const open=document.createElement('button');open.type='button';open.className='b';open.id='mgOpen';open.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg>Move to another disk';
 head.insertBefore(open,$('dkRefresh'));head.after($('mgPanel'));
 
 async function refresh(){

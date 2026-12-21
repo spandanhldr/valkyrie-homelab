@@ -71,7 +71,7 @@ Expected: the mount line, an fstab line like `UUID=… /mnt/ssd ext4 defaults,no
 
 ## Move everything to another disk
 
-Use this when you add a new SSD or HDD and want everything from an old data disk on it. **Move to another disk…** (top right of the Disks page) copies every file and folder, checks the copy, and points everything that used the old disk at the new one:
+Use this when you add a new SSD or HDD and want everything from an old data disk on it. **Move to another disk** (top right of the Disks page) copies every file and folder, checks the copy, and points everything that used the old disk at the new one:
 
 | What | What changes |
 | --- | --- |

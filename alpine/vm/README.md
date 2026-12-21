@@ -109,7 +109,7 @@ Storage that cannot be used still appears in the lists, greyed out with the reas
 
 Alpine normally keeps the boot USB read-only. Valkyrie remounts it writable only while it writes or moves an ISO, and read-only again afterwards (the same thing `lbu commit` does). ISOs on the USB are readable by all users (`0644`), because libvirt cannot hand a file on the USB to the `qemu` user by changing its owner. On disks they stay `0600`.
 
-**Move an ISO:** *Move…* next to it copies it to another storage, shows the progress in the list, then deletes the original. A VM that has the ISO in its CD/DVD drive must eject it first (Manage → Hardware → CD/DVD: none), because its configuration names the old path. You get a notification (the bell) when the move finishes or fails.
+**Move an ISO:** *Move* next to it copies it to another storage, shows the progress in the list, then deletes the original. A VM that has the ISO in its CD/DVD drive must eject it first (Manage → Hardware → CD/DVD: none), because its configuration names the old path. You get a notification (the bell) when the move finishes or fails.
 
 Check from the server where the ISOs are and that the USB is back to read-only:
 
@@ -123,7 +123,7 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
 ## Create your first VM
 
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
-2. **Add an installer ISO:** under *Installation media*, pick where to keep it (a disk, or the boot USB for ISOs under 4 GiB) and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
+2. **Add an installer ISO:** under *Installation media*, pick where to keep it (a disk, or the boot USB for ISOs under 4 GiB) then click **Upload ISO** and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
    ```sh
    scp -O ubuntu-24.04-live-server-amd64.iso admin@192.168.1.100:/tmp/
    ssh admin@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd

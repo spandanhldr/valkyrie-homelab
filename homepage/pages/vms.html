@@ -4,7 +4,7 @@
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e7edf7;background:#0b111b;font-size:13px;line-height:1.45;--muted:#9cacc1;--line:#263344;--panel:#131d2a;--accent:#73c8fa;--ok:#69d3a0;--warn:#f4c775;--bad:#ff8f86;--vm:#b58cff}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{padding:20px 24px}
-.embedded main{padding:0;max-width:none}.embedded header>div:first-child{display:none}.embedded header{justify-content:flex-end;margin-bottom:10px}
+.embedded main{padding:0 max(0px,calc(var(--vm-gutter,24px) - (100vw - 100%))) 0 0;max-width:none}.embedded header>div:first-child{display:none}.embedded header{justify-content:flex-end;margin-bottom:10px}
 h1{font-size:24px;letter-spacing:-.035em;margin:0}h2{font-size:15px;margin:0}p{margin:0}
 .muted{color:var(--muted)}small{color:var(--muted)}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -39,6 +39,9 @@ section+section{margin-top:22px}.section-head{display:flex;justify-content:space
 table{width:100%;border-spacing:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 th{background:#182435;color:#acbfd6;font-size:12px}td{background:var(--panel)}tr:last-child td{border-bottom:0}
 /* ISO row actions share one flex line rather than aligning their different inline baselines. */
+.iso-tools{align-items:center;max-width:100%}
+.iso-tools select{height:32px;min-width:0;max-width:100%}
+.iso-tools button{height:32px;min-height:32px;padding:6px 10px;font-size:13px;white-space:nowrap}
 .iso-actions{width:1%;white-space:nowrap;vertical-align:middle}
 .iso-buttons{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
 .iso-buttons button{height:32px;min-height:32px;justify-content:center;white-space:nowrap}
@@ -80,12 +83,15 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .tabs button[aria-selected=true]{color:#e7edf7;border-bottom-color:var(--accent)}.tabs button:hover{color:#e7edf7}
 .note{font-size:12px;color:var(--muted);line-height:1.5}.note.warn{color:var(--warn)}.note b{color:#d6e2f0}
 .banner{border:1px solid #5a4a28;background:#221d12;color:#f4dca0;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:12px}
-.hw{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.hw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:1300px){.hw{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:880px){.hw{grid-template-columns:1fr}}
 .sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;align-content:start;min-width:0;margin:0}
 .sec.wide{grid-column:1/-1}.sec h3{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;display:flex;align-items:center;gap:8px}
 .sec h3 .grow{flex:1}.sec h3 button{text-transform:none;letter-spacing:0;font-size:12px;min-height:28px;padding:3px 9px}
 /* Align label, control and help text on separate tracks; hints must never stretch neighboring controls. */
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 10px;align-items:start}
+.f.firmware-flags{grid-template-columns:repeat(3,minmax(0,1fr))}
 .f>label{display:grid;gap:4px;align-content:start;min-width:0;font-size:11.5px;color:var(--muted)}
 .f>label:not(.chk)>:is(input,select){width:100%;min-width:0;height:32px;min-height:32px}
 .f label.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#d4deea;min-height:32px}
@@ -141,7 +147,7 @@ dialog.wide{width:min(640px,96vw)}
 <div class="caps" id="caps"></div>
 <section><div class="section-head"><h2>Machines</h2><small id="summary"></small></div><div class="grid" id="vms"></div></section>
 <section><div class="section-head"><h2>Installation media (ISO)</h2>
-<div class="actions"><select id="isoStore" aria-label="ISO storage"></select><label class="inline" style="cursor:pointer"><span class="muted" style="font-size:12px">Upload .iso</span><input type="file" id="isoFile" accept=".iso" style="max-width:230px"></label></div></div>
+<div class="actions iso-tools"><select id="isoStore" aria-label="ISO storage"></select><button type="button" id="isoChoose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg>Upload ISO</button><input type="file" id="isoFile" accept=".iso" hidden></div></div>
 <div class="upcard" id="isoProgress" hidden role="status">
 <div class="vm-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg></div>
 <span class="upname" id="isoName"></span><span class="uppct" id="isoPct">0%</span>
@@ -149,7 +155,7 @@ dialog.wide{width:min(640px,96vw)}
 <span class="upstats" id="isoText">Starting…</span><button type="button" class="danger" id="isoCancel">Cancel upload</button></div>
 <table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th class="iso-actions" aria-label="Actions"></th></tr></thead><tbody id="isos"></tbody></table>
 <p class="hint" id="isoNote" style="margin-top:8px"></p>
-<p class="hint" style="margin-top:4px">ISOs and VMs are chosen separately: keep ISOs on the boot USB or any disk, and put each VM on another disk (New VM → Storage). Use <b>Move…</b> to put an ISO somewhere else. Large ISOs can also be copied over SSH into <code>/mnt/&lt;disk&gt;/valkyrie-vms/iso/</code> or <code>/media/usb/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
+<p class="hint" style="margin-top:4px">ISOs and VMs are chosen separately: keep ISOs on the boot USB or any disk, and put each VM on another disk (New VM → Storage). Use <b>Move</b> to put an ISO somewhere else. Large ISOs can also be copied over SSH into <code>/mnt/&lt;disk&gt;/valkyrie-vms/iso/</code> or <code>/media/usb/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
 </section>
 </div>
 
@@ -220,10 +226,13 @@ const $=id=>document.getElementById(id);
 // Runs inside the signed-in dashboard (same origin): every action goes to the Backend API,
 // which asks the system agent. No separate password or port.
 const host=window.parent;
+// Match the outer dashboard's responsive gutter, counting the iframe scrollbar only once.
+function syncVMGutter(){try{if(host!==window){const main=host.document.querySelector('main');if(main)document.documentElement.style.setProperty('--vm-gutter',host.getComputedStyle(main).paddingRight);}}catch(e){}}
+syncVMGutter();window.addEventListener('resize',syncVMGutter);
 let caps=null,data={vms:[],isos:[]},timer=0,rfb=null,current=null,tab='summary';
 const icon={play:'<path d="M7 5l12 7-12 7z"/>',power:'<path d="M12 3v9m-5-6a8 8 0 1 0 10 0"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
  screen:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
- trash:'<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>',reset:'<path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/>',pause:'<path d="M8 5v14M16 5v14"/>',
+ move:'<path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>',trash:'<path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/>',reset:'<path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/>',pause:'<path d="M8 5v14M16 5v14"/>',
  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2m10-10 2-2"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',up:'<path d="m6 15 6-6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>'};
 const svg=n=>`<svg viewBox="0 0 24 24">${icon[n]}</svg>`;
@@ -270,7 +279,7 @@ function render(){
  const iso=$('isos');iso.replaceChildren();
  for(const i of data.isos){const tr=el('tr');const b=el('button','danger');b.innerHTML=svg('trash')+'Delete';
   b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('POST','isos/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
-  const mv=el('button',null,'Move…');mv.onclick=()=>openMove(i);
+  const mv=el('button');mv.innerHTML=svg('move')+'Move';mv.onclick=()=>openMove(i);
   const td=el('td','iso-actions'),buttons=el('div','iso-buttons');
   const where=el('td',null,storeLabel(i.store,true));
   if(i.moving){mv.disabled=b.disabled=true;const p=el('div','hint','Moving to '+storeLabel(i.moving,true)+' · '+(i.progress||0)+'%');const t=el('div','isobar');const f=el('i');f.style.width=(i.progress||0)+'%';t.append(f);where.append(p,t);}
@@ -426,10 +435,11 @@ async function hardwareTab(body){
   // Firmware
   const f3=el('div','f');
   f3.append(fld('Machine',selIn(hw,'machine',[['q35','q35 (PCIe, modern)'],['pc','i440fx (legacy)']])),
-   fld('Firmware',selIn(hw,'firmware',[['bios','BIOS (SeaBIOS)'],['uefi','UEFI (OVMF)']],draw)),
-   chkIn(hw,'secure_boot','Secure Boot'),chkIn(hw,'tpm','TPM 2.0'),chkIn(hw,'boot_menu','Boot menu'));
+   fld('Firmware',selIn(hw,'firmware',[['bios','BIOS (SeaBIOS)'],['uefi','UEFI (OVMF)']],draw)));
+  const fwFlags=el('div','f firmware-flags');
+  fwFlags.append(chkIn(hw,'secure_boot','Secure Boot'),chkIn(hw,'tpm','TPM 2.0'),chkIn(hw,'boot_menu','Boot menu'));
   const f4=el('div','f');f4.append(fld('Clock',selIn(hw,'clock',[['utc','UTC (Linux)'],['localtime','Local time (Windows)']])),chkIn(hw,'hyperv','Hyper-V enlightenments (Windows)'));
-  g.append(sec('Firmware and machine',f3,f4,el('p','note','Changing Secure Boot resets the UEFI variables (boot entries). Changing the machine type re-numbers devices; the guest may need to find its disk again.')));
+  g.append(sec('Firmware and machine',f3,fwFlags,f4,el('p','note','Changing Secure Boot resets the UEFI variables (boot entries). Changing the machine type re-numbers devices; the guest may need to find its disk again.')));
   // Drives
   const drives=sec('Drives');const dh=drives.querySelector('h3');
   dh.append(smallBtn('Add disk','plus',()=>{hw.disks.push({id:'',device:'disk',bus:hw.os==='windows'?'sata':'virtio',size_gb:20,cache:'writeback',io:'',discard:true,readonly:false,boot:0,serial:'',target:'',file:'',iso:'',used:0,format:''});draw();}),
@@ -703,15 +713,18 @@ $('form').onsubmit=async e=>{
 };
 
 /* ---- ISO upload ---- */
+$('isoChoose').onclick=()=>$('isoFile').click();
+function setISOInputBusy(busy){for(const id of ['isoFile','isoChoose','isoStore'])$(id).disabled=busy;}
 $('isoFile').onchange=async()=>{
  const f=$('isoFile').files[0];if(!f)return;
  const name=f.name.replace(/[^A-Za-z0-9._-]/g,'-').replace(/^[^A-Za-z0-9]+/,'').replace(/\.ISO$/,'.iso');
  if(!/\.iso$/.test(name)){toast('Choose an .iso file.');$('isoFile').value='';return;}
- try{await api('POST','isos/check',{store:$('isoStore').value,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';return;}
- const x=new XMLHttpRequest();x.open('PUT','/__valkyrie/api/v1/isos/upload?'+new URLSearchParams({store:$('isoStore').value,name}));
+ const store=$('isoStore').value;setISOInputBusy(true);
+ try{await api('POST','isos/check',{store,name,size:f.size});}catch(e){toast(e.message);$('isoFile').value='';setISOInputBusy(false);return;}
+ const x=new XMLHttpRequest();x.open('PUT','/__valkyrie/api/v1/isos/upload?'+new URLSearchParams({store,name}));
  x.setRequestHeader('X-Valkyrie-Proof',proof());x.setRequestHeader('Content-Type','application/octet-stream');
- $('isoName').textContent=name+' → '+storeLabel($('isoStore').value,true);$('isoPct').textContent='0%';$('isoBar').style.width='0';
- $('isoText').textContent='Starting…';$('isoProgress').hidden=false;$('isoFile').disabled=true;$('isoStore').disabled=true;
+ $('isoName').textContent=name+' → '+storeLabel(store,true);$('isoPct').textContent='0%';$('isoBar').style.width='0';
+ $('isoText').textContent='Starting…';$('isoProgress').hidden=false;
  const samples=[[Date.now(),0]];let cancelled=false;
  const fmtTime=s=>s<60?Math.max(1,Math.round(s))+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1)+' h';
  x.upload.onprogress=e=>{if(!e.lengthComputable)return;const now=Date.now();samples.push([now,e.loaded]);while(samples.length>2&&now-samples[0][0]>8000)samples.shift();
@@ -720,7 +733,7 @@ $('isoFile').onchange=async()=>{
   $('isoText').textContent=`${bytes(e.loaded)} of ${bytes(e.total)} · ${bytes(rate)}/s`+(rate>0&&pct<100?` · about ${fmtTime((e.total-e.loaded)/rate)} left`:pct>=100?' · saving…':'');};
  const leave=ev=>{ev.preventDefault();ev.returnValue='';};window.addEventListener('beforeunload',leave);
  $('isoCancel').onclick=()=>{if(confirm('Cancel uploading '+name+'? The partial file is deleted.')){cancelled=true;x.abort();}};
- x.onloadend=()=>{window.removeEventListener('beforeunload',leave);$('isoProgress').hidden=true;$('isoFile').disabled=false;$('isoStore').disabled=false;$('isoFile').value='';
+ x.onloadend=()=>{window.removeEventListener('beforeunload',leave);$('isoProgress').hidden=true;setISOInputBusy(false);$('isoFile').value='';
   if(cancelled)toast('Upload cancelled. The partial file was removed.');
   else if(x.status===200)toast('Uploaded '+name);else if(x.status===401)host.location.replace('/');else{let m='';try{m=JSON.parse(x.responseText).error;}catch(e){}toast(m||'Upload failed. Check free space and try again.');}refresh();};
  x.send(f);
