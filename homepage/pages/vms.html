@@ -51,7 +51,7 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .seg label:has(input:disabled){opacity:.45;cursor:not-allowed}.seg input{margin-top:1px}
 .seg b{font-size:13px;font-weight:600;color:#e7edf7}.seg em{grid-column:2;font-style:normal;font-size:11.5px;line-height:1.35;color:var(--muted)}
 .fieldset-title{font-size:12px;color:var(--muted)}.check{display:flex;align-items:center;gap:10px;font-size:13px;color:#d4deea;cursor:pointer;padding:2px 0}
-.hint{font-size:12px;color:var(--muted)}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
+.hint{font-size:12px;color:var(--muted)}.isobar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px;max-width:220px}.isobar i{display:block;height:100%;background:var(--accent,#73c8fa);transition:width .5s}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
 .foot{display:flex;justify-content:flex-end;gap:8px}
 .upcard{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:4px 0 14px}
 .upcard .vm-icon{width:36px;height:36px;grid-row:span 3}.upcard .vm-icon svg{width:18px;height:18px}
@@ -133,7 +133,8 @@ dialog.wide{width:min(640px,96vw)}
 <div class="uptrack"><i id="isoBar"></i></div>
 <span class="upstats" id="isoText">Starting…</span><button type="button" class="danger" id="isoCancel">Cancel upload</button></div>
 <table><thead><tr><th>File</th><th>Storage</th><th>Size</th><th></th></tr></thead><tbody id="isos"></tbody></table>
-<p class="hint" style="margin-top:8px">Large ISOs can also be copied over SSH into <code>/mnt/&lt;disk&gt;/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
+<p class="hint" id="isoNote" style="margin-top:8px"></p>
+<p class="hint" style="margin-top:4px">ISOs and VMs are chosen separately: keep ISOs on the boot USB or any disk, and put each VM on another disk (New VM → Storage). Use <b>Move…</b> to put an ISO somewhere else. Large ISOs can also be copied over SSH into <code>/mnt/&lt;disk&gt;/valkyrie-vms/iso/</code> or <code>/media/usb/valkyrie-vms/iso/</code> (as root) and appear here automatically.</p>
 </section>
 </div>
 
@@ -173,6 +174,14 @@ dialog.wide{width:min(640px,96vw)}
 <div class="foot"><button type="button" id="cloneCancel">Cancel</button><button class="primary" id="cloneGo">Clone</button></div>
 </form></dialog>
 
+<dialog id="moveDlg"><form id="moveForm" autocomplete="off">
+<h2 id="moveTitle">Move ISO</h2>
+<p class="hint" id="moveHint"></p>
+<div class="row"><label>Move to<select id="m_to"></select></label></div>
+<div class="err" id="moveErr" role="alert"></div>
+<div class="foot"><button type="button" id="moveCancel">Cancel</button><button class="primary" id="moveGo">Move</button></div>
+</form></dialog>
+
 <div id="console" hidden><div class="bar2"><strong id="consoleTitle">Console</strong>
 <button id="cad" title="Send Ctrl+Alt+Del">Ctrl+Alt+Del</button>
 <button id="full" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
@@ -182,9 +191,14 @@ dialog.wide{width:min(640px,96vw)}
 <script>
 /* Where VMs and ISOs can be kept: RAM and every disk mounted under /mnt. */
 let lastStores=[];
+// One <option> per storage: unusable ones stay visible, greyed out, with the reason.
+function storeOpts(list,forVM){return list.map(x=>{
+  const usable=x.available&&!(forVM&&x.iso_only);
+  const o=el('option',null,x.label+(usable?(x.free?' · '+bytes(x.free)+' free':'')+(x.max_file?' · files under 4 GiB':''):' · '+(forVM&&x.iso_only?'ISOs only, not VM disks':'not usable: '+x.reason)));
+  o.value=x.id;o.disabled=!usable;return o;});}
 function storeList(c){lastStores=Array.isArray(c.store_list)?c.store_list:[];return lastStores;}
 function storeLabel(id,short){
-  if(id==='ram')return 'RAM';const x=lastStores.find(s=>s.id===id);if(x&&!short)return x.label;
+  if(id==='ram')return 'RAM';if(id==='usb'&&short)return 'Boot USB';const x=lastStores.find(s=>s.id===id);if(x&&!short)return x.label;
   return id&&id.startsWith('disk:')?'/mnt/'+id.slice(5):String(id||'').toUpperCase();}
 
 const $=id=>document.getElementById(id);
@@ -228,7 +242,9 @@ function render(){
   cap('IOMMU '+(c.iommu?'on · PCI passthrough possible':'off'),c.iommu?'':'off'),
   ...(c.kvm?[cap('Nested virtualization '+(c.nested?'on':'off'),c.nested?'':'off')]:[]),
   cap(c.cpus+' CPUs · '+bytes(c.mem_available)+' RAM free'),
-  (()=>{const n=storeList(c).filter(x=>x.id!=='ram'&&x.available).length;return cap(n?n+' disk'+(n>1?'s':'')+' for VMs':'No disk for VMs',n?'':'off');})(),
+  (()=>{const l=storeList(c),n=l.filter(x=>x.id!=='ram'&&!x.iso_only&&x.available).length,off=l.filter(x=>x.id!=='ram'&&!x.available);
+   const e=cap((n?n+' disk'+(n>1?'s':'')+' for VMs':'No disk for VMs')+(off.length?' · '+off.length+' not usable':''),n?'':'off');
+   e.title=l.map(x=>x.label+': '+(x.available?(x.iso_only?'ISOs only':'usable'):x.reason)).join('\n');return e;})(),
   cap(c.bridge?'Bridge br0 ready':'No bridge (Ethernet only)',c.bridge?'':'off'),
   ...(c.net.uplink?[cap('Network '+c.net.uplink+(c.net.wireless?' · Wi-Fi':' · wired'))]:[]));
  const grid=$('vms');grid.replaceChildren();
@@ -239,9 +255,15 @@ function render(){
  const iso=$('isos');iso.replaceChildren();
  for(const i of data.isos){const tr=el('tr');const b=el('button','danger');b.innerHTML=svg('trash')+'Delete';
   b.onclick=async()=>{if(confirm('Delete '+i.name+'?')){try{await api('POST','isos/delete',{id:i.id});refresh();}catch(e){toast(e.message)}}};
-  const td=el('td');td.append(b);tr.append(el('td',null,i.name),el('td',null,storeLabel(i.store,true)),el('td',null,bytes(i.size)),td);iso.append(tr);}
+  const mv=el('button',null,'Move…');mv.onclick=()=>openMove(i);
+  const td=el('td');td.style.whiteSpace='nowrap';
+  const where=el('td',null,storeLabel(i.store,true));
+  if(i.moving){mv.disabled=b.disabled=true;const p=el('div','hint','Moving to '+storeLabel(i.moving,true)+' · '+(i.progress||0)+'%');const t=el('div','isobar');const f=el('i');f.style.width=(i.progress||0)+'%';t.append(f);where.append(p,t);}
+  td.append(mv,' ',b);tr.append(el('td',null,i.name),where,el('td',null,bytes(i.size)),td);iso.append(tr);}
  if(!data.isos.length){const tr=el('tr'),td=el('td','muted','No ISO files yet.');td.colSpan=4;tr.append(td);iso.append(tr);}
- const st=$('isoStore');const prev=st.value;st.replaceChildren(...storeList(c).filter(x=>x.available).map(x=>{const o=el('option',null,x.label);o.value=x.id;return o;}));if(prev&&[...st.options].some(o=>o.value===prev))st.value=prev;
+ const st=$('isoStore');const prev=st.value;st.replaceChildren(...storeOpts(storeList(c),false));
+ if(prev&&[...st.options].some(o=>o.value===prev&&!o.disabled))st.value=prev;else{const f=[...st.options].find(o=>!o.disabled);if(f)st.value=f.value;}
+ isoNote();
 }
 const vmOf=name=>data.vms.find(v=>v.name===name);
 const isOn=v=>v&&v.state!=='stopped'&&v.state!=='error';
@@ -605,8 +627,24 @@ async function xmlTab(body){
 /* ---- clone ---- */
 let cloneSrc=null;
 function openClone(v){cloneSrc=v;$('cloneTitle').textContent='Clone '+v.name;$('c_name').value=v.name+'-copy';$('cloneErr').textContent='';
- $('c_storage').replaceChildren(...storeList(caps).filter(x=>x.available).map(x=>{const o=el('option',null,x.label+(x.id==='ram'?'':' · '+bytes(x.free)+' free'));o.value=x.id;return o;}));
+ $('c_storage').replaceChildren(...storeOpts(storeList(caps),true));
  $('c_storage').value=v.storage;$('cloneDlg').showModal();}
+/* ---- ISO storage note and move ---- */
+function isoNote(){const l=lastStores,x=l.find(o=>o.id===$('isoStore').value),off=l.filter(o=>!o.available&&o.id!=='ram');
+ $('isoNote').textContent=(x?(x.id==='usb'?'Boot USB: kept after a reboot. If Alpine has it read-only, it is made writable only while an ISO is written or moved.'+(x.max_file?' FAT32 holds files under 4 GiB, so larger ISOs (Windows) go on a disk.':''):x.id==='ram'?'RAM: gone after a reboot.':'Kept on '+storeLabel(x.id,true)+'/valkyrie-vms/iso.'):'')
+  +(off.length?' Not usable: '+off.map(o=>o.label+' ('+o.reason+')').join('; ')+'.':'')
+  +(l.some(o=>o.id.startsWith('disk:'))?'':' To use an SSD or HDD, mount it under /mnt on the Disks page.');}
+$('isoStore').addEventListener('change',isoNote);
+let moveISO=null;
+function openMove(i){moveISO=i;$('moveTitle').textContent='Move '+i.name;$('moveErr').textContent='';
+ $('moveHint').textContent='The ISO is copied to the new place, then removed from '+storeLabel(i.store,true)+'. A VM that has it in its CD/DVD drive must eject it first.';
+ const opts=storeOpts(lastStores.filter(x=>x.id!==i.store),false);$('m_to').replaceChildren(...opts);
+ for(const o of opts)if(!o.disabled&&lastStores.find(x=>x.id===o.value).max_file&&i.size>lastStores.find(x=>x.id===o.value).max_file){o.disabled=true;o.textContent+=' · too big for FAT32';}
+ const f=opts.find(o=>!o.disabled);if(f)$('m_to').value=f.value;$('moveGo').disabled=!f;$('moveDlg').showModal();}
+$('moveCancel').onclick=()=>$('moveDlg').close();
+$('moveForm').onsubmit=async e=>{e.preventDefault();$('moveGo').disabled=true;
+ try{await api('POST','isos/move',{id:moveISO.id,to:$('m_to').value});$('moveDlg').close();toast('Moving '+moveISO.name+'…');refresh();}
+ catch(err){$('moveErr').textContent=err.message;}finally{$('moveGo').disabled=false;}};
 $('cloneCancel').onclick=()=>$('cloneDlg').close();
 $('cloneForm').onsubmit=async e=>{e.preventDefault();$('cloneGo').disabled=true;
  try{await api('POST',`vms/${cloneSrc.name}/clone`,{name:$('c_name').value,storage:$('c_storage').value});$('cloneDlg').close();toast('Cloning '+cloneSrc.name+'…');refresh();}
@@ -631,8 +669,8 @@ $('f_net').onchange=()=>{$('ipRow').hidden=$('f_net').value!=='routed';};
 function openEditor(){
  const c=caps;$('formErr').textContent='';
  const list=storeList(c);
- $('f_storage').replaceChildren(...list.map(x=>{const o=el('option',null,x.label+(x.available?(x.id==='ram'?'':' · '+bytes(x.free)+' free'):' · not usable: '+x.reason));o.value=x.id;o.disabled=!x.available;return o;}));
- const firstDisk=list.find(x=>x.id!=='ram'&&x.available);$('f_storage').value=firstDisk?firstDisk.id:'ram';
+ $('f_storage').replaceChildren(...storeOpts(list,true));
+ const firstDisk=list.find(x=>x.id!=='ram'&&x.available&&!x.iso_only);$('f_storage').value=firstDisk?firstDisk.id:'ram';
  $('f_iso').replaceChildren(el('option',null,'None'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+storeLabel(i.store,true));o.value=i.id;return o;}));$('f_iso').options[0].value='';
  $('f_cpus').max=c.cpus;$('f_firmware').querySelector('[value=uefi]').disabled=!c.uefi;
  $('f_name').value='';$('f_cpus').value=Math.min(2,c.cpus);$('f_memory').value=2048;$('f_disk').value=20;$('f_iso').value=data.isos[0]?.id||'';

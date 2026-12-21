@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"valkyrie.local/system-agent/internal/storage"
@@ -44,12 +46,13 @@ type Paths struct {
 	Mounts    string
 	LANIPFile string
 	SWTPM     string // libvirt's TPM state folder (per-VM links into the VM folders)
+	USB       string // the boot USB (/media/usb): ISOs only
 	Owner     uint32
 }
 
 func DefaultPaths() Paths {
 	return Paths{Run: "/run/valkyrie-vms", Disks: storage.Default(), NoVNC: "/usr/share/novnc", Mounts: "/proc/mounts",
-		LANIPFile: "/etc/valkyrie-install/ip", SWTPM: "/var/lib/libvirt/swtpm"}
+		LANIPFile: "/etc/valkyrie-install/ip", SWTPM: "/var/lib/libvirt/swtpm", USB: "/media/usb"}
 }
 
 func (p Paths) Sockets() string  { return filepath.Join(p.Run, "sock") }
@@ -246,6 +249,18 @@ func (m *Manager) MountRAMStore() error {
 // StoreRoot returns the validated folder for VMs on the chosen storage.
 func (m *Manager) StoreRoot(kind string) (string, error) {
 	switch kind {
+	case "usb":
+		mnt, err := m.usbMount()
+		if err != nil {
+			return "", err
+		}
+		base := filepath.Join(mnt[1], "valkyrie-vms")
+		if _, err := os.Lstat(base); err == nil {
+			if err := m.trusted(base); err != nil {
+				return "", err
+			}
+		}
+		return base, nil
 	case "ram":
 		base := m.Paths.RAMStore()
 		if !m.mounted(base) {
@@ -284,6 +299,78 @@ type StoreOption struct {
 	Free      int64  `json:"free"`
 	Available bool   `json:"available"`
 	Reason    string `json:"reason"`
+	ISOOnly   bool   `json:"iso_only"` // the boot USB: installation media, never VM disks
+	MaxFile   int64  `json:"max_file,omitempty"`
+}
+
+// usbFS are the boot USB filesystems ISOs can be kept on (QEMU only reads them).
+var usbFS = map[string]bool{"vfat": true, "exfat": true, "ext4": true}
+
+// fat32Max is the largest file FAT32 can hold.
+const fat32Max = 4*gib - 1
+
+// usbMount returns the boot USB's /proc/mounts line (device, mount, type, options).
+func (m *Manager) usbMount() ([]string, error) {
+	if m.Paths.USB == "" {
+		return nil, errors.New("No boot USB.")
+	}
+	for _, f := range m.mounts() {
+		if f[1] == m.Paths.USB && strings.HasPrefix(f[0], "/dev/") {
+			if !usbFS[f[2]] {
+				return nil, fmt.Errorf("%s is %s; ISOs need FAT32, exFAT or ext4", m.Paths.USB, f[2])
+			}
+			return f, nil
+		}
+	}
+	return nil, fmt.Errorf("the boot USB is not mounted at %s", m.Paths.USB)
+}
+
+// usbWritable makes the boot USB writable for one change and puts it back the way it
+// was once the last writer is done (Alpine keeps it read-only; lbu commit does the same).
+func (m *Manager) usbWritable() (func(), error) {
+	f, err := m.usbMount()
+	if err != nil {
+		return nil, err
+	}
+	m.usbMu.Lock()
+	defer m.usbMu.Unlock()
+	if m.usbWriters == 0 {
+		rw := false
+		for _, o := range strings.Split(f[3], ",") {
+			rw = rw || o == "rw"
+		}
+		m.usbRemounted = false
+		if !rw {
+			if _, err := run("mount", "-o", "remount,rw", f[1]); err != nil {
+				return nil, fmt.Errorf("could not make the boot USB writable: %v", err)
+			}
+			m.usbRemounted = true
+		}
+	}
+	m.usbWriters++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.usbMu.Lock()
+			defer m.usbMu.Unlock()
+			m.usbWriters--
+			if m.usbWriters == 0 && m.usbRemounted {
+				syscall.Sync()
+				if _, err := run("mount", "-o", "remount,ro", f[1]); err != nil {
+					log.Printf("Boot USB left writable: %v", err)
+				}
+				m.usbRemounted = false
+			}
+		})
+	}, nil
+}
+
+// writeTo prepares a store for writing ISOs: the boot USB is remounted if needed.
+func (m *Manager) writeTo(kind string) (func(), error) {
+	if kind == "usb" {
+		return m.usbWritable()
+	}
+	return func() {}, nil
 }
 
 // StoreOptions lists RAM and every data disk mounted under /mnt, usable or not.
@@ -304,11 +391,28 @@ func (m *Manager) StoreOptions() []StoreOption {
 		}
 		out = append(out, o)
 	}
+	if m.Paths.USB != "" {
+		usb := StoreOption{ID: "usb", Label: "Boot USB (" + m.Paths.USB + ")", ISOOnly: true}
+		if f, err := m.usbMount(); err != nil {
+			usb.Reason = err.Error()
+		} else {
+			usb.Free = freeBytes(m.Paths.USB)
+			if f[2] == "vfat" {
+				usb.MaxFile = fat32Max
+			}
+			if _, err := m.StoreRoot("usb"); err != nil {
+				usb.Reason = err.Error()
+			} else {
+				usb.Available = true
+			}
+		}
+		out = append(out, usb)
+	}
 	return append(out, ram)
 }
 
-// storeKinds lists the usable stores; VMs and ISOs are looked up on each.
-func (m *Manager) storeKinds() []string {
+// isoKinds lists the usable stores that can hold ISOs (VM stores and the boot USB).
+func (m *Manager) isoKinds() []string {
 	out := []string{}
 	for _, o := range m.StoreOptions() {
 		if o.Available {
@@ -318,10 +422,21 @@ func (m *Manager) storeKinds() []string {
 	return out
 }
 
+// storeKinds lists the usable stores; VMs and ISOs are looked up on each.
+func (m *Manager) storeKinds() []string {
+	out := []string{}
+	for _, o := range m.StoreOptions() {
+		if o.Available && !o.ISOOnly {
+			out = append(out, o.ID)
+		}
+	}
+	return out
+}
+
 func (m *Manager) StoresAvailable() map[string]bool {
 	out := map[string]bool{}
 	for _, o := range m.StoreOptions() {
-		out[o.ID] = o.Available
+		out[o.ID] = o.Available && !o.ISOOnly
 	}
 	return out
 }
@@ -334,6 +449,9 @@ func storeName(kind string) string {
 	if kind == "ssd" {
 		return "/mnt/ssd"
 	}
+	if kind == "usb" {
+		return "the boot USB"
+	}
 	return strings.ToUpper(kind)
 }
 
@@ -343,6 +461,9 @@ func validStore(kind string) bool {
 	_, ok := storage.IDFor(kind)
 	return kind == "ram" || ok
 }
+
+// validISOStore also accepts the boot USB.
+func validISOStore(kind string) bool { return kind == "usb" || validStore(kind) }
 
 type Caps struct {
 	KVM          bool            `json:"kvm"`
@@ -379,7 +500,7 @@ func (m *Manager) Capabilities() Caps {
 	list := m.StoreOptions()
 	c := Caps{KVM: kvmUsable(), CPUs: runtime.NumCPU(), Stores: map[string]bool{}, StoreList: list}
 	for _, o := range list {
-		c.Stores[o.ID] = o.Available
+		c.Stores[o.ID] = o.Available && !o.ISOOnly
 	}
 	if data, err := os.ReadFile("/proc/cpuinfo"); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {
@@ -449,10 +570,12 @@ func (m *Manager) dirs() []folder {
 // ---------------------------------------------------------------- ISOs ---
 
 type ISO struct {
-	ID    string `json:"id"`
-	Store string `json:"store"`
-	Name  string `json:"name"`
-	Size  int64  `json:"size"`
+	ID       string `json:"id"`
+	Store    string `json:"store"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Moving   string `json:"moving,omitempty"` // store it is being moved to
+	Progress int    `json:"progress,omitempty"`
 }
 
 func (m *Manager) isoDir(kind string) (string, error) {
@@ -465,7 +588,7 @@ func (m *Manager) isoDir(kind string) (string, error) {
 
 func (m *Manager) ISOs() []ISO {
 	out := []ISO{}
-	for _, k := range m.storeKinds() {
+	for _, k := range m.isoKinds() {
 		dir, err := m.isoDir(k)
 		if err != nil {
 			continue
@@ -482,6 +605,13 @@ func (m *Manager) ISOs() []ISO {
 			out = append(out, ISO{ID: k + ":" + e.Name(), Store: k, Name: e.Name(), Size: info.Size()})
 		}
 	}
+	m.mu.Lock()
+	for i := range out {
+		if mv := m.moves[out[i].ID]; mv != nil {
+			out[i].Moving, out[i].Progress = mv.to, mv.progress()
+		}
+	}
+	m.mu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
@@ -496,7 +626,7 @@ func (m *Manager) ISOPath(ref string) (string, error) {
 		return "", errors.New("Invalid ISO")
 	}
 	kind, name := ref[:i], ref[i+1:]
-	if !validStore(kind) || !ISORE.MatchString(name) {
+	if !validISOStore(kind) || !ISORE.MatchString(name) {
 		return "", errors.New("Invalid ISO")
 	}
 	dir, err := m.isoDir(kind)
@@ -513,7 +643,7 @@ func (m *Manager) ISOPath(ref string) (string, error) {
 
 // ISOPrecheck validates an upload before any byte is sent.
 func (m *Manager) ISOPrecheck(kind, name string, length int64) (string, error) {
-	if !validStore(kind) || !ISORE.MatchString(name) {
+	if !validISOStore(kind) || !ISORE.MatchString(name) {
 		return "", errors.New("Use a file name ending in .iso (letters, digits, dot, dash, underscore).")
 	}
 	dir, err := m.isoDir(kind)
@@ -523,9 +653,17 @@ func (m *Manager) ISOPrecheck(kind, name string, length int64) (string, error) {
 	if length <= 0 || length > maxISO {
 		return "", errors.New("ISO must be under 64 GiB.")
 	}
+	if kind == "usb" {
+		if f, err := m.usbMount(); err == nil && f[2] == "vfat" && length > fat32Max {
+			return "", fmt.Errorf("The boot USB is FAT32, which cannot hold a file of 4 GiB or more; this ISO is %s. Keep it on a disk, or reformat the USB as exFAT when you next rebuild it.", human(length))
+		}
+	}
 	reserve := int64(256 * mib)
-	if kind == "ram" {
+	switch kind {
+	case "ram":
 		reserve = 512 * mib
+	case "usb":
+		reserve = 64 * mib // room for lbu commit and the package cache
 	}
 	free := freeBytes(filepath.Dir(dir))
 	if length+reserve > free {
@@ -557,7 +695,7 @@ func (m *Manager) isoRef(path string) string {
 	if path == "" {
 		return ""
 	}
-	for _, k := range m.storeKinds() {
+	for _, k := range m.isoKinds() {
 		if dir, err := m.isoDir(k); err == nil && filepath.Dir(path) == dir && ISORE.MatchString(filepath.Base(path)) {
 			return k + ":" + filepath.Base(path)
 		}

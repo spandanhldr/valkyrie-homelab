@@ -7,7 +7,7 @@ Valkyrie runs full virtual machines next to Docker containers, like Proxmox or v
 - **Open:** dashboard sidebar → **Virtual machines** (`https://<hostname>.local/#vms`).
 - **Engine:** libvirt with QEMU and KVM hardware acceleration (software emulation when VT-x/AMD-V is off). Each VM is a real libvirt domain: its full XML can be edited like in virt-manager.
 - **Manage page per VM:** *Summary*, *Hardware* (CPU type and topology, memory, machine, firmware, several disks and CD/DVD drives with bus/cache/I-O/size, several network cards, PCI and USB passthrough, display, sound, USB, guest agent), *Firewall* (rules per VM and card), *Snapshots* (with memory, revert, delete), *XML*, plus **Clone** and **Delete**.
-- **Storage:** VM disks (qcow2, thin-provisioned) and ISOs on any data disk mounted under `/mnt` (persistent) or in RAM (throwaway test VMs).
+- **Storage:** VM disks (qcow2, thin-provisioned) on any data disk mounted under `/mnt` (persistent) or in RAM (throwaway test VMs). ISOs on any of those or on the boot USB, chosen separately from the VM, and movable between them.
 - **Networking per card:** NAT with port forwards, an internal VM-only network, a bridge on Ethernet, or a routed LAN IP that also works over Wi-Fi.
 - **Windows 10/11 ready:** UEFI, Secure Boot, TPM 2.0 (state kept with the VM) and devices whose drivers ship with Windows.
 
@@ -95,12 +95,35 @@ If the server ever fails to boot after this, put the USB stick in another comput
 
 VMs on a disk survive reboots; VMs in RAM do not. Every disk mounted directly under `/mnt` with a Linux filesystem (`ext4`, `xfs` or `btrfs`) can hold VMs, the same rule as Docker install: mount one on the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms) with *Mount it again at every boot*. The storage lists then show it by device, model and free space. VM disks and ISOs go to `/mnt/<folder>/valkyrie-vms/`.
 
+### Where ISOs and VMs go
+
+ISOs and VMs are placed independently, like Docker projects: keep the installer ISOs on one storage and create each VM on another (*New VM → Storage*); the *Boot ISO* list shows ISOs from every storage.
+
+| Storage | ISOs | VM disks |
+| --- | --- | --- |
+| Disk under `/mnt` (ext4, XFS, Btrfs) | Yes | Yes |
+| Boot USB (`/media/usb`) | Yes; on FAT32 only files under 4 GiB, so a Windows ISO (about 6–8 GB) goes on a disk | No: FAT has no file owners, a file limit of 4 GiB, and USB sticks are slow and wear out. The list shows it greyed out as *ISOs only* |
+| RAM | Yes, gone after a reboot | Yes, gone after a reboot |
+
+Storage that cannot be used still appears in the lists, greyed out with the reason (for example an NTFS or exFAT disk: format it as ext4 on the Disks page). A disk that is not mounted under `/mnt` does not appear at all: mount it on the Disks page first. Hover over the *disks for VMs* chip at the top of the page to see every storage and its state.
+
+Alpine normally keeps the boot USB read-only. Valkyrie remounts it writable only while it writes or moves an ISO, and read-only again afterwards (the same thing `lbu commit` does). ISOs on the USB are readable by all users (`0644`), because libvirt cannot hand a file on the USB to the `qemu` user by changing its owner. On disks they stay `0600`.
+
+**Move an ISO:** *Move…* next to it copies it to another storage, shows the progress in the list, then deletes the original. A VM that has the ISO in its CD/DVD drive must eject it first (Manage → Hardware → CD/DVD: none), because its configuration names the old path. You get a notification (the bell) when the move finishes or fails.
+
+Check from the server where the ISOs are and that the USB is back to read-only:
+
+```sh
+ls -l /media/usb/valkyrie-vms/iso/ /mnt/*/valkyrie-vms/iso/
+grep ' /media/usb ' /proc/mounts     # the 4th field starts with ro (or rw if you mounted it so)
+```
+
 Without a disk you can still create **RAM** VMs to try things out. RAM storage is a separate RAM disk capped at **half of the server's memory** (the rest stays with the host, which also runs from RAM); it only uses memory for what is actually stored. An ISO plus a VM disk must fit in that half, so RAM is fine for small Linux test VMs but not for Windows, which needs a 32–64 GB disk: use a disk for Windows.
 
 ## Create your first VM
 
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
-2. **Add an installer ISO:** under *Installation media*, pick your disk and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
+2. **Add an installer ISO:** under *Installation media*, pick where to keep it (a disk, or the boot USB for ISOs under 4 GiB) and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
    ```sh
    scp -O ubuntu-24.04-live-server-amd64.iso admin@192.168.1.100:/tmp/
    ssh admin@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
@@ -307,6 +330,7 @@ The dashboard **Overview** shows every VM with its state, CPU, memory, forwarded
 | --- | --- | --- |
 | `/mnt/<folder>/valkyrie-vms/<vm>/` | `domain.xml` (the VM's libvirt XML, defined again at every boot), `disk.qcow2`, `disk-2.qcow2`…, `nvram.fd` (UEFI variables), `tpm/` (TPM 2.0 state), `snapshots/` | Yes (disk) |
 | `/mnt/<folder>/valkyrie-vms/iso/` | Installer ISOs | Yes (disk) |
+| `/media/usb/valkyrie-vms/iso/` | Installer ISOs on the boot USB | Yes |
 | `/run/valkyrie-vms/ramstore/` | RAM VMs and RAM ISOs, on their own RAM disk capped at half of the server memory | **No** |
 | `/etc/libvirt/qemu.conf` | Valkyrie's lines between `# valkyrie: begin` and `# valkyrie: end` | Yes (boot USB) |
 | `/var/lib/libvirt/` | libvirt's runtime state and VNC sockets (with libvirt older than 10.10 also links to each VM's `tpm/` folder) | No (rebuilt by the agent) |

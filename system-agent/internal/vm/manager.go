@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -26,6 +27,11 @@ type Manager struct {
 	stop    bool
 	busy    map[string]string // long operation per VM (clone, snapshot…)
 	job     Job
+	moves   map[string]*isoMove // ISO id → move in progress
+
+	usbMu        sync.Mutex // boot USB kept writable while ISOs are written to it
+	usbWriters   int
+	usbRemounted bool
 
 	lvMu        sync.Mutex
 	lvChecked   time.Time
@@ -38,7 +44,7 @@ type Manager struct {
 
 func New() *Manager {
 	return &Manager{Paths: DefaultPaths(), errs: map[string]string{}, pending: map[string]bool{}, cpu: map[string][3]float64{},
-		busy: map[string]string{}}
+		busy: map[string]string{}, moves: map[string]*isoMove{}}
 }
 
 // libvirtUp is a cached check (every request asks for capabilities).
@@ -775,11 +781,8 @@ func (m *Manager) cleanTPMLinks() {
 
 // -------------------------------------------------------------------- ISOs ---
 
-func (m *Manager) DeleteISO(id string) error {
-	p, err := m.ISOPath(id)
-	if err != nil {
-		return err
-	}
+// isoUsers lists the VMs whose configuration points at an ISO file.
+func (m *Manager) isoUsers(p string) []string {
 	var users []string
 	for _, f := range m.dirs() {
 		data, _ := os.ReadFile(filepath.Join(f.path, "domain.xml"))
@@ -787,18 +790,137 @@ func (m *Manager) DeleteISO(id string) error {
 			users = append(users, filepath.Base(f.path))
 		}
 	}
-	if len(users) > 0 {
-		return errors.New("Eject the ISO first (Hardware → CD/DVD: none) from: " + strings.Join(users, ", "))
-	}
-	return os.Remove(p)
+	return users
 }
 
-// UploadISO streams an ISO into the chosen storage.
-func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) error {
-	dir, err := m.ISOPrecheck(kind, name, length)
+func (m *Manager) DeleteISO(id string) error {
+	p, err := m.ISOPath(id)
 	if err != nil {
 		return err
 	}
+	if users := m.isoUsers(p); len(users) > 0 {
+		return errors.New("Eject the ISO first (Hardware → CD/DVD: none) from: " + strings.Join(users, ", "))
+	}
+	m.mu.Lock()
+	moving := m.moves[id] != nil
+	m.mu.Unlock()
+	if moving {
+		return errors.New("This ISO is being moved; wait until it finishes.")
+	}
+	done, err := m.writeTo(id[:strings.LastIndex(id, ":")])
+	if err != nil {
+		return err
+	}
+	defer done()
+	return os.Remove(p)
+}
+
+// isoMode: libvirt gives QEMU access to an ISO by changing its owner, which the boot USB
+// (read-only, or FAT without owners) does not allow, so ISOs there are readable by all.
+// Installation media hold nothing secret.
+func isoMode(kind string) os.FileMode {
+	if kind == "usb" {
+		return 0o644
+	}
+	return 0o600
+}
+
+// isoMove is an ISO being copied to another store.
+type isoMove struct {
+	to          string
+	size, moved atomic.Int64
+}
+
+func (mv *isoMove) progress() int {
+	if n := mv.size.Load(); n > 0 {
+		return int(mv.moved.Load() * 100 / n)
+	}
+	return 0
+}
+
+type countWriter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (c countWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+// MoveISO moves an ISO to another store in the background (ISOs() shows the progress).
+// VMs using it must eject it first, because their configuration names the old path.
+func (m *Manager) MoveISO(id, to string) error {
+	src, err := m.ISOPath(id)
+	if err != nil {
+		return err
+	}
+	from, name := id[:strings.LastIndex(id, ":")], filepath.Base(src)
+	if id2, ok := storageID(to); ok {
+		to = id2
+	}
+	if to == from {
+		return errors.New("The ISO is already there.")
+	}
+	ok := false
+	for _, k := range m.isoKinds() {
+		ok = ok || k == to
+	}
+	if !ok {
+		return errors.New("Choose available storage to move the ISO to.")
+	}
+	if users := m.isoUsers(src); len(users) > 0 {
+		return errors.New("Eject the ISO first (Hardware → CD/DVD: none) from: " + strings.Join(users, ", "))
+	}
+	st, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	dir, err := m.ISOPrecheck(to, name, st.Size())
+	if err != nil {
+		return err
+	}
+	mv := &isoMove{to: to}
+	mv.size.Store(st.Size())
+	m.mu.Lock()
+	if m.moves[id] != nil {
+		m.mu.Unlock()
+		return errors.New("This ISO is already being moved.")
+	}
+	m.moves[id] = mv
+	m.mu.Unlock()
+	go func() {
+		err := m.moveISO(src, dir, name, from, to, mv)
+		m.mu.Lock()
+		delete(m.moves, id)
+		m.mu.Unlock()
+		if err != nil {
+			log.Printf("ISO move %s → %s failed: %v", id, to, err)
+			if m.Notify != nil {
+				m.Notify("error", "", "Could not move "+name, err.Error())
+			}
+			return
+		}
+		log.Printf("ISO moved: %s → %s", id, to)
+		if m.Notify != nil {
+			m.Notify("ok", "", "Moved "+name, "Now on "+storeName(to)+".")
+		}
+	}()
+	return nil
+}
+
+func (m *Manager) moveISO(src, dir, name, from, to string, mv *isoMove) error {
+	doneTo, err := m.writeTo(to)
+	if err != nil {
+		return err
+	}
+	defer doneTo()
+	doneFrom, err := m.writeTo(from)
+	if err != nil {
+		return err
+	}
+	defer doneFrom()
 	os.Mkdir(filepath.Dir(dir), 0o711)
 	os.Mkdir(dir, 0o711)
 	os.Chmod(filepath.Dir(dir), 0o711)
@@ -807,10 +929,65 @@ func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) err
 		return err
 	}
 	final, tmp := filepath.Join(dir, name), filepath.Join(dir, name+".part")
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+	if _, err := os.Lstat(final); err == nil {
+		return errors.New("An ISO with this name already exists there.")
+	}
+	if os.Link(src, final) == nil { // same filesystem
+		os.Chmod(final, isoMode(to))
+		mv.moved.Store(mv.size.Load())
+		return os.Remove(src)
+	}
+	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
+	defer in.Close()
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, isoMode(to))
+	if err != nil {
+		return err
+	}
+	out.Chmod(isoMode(to))
+	_, err = io.CopyBuffer(countWriter{out, &mv.moved}, in, make([]byte, 4<<20))
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, final)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Remove(src)
+}
+
+// UploadISO streams an ISO into the chosen storage.
+func (m *Manager) UploadISO(kind, name string, length int64, body io.Reader) error {
+	dir, err := m.ISOPrecheck(kind, name, length)
+	if err != nil {
+		return err
+	}
+	done, err := m.writeTo(kind)
+	if err != nil {
+		return err
+	}
+	defer done()
+	os.Mkdir(filepath.Dir(dir), 0o711)
+	os.Mkdir(dir, 0o711)
+	os.Chmod(filepath.Dir(dir), 0o711)
+	os.Chmod(dir, 0o711)
+	if err := m.trusted(dir); err != nil {
+		return err
+	}
+	final, tmp := filepath.Join(dir, name), filepath.Join(dir, name+".part")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, isoMode(kind))
+	if err != nil {
+		return err
+	}
+	f.Chmod(isoMode(kind))
 	buf := make([]byte, 1<<20) // large writes: fewer system calls on slow disks
 	n, err := io.CopyBuffer(f, io.LimitReader(body, length), buf)
 	if err == nil && n != length {

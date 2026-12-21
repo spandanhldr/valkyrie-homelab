@@ -87,6 +87,16 @@ class Dashboard:
         except ValueError:
             return status, {"text": raw[:200].decode(errors="replace")}
 
+    def put(self, path, data, timeout=120):
+        req = urllib.request.Request(BASE + "/__valkyrie/api/v1/" + path, data=data, method="PUT",
+                                     headers={"Origin": BASE, "X-Valkyrie-Proof": self.proof,
+                                              "Content-Type": "application/octet-stream"})
+        try:
+            with self.opener.open(req, timeout=timeout) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
     def api(self, method, path, body=None, timeout=120):
         return self.request(method, "/__valkyrie/api/v1/" + path, body, timeout=timeout)
 
@@ -198,11 +208,28 @@ def phase_install(d):
     if "command not found" not in r.stdout and "not found" not in r.stdout:
         check("cishare" in r.stdout, "Samba lists the share for its user")
 
-    # Virtual machines: a VM on the data disk, started and stopped once.
-    status, r = d.api("POST", "vms", {"name": "civm", "os": "linux", "cpus": 1, "memory": 256, "disk_gb": 1, "storage": STORE})
-    check(status == 200, f"VM created → {status} {r}")
+    # Virtual machines: an ISO on the boot USB (FAT, kept read-only by Alpine), a VM on the
+    # data disk that boots with it, started and stopped once.
+    usb_mode = lambda: next((l.split()[3].split(",")[0] for l in open("/proc/mounts") if " /media/usb " in l), "")
+    before = usb_mode()
+    status, r = d.api("POST", "isos/check", {"store": "usb", "name": "ci.iso", "size": 2 << 20})
+    check(status == 200, f"boot USB accepts an ISO → {status} {r}")
+    status, r = d.put("isos/upload?" + urllib.parse.urlencode({"store": "usb", "name": "ci.iso"}), os.urandom(2 << 20))
+    check(status == 200, f"ISO uploaded to the boot USB → {status} {r}")
+    check(usb_mode() == before, f"boot USB back to {before} after the upload (now {usb_mode()})")
+    check(os.path.isfile("/media/usb/valkyrie-vms/iso/ci.iso"), "ISO stored in /media/usb/valkyrie-vms/iso")
+    status, r = d.api("GET", "vms")
+    opts = {o["id"]: o for o in r.get("caps", {}).get("store_list", [])}
+    check(opts.get("usb", {}).get("iso_only") and not r.get("caps", {}).get("stores", {}).get("usb"), "boot USB offered for ISOs only")
+    status, r = d.api("POST", "vms", {"name": "usbvm", "os": "linux", "cpus": 1, "memory": 256, "disk_gb": 1, "storage": "usb"})
+    check(status != 200, f"no VM disks on the boot USB → {status} {r}")
+    status, r = d.api("POST", "vms", {"name": "civm", "os": "linux", "cpus": 1, "memory": 256, "disk_gb": 1, "storage": STORE,
+                                      "iso": "usb:ci.iso"})
+    check(status == 200, f"VM created on the data disk with the ISO from the USB → {status} {r}")
     status, r = d.api("POST", "vms/civm/start", {})
-    check(status == 200, f"VM started → {status} {r}")
+    check(status == 200, f"VM started (QEMU reads the ISO on the USB) → {status} {r}")
+    status, r = d.api("POST", "isos/move", {"id": "usb:ci.iso", "to": STORE})
+    check(status != 200, f"an ISO in a VM's drive is not moved → {status} {r}")
     time.sleep(5)
     status, r = d.api("POST", "vms/civm/stop", {})
     check(status == 200, f"VM stopped → {status} {r}")
@@ -269,8 +296,15 @@ def phase_reboot(d):
     u = d.wait("updates", lambda j: not j.get("running"), "update check after the reboot", timeout=600)
     again = sorted(set(note.get("names", [])) & {p["name"] for p in (u or {}).get("packages", [])})
     check(bool(u) and not again, f"updated packages kept after the reboot (USB package cache){': not kept ' + str(again) if again else ''}")
+    status, isos = d.api("GET", "vms")
+    check(any(i["id"] == "usb:ci.iso" for i in isos.get("isos", [])), "ISO on the boot USB still listed after the reboot")
     status, r = d.api("POST", "vms/civm/delete", {"confirm": "civm"})
     check(status == 200 and not os.path.exists("/mnt/data/valkyrie-vms/civm"), "VM deleted with its folder")
+    # With no VM using it, the ISO moves from the USB to the data disk.
+    status, r = d.api("POST", "isos/move", {"id": "usb:ci.iso", "to": STORE})
+    check(status == 200, f"ISO move started → {status} {r}")
+    m = d.wait("vms", lambda j: any(i["id"] == STORE + ":ci.iso" and not i.get("moving") for i in j.get("isos", [])), "ISO move", timeout=300)
+    check(m is not None and not os.path.exists("/media/usb/valkyrie-vms/iso/ci.iso"), "ISO moved to the data disk and removed from the USB")
 
 
 def main():

@@ -252,6 +252,21 @@ func (a *Agent) VMRoutes(s *rpc.Server) {
 		}
 		rpc.JSON(w, 200, map[string]bool{"ok": true})
 	})
+	s.Handle("POST /v1/isos/move", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ID string `json:"id"`
+			To string `json:"to"`
+		}
+		if err := rpc.ReadJSON(w, r, 1024, &body); err != nil {
+			vmError(w, err)
+			return
+		}
+		if err := a.VMs.MoveISO(body.ID, body.To); err != nil {
+			vmError(w, err)
+			return
+		}
+		rpc.JSON(w, 200, map[string]bool{"ok": true})
+	})
 	s.Handle("PUT /v1/isos/upload", rpc.API, true, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if len(q) != 2 || r.ContentLength < 0 {

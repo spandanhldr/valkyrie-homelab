@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"valkyrie.local/system-agent/internal/storage"
 )
 
@@ -340,6 +341,77 @@ func TestVideoFallback(t *testing.T) {
 	}
 	hw.Video = "vga"
 	if err := m.checkHardware(hw, live, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The boot USB holds ISOs (never VM disks); ISOs move between stores in the background.
+func TestUSBISOsAndMove(t *testing.T) {
+	m := testManager(t)
+	usb := filepath.Join(filepath.Dir(m.Paths.Run), "usb")
+	os.MkdirAll(usb, 0o755)
+	m.Paths.USB = usb
+	f, _ := os.OpenFile(m.Paths.Mounts, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString("/dev/sdz1 " + usb + " vfat rw,relatime 0 0\n")
+	f.Close()
+
+	var opt *StoreOption
+	for _, o := range m.StoreOptions() {
+		if o.ID == "usb" {
+			opt = &o
+		}
+	}
+	if opt == nil || !opt.Available || !opt.ISOOnly || opt.MaxFile != fat32Max {
+		t.Fatalf("usb option: %+v", opt)
+	}
+	if m.StoresAvailable()["usb"] || m.Capabilities().Stores["usb"] {
+		t.Fatal("VMs may not be created on the boot USB")
+	}
+	if _, err := m.ISOPrecheck("usb", "big.iso", 5*gib); err == nil || !strings.Contains(err.Error(), "FAT32") {
+		t.Fatal("4 GiB FAT32 limit:", err)
+	}
+	if err := m.UploadISO("usb", "small.iso", 5, strings.NewReader("hello")); err != nil {
+		t.Fatal(err)
+	}
+	if isos := m.ISOs(); len(isos) != 1 || isos[0].ID != "usb:small.iso" {
+		t.Fatalf("%+v", isos)
+	}
+	p, err := m.ISOPath("usb:small.iso")
+	if err != nil || m.isoRef(p) != "usb:small.iso" {
+		t.Fatal(p, err)
+	}
+	if st, _ := os.Stat(p); st.Mode().Perm() != 0o644 { // QEMU reads it without an owner change
+		t.Fatal("mode", st.Mode())
+	}
+	if err := m.MoveISO("usb:small.iso", "usb"); err == nil {
+		t.Fatal("moved onto itself")
+	}
+	if err := m.MoveISO("usb:small.iso", "disk:nope"); err == nil {
+		t.Fatal("moved to a missing disk")
+	}
+	if err := m.MoveISO("usb:small.iso", "ram"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100; i++ {
+		m.mu.Lock()
+		n := len(m.moves)
+		m.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	isos := m.ISOs()
+	if len(isos) != 1 || isos[0].ID != "ram:small.iso" || isos[0].Moving != "" {
+		t.Fatalf("after move: %+v", isos)
+	}
+	if b, _ := os.ReadFile(filepath.Join(m.Paths.RAMStore(), "iso", "small.iso")); string(b) != "hello" {
+		t.Fatal("content", string(b))
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatal("source kept")
+	}
+	if err := m.DeleteISO("ram:small.iso"); err != nil || len(m.ISOs()) != 0 {
 		t.Fatal(err)
 	}
 }

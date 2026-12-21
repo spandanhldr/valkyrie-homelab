@@ -664,7 +664,7 @@ async def vm_action(name: str, action: str, request: Request):
 
 @app.post("/v1/isos/{action}")
 async def iso_action(action: str, request: Request):
-    if action not in ("check", "delete"):
+    if action not in ("check", "delete", "move"):
         return fail(404, "Unknown action.")
     try:
         data = await read_json(request, 4096)
