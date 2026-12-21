@@ -34,6 +34,8 @@ COMPOSE = """services:
     restart: unless-stopped
 """
 failures = []
+UPDATED = {"packages": 0}
+NOTE = "/etc/valkyrie-ci-updated.json"
 
 
 def log(msg):
@@ -128,7 +130,7 @@ def pages(d):
         status, body = d.request("GET", "/__valkyrie/" + page)
         check(status == 200, f"page /__valkyrie/{page} → {status}")
     for path in ("overview", "metrics", "docker/containers", "vms", "disks", "shares", "compose/storage",
-                 "compose/projects", "compose/ports", "terminal/sessions"):
+                 "compose/projects", "compose/ports", "terminal/sessions", "updates", "notifications"):
         status, body = d.api("GET", path)
         check(status == 200, f"GET {path} → {status} {'' if status == 200 else str(body)[:200]}")
 
@@ -205,6 +207,32 @@ def phase_install(d):
     status, r = d.api("POST", "vms/civm/stop", {})
     check(status == 200, f"VM stopped → {status} {r}")
 
+    # Updates: check with Alpine's real repositories and security database, install the
+    # security fixes without rebooting, then save a schedule with a separate reboot window.
+    status, r = d.api("POST", "updates/check", {})
+    check(status == 200, f"update check started → {status} {r}")
+    u = d.wait("updates", lambda j: not j.get("running"), "update check", timeout=600)
+    check(bool(u) and u.get("checked") and u.get("secdb_ok"), f"updates checked, security database read ({u and u.get('phase')})")
+    if u:
+        log(f"{len(u['packages'])} updates, {u['security']} with security fixes; kernel: {[p['name'] for p in u['packages'] if p.get('kernel')]}")
+    status, r = d.api("POST", "updates/run", {"mode": "security", "reboot": False, "password": pw})
+    check(status == 200, f"security update started → {status} {r}")
+    u = d.wait("updates", lambda j: not j.get("running"), "security update", timeout=1500, every=10)
+    last = (u or {}).get("history", [{}])[-1] if u and u.get("history") else {}
+    if not check(last.get("ok") is True, f"security update finished: {last.get('message')}"):
+        log((u or {}).get("output", "")[-3000:])
+    UPDATED["packages"] = last.get("packages", 0)
+    with open(NOTE, "w") as f:  # /etc: saved by lbu, read again after the reboot
+        json.dump({"packages": UPDATED["packages"], "names": (last.get("names") or "").split()}, f)
+    sched = {"freq": "weekly", "days": [0, 3], "month_day": 1, "time": "03:30"}
+    settings = {"check": True, "auto": True, "auto_mode": "security", "auto_at": sched, "reboot_after": False,
+                "reboot_mode": "schedule", "reboot_at": {"freq": "daily", "days": [], "month_day": 1, "time": "04:30"}}
+    status, r = d.api("POST", "updates/settings", {"settings": settings, "password": pw})
+    check(status == 200, f"update schedule saved → {status} {r}")
+    status, n = d.api("GET", "notifications")
+    if UPDATED["packages"]:
+        check(any("Reboot needed" in x["title"] for x in n.get("items", [])), "notification: reboot needed after the update")
+
     # Everything above saved itself; save once more like the operator would.
     check(sh("lbu commit").returncode == 0, "lbu commit")
 
@@ -222,6 +250,25 @@ def phase_reboot(d):
     status, shares = d.api("GET", "shares")
     check(any(x.get("name") == "cishare" for x in shares.get("shares", [])), "share cishare still there")
     check("ciuser" in (sh("getent group valshare").stdout or ""), "share user ciuser still exists")
+    status, u = d.api("GET", "updates")
+    st = u.get("settings", {})
+    check(st.get("auto") is True and st.get("reboot_after") is False and st.get("reboot_at", {}).get("time") == "04:30",
+          f"update schedule kept after the reboot ({st})")
+    check(bool(u.get("history")), "update history kept after the reboot")
+    check(not u.get("reboot_pending"), "the reboot cleared 'reboot needed'")
+    try:
+        note = json.load(open(NOTE))
+    except (OSError, ValueError):
+        note = {"packages": 0, "names": []}
+    updated = note.get("packages", 0)
+    if updated:
+        status, n = d.api("GET", "notifications")
+        check(any("Restarted with the new updates" in x["title"] for x in n.get("items", [])), "notification: restarted with the new updates")
+    # The packages updated before the reboot were installed again from the USB cache.
+    d.api("POST", "updates/check", {})
+    u = d.wait("updates", lambda j: not j.get("running"), "update check after the reboot", timeout=600)
+    again = sorted(set(note.get("names", [])) & {p["name"] for p in (u or {}).get("packages", [])})
+    check(bool(u) and not again, f"updated packages kept after the reboot (USB package cache){': not kept ' + str(again) if again else ''}")
     status, r = d.api("POST", "vms/civm/delete", {"confirm": "civm"})
     check(status == 200 and not os.path.exists("/mnt/data/valkyrie-vms/civm"), "VM deleted with its folder")
 

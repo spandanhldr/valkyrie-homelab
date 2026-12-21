@@ -28,11 +28,13 @@ import (
 	"valkyrie.local/system-agent/internal/docker"
 	"valkyrie.local/system-agent/internal/files"
 	"valkyrie.local/system-agent/internal/launcher"
+	"valkyrie.local/system-agent/internal/notify"
 	"valkyrie.local/system-agent/internal/peer"
 	"valkyrie.local/system-agent/internal/power"
 	"valkyrie.local/system-agent/internal/rpc"
 	"valkyrie.local/system-agent/internal/shares"
 	"valkyrie.local/system-agent/internal/state"
+	"valkyrie.local/system-agent/internal/updates"
 	"valkyrie.local/system-agent/internal/vm"
 )
 
@@ -49,6 +51,8 @@ type Agent struct {
 	Root    *RootFiles
 	VMs     *vm.Manager
 	Shares  *shares.Manager
+	Updates *updates.Manager
+	Notes   *notify.Store
 	Admin   string
 }
 
@@ -534,6 +538,26 @@ func main() {
 	defer func() { <-homepageDone }()
 	a.Power.Busy = a.Compose.Busy
 	a.Compose.Blocked = a.Power.Pending
+	// Notifications (the bell) and updates: settings, history and the list are in
+	// /etc/valkyrie-agent, saved with the system configuration (lbu).
+	a.Notes = notify.New("/etc/valkyrie-agent/notifications.json")
+	a.Compose.Notify = a.note("docker", "#docker")
+	a.VMs.Notify = a.note("vms", "#vms")
+	a.Updates = updates.New()
+	a.Updates.Notify = a.note("updates", "#updates")
+	a.Updates.Lbu = a.Disks.Lbu
+	a.Updates.Reboot = func(ctx context.Context) error { return a.Power.Do(ctx, "reboot") }
+	a.Updates.Busy = func() string {
+		if p := a.Power.Pending(); p != "" {
+			return p
+		}
+		return a.Compose.Busy()
+	}
+	if u := os.Getenv("VALKYRIE_TEST_SECDB"); strings.HasPrefix(u, "http://127.0.0.1:") { // tests only
+		a.Updates.Secdb = u
+	}
+	a.Updates.Load()
+	go a.Updates.Run(ctx)
 	go a.Compose.RestoreAll()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})
@@ -547,6 +571,7 @@ func main() {
 	a.VMRoutes(rs)
 	a.TerminalRoutes(rs)
 	a.ShareRoutes(rs)
+	a.UpdateRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

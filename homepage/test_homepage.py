@@ -47,7 +47,7 @@ class HomepageTests(unittest.TestCase):
     def test_sidebar_order_and_docker_mark(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         sidebar = page.split(b'id="sidebarNav"', 1)[1].split(b'</nav>', 1)[0]
-        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="diskTab"')
+        order = (b'id="homeTab"', b'id="filesTab"', b'id="installTab"', b'id="ctTab"', b'id="vmTab"', b'id="diskTab"', b'id="updTab"')
         positions = [sidebar.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertIn(b'class="docker-mark"', sidebar)
@@ -135,7 +135,7 @@ class HomepageTests(unittest.TestCase):
             self.assertIn(item,view)
         # Values from Docker are written with textContent, never as HTML.
         self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
-        self.assertIn(b"['docker','containers','disks','shares','vms','files']",page)
+        self.assertIn(b"['docker','containers','disks','shares','vms','files','updates']",page)
         self.assertIn(b'href="#containers" class="wlink"',page)
         self.assertIn(b"location.hash='#containers/'+encodeURIComponent(c.name)",page)
 

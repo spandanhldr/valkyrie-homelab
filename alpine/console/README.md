@@ -26,6 +26,7 @@ The examples use the example server (`valkyrie`, admin `admin`, `192.168.1.100`)
 11. [Reboot and power off](#11-reboot-and-power-off)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Files on the server](#13-files-on-the-server)
+14. [Updates and notifications](#14-updates-and-notifications)
 
 ## 1. Install or update
 
@@ -470,7 +471,7 @@ Every install asks for the Alpine password of admin again. No password is stored
 
 ## 11. Reboot and power off
 
-The header (top bar) shows, at the right, the time of the last app scan (green dot: the last refresh worked; amber: it reported an error; orange: the server did not answer) and the server's uptime below it; they are hidden on phone-width screens. It also has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the admin password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
+The header (top bar) shows, at the right, the time of the last app scan (green dot: the last refresh worked; amber: it reported an error; orange: the server did not answer) and the server's uptime below it; they are hidden on phone-width screens. Next to them is the **bell** with the number of unread notifications ([section 14](#14-updates-and-notifications)). It also has **Reboot** and **Power off** buttons. Each opens a dialog that asks for the admin password. The system agent checks it and then runs `reboot` or `poweroff`. While a Docker install is running, both are refused. Save your work in the terminal first: tmux sessions and RAM-only data end with the reboot.
 
 ## 12. Troubleshooting
 
@@ -495,5 +496,59 @@ Logs: `/var/log/valkyrie-portal.log`, `/var/log/valkyrie-https.log`, `/var/log/v
 | `/etc/valkyrie-https/nginx.conf`, `/etc/init.d/valkyrie-https` | nginx for ports 80 and 443 | Yes |
 | `/etc/init.d/valkyrie-portal` | Gateway service | Yes |
 | `/etc/valkyrie-install/cert.pem`, `key.pem` | TLS certificate and key | Yes |
+| `/etc/valkyrie-agent/updates.json`, `updates-state.json` | Update schedule, history, *reboot needed* | Yes |
+| `/etc/valkyrie-agent/notifications.json` | The bell's notifications (at most 200) | Yes, at the next `lbu commit` |
 | `/run/valkyrie-portal/gateway.sock` | Gateway socket for nginx | No (RAM) |
 | `/run/valkyrie-stacks/`, `/media/usb/valkyrie-stacks/`, `/mnt/<folder>/valkyrie-stacks/` | Docker install projects (RAM, USB, each data disk) | USB folder only |
+
+## 14. Updates and notifications
+
+Runs in the browser: **Updates** in the sidebar (`https://valkyrie.local/#updates`). Needs the **core** component (the system agent installs the updates) and **homepage**.
+
+### 14.1 What is updated
+
+Alpine's packages (`apk`): Docker, libvirt, Samba, Python, OpenSSL, BusyBox and the rest. Valkyrie itself is updated with the installer ([1](#1-install-or-update)), not here.
+
+* **Security updates only** installs the packages for which Alpine's security database ([secdb.alpinelinux.org](https://secdb.alpinelinux.org)) lists a fix between your version and the new one; the list shows the CVEs. When the database cannot be downloaded, a security-only update installs nothing and says so.
+* **All updates** installs every newer package.
+* **Never the kernel.** On diskless Alpine the kernel and its modules (`modloop`) come from the boot USB. They are listed with a *Kernel* tag and stay as they are; updating them is a separate step with `update-kernel` on the USB, outside the dashboard.
+
+How it survives a reboot: Alpine runs from RAM and installs its packages again from the package cache on the USB (`/media/usb/cache`) at every boot. An update downloads the new packages into that cache, `apk cache clean` removes the old versions from the USB, and `lbu commit` saves the package list. Check on the server (SSH):
+
+```sh
+ls /media/usb/cache | head          # the new .apk files
+apk version -l '<'                  # nothing listed after a successful full update
+```
+
+Running services keep the old versions in memory until they are restarted, which is why the page offers a reboot. Until then the page and the bell show **Reboot needed**.
+
+### 14.2 Install updates now
+
+1. **Check now** downloads the package index and compares (the result also arrives once a day if *Check for updates every day* is on).
+2. Choose **Security updates only** or **All updates**.
+3. **Reboot when the update finishes** is ticked by default; untick it to reboot later (power menu, or the reboot schedule below).
+4. **Install updates…**, enter your password. The page shows each step and the `apk` output; the result goes to **History** and the bell.
+
+### 14.3 Automatic updates and reboots
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Check for updates every day and tell me | On | Ten minutes after start, then every 24 hours; a notification when something new is available. Installs nothing |
+| Install updates automatically | Off | Security only or all updates, every day, on chosen days of the week, or on a day of the month (1–28), at a time |
+| Reboot after updating | On | Reboot right after an update installed something. Nothing installed: no reboot |
+| When not rebooting after updating | Reboot on a schedule | Its own schedule (for example every night at 04:30), which reboots **only** when installed updates wait for a reboot, including updates installed by hand. Or **I will reboot myself**: the bell reminds you |
+
+**Save schedule…** asks for the password and saves the settings with `lbu commit`. Times are in the **server's** time zone, shown above the form (set with `setup-timezone` on the server). A scheduled time that was missed because the server was off is not caught up after it starts again. A reboot waits if a Docker install is running, and running VMs get up to 60 seconds to shut down first.
+
+### 14.4 Notifications (the bell)
+
+The bell next to *Last scan* opens a panel on the same page. It lists what the server did on its own, newest first:
+
+| From | Examples |
+| --- | --- |
+| Updates | *5 updates available, 2 with security fixes*; *Installed 3 updates*; *Reboot needed to finish the updates*; *Restarted with the new updates*; failures with the reason |
+| Docker | *2 Docker projects started again after the reboot*, or which ones failed |
+| VMs | *VM win11 did not start after the reboot*, with libvirt's reason |
+
+The number on the bell counts unread notifications (red when one is an error). Opening the panel marks them read; **Open** goes to the page concerned, **×** removes one, **Clear all** removes all. The **Updates** entry in the sidebar shows **!** while updates or a reboot are waiting. At most 200 notifications are kept in `/etc/valkyrie-agent/notifications.json`; they survive a reboot once the configuration was saved (`lbu commit`, which every update and saved schedule does).
+

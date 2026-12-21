@@ -110,6 +110,33 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/v1/vms/deb/secrets').status_code, 404)
             self.assertEqual(len(sent), 4)
 
+    def test_updates_and_notifications(self):
+        sent = []
+        def record(body, raw):
+            sent.append(body)
+            return 200, {'ok': True}
+        routes = {('GET', '/v1/updates'): (200, {'packages': []}), ('POST', '/v1/updates/check'): record,
+                  ('POST', '/v1/updates/run'): record, ('POST', '/v1/updates/settings'): record,
+                  ('GET', '/v1/notifications'): (200, {'items': [], 'unread': 0}), ('POST', '/v1/notifications'): record}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/updates').status_code, 200)
+            self.assertEqual(c.post('/v1/updates/check').status_code, 200)
+            self.assertEqual(c.post('/v1/updates/run', json={'mode': 'security', 'reboot': True, 'password': 'pw'}).status_code, 200)
+            self.assertEqual(sent[-1], {'mode': 'security', 'reboot': True, 'password': 'pw'})
+            for bad in ({'mode': 'all', 'reboot': True, 'password': 'pw'}, {'mode': 'full', 'reboot': 'yes', 'password': 'pw'},
+                        {'mode': 'full', 'reboot': False}):
+                self.assertEqual(c.post('/v1/updates/run', json=bad).status_code, 400, bad)
+            sched = {'freq': 'weekly', 'days': [0], 'month_day': 1, 'time': '03:30'}
+            settings = {'check': True, 'auto': True, 'auto_mode': 'security', 'auto_at': sched, 'reboot_after': False,
+                        'reboot_mode': 'schedule', 'reboot_at': dict(sched, freq='daily'), 'extra': 'dropped'}
+            self.assertEqual(c.post('/v1/updates/settings', json={'settings': settings, 'password': 'pw'}).status_code, 200)
+            self.assertNotIn('extra', sent[-1]['settings'])
+            self.assertEqual(c.post('/v1/updates/settings', json={'settings': dict(settings, auto_at={'freq': 1}), 'password': 'pw'}).status_code, 400)
+            self.assertEqual(c.get('/v1/notifications').json(), {'items': [], 'unread': 0})
+            self.assertEqual(c.post('/v1/notifications', json={'action': 'read', 'id': 0}).status_code, 200)
+            self.assertEqual(c.post('/v1/notifications', json={'action': 'rm', 'id': 0}).status_code, 400)
+
     def test_compose_ports_lists_names(self):
         main.INVENTORY['docker'] = {'available': True, 'containers': [
             {'name': 'jellyfin', 'project': 'media', 'ports': [{'host': 8096, 'proto': 'tcp'}]}]}

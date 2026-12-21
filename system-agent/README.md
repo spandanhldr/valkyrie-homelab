@@ -16,6 +16,8 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | VMs | libvirt domains via `virsh` (QEMU runs as `qemu`): create, power, hardware editor applied to the domain XML (unmanaged XML kept), password-checked XML editor, nwfilter firewall, external snapshots (copies kept with the VM, restored at boot), clone, NAT network with port forwards (`VKVM-*` iptables chains), routed taps, PCI/USB device lists; ISOs; console relay to libvirt's VNC socket. VMs keep running when the agent restarts |
 | Disks | List disks from sysfs and blkid; partition tables, partitions, filesystems, resize, labels, checks, mounts kept at boot, SMART. Protected: the boot disk and disks in use by the system. Changes need the password; destructive ones also the disk name ([guide](../docs/06-disk-management.md)) |
 | Shares | Samba shares from `/etc/valkyrie-shares/shares.json`: generates `/etc/samba/smb.conf` (checked with `testparm` first), share users (`valshare` group, `smbpasswd`), starts/reloads/stops `samba`, `lbu commit`; status from `smbstatus --json`. Every change needs the admin password. Folders only below `/mnt` or in the admin's home, no symlinks |
+| Updates | `apk update`, `apk upgrade --simulate`; security fixes from Alpine's secdb (matched by origin package, versions compared with `apk version -t`); installs security-only or all updates except the kernel (`apk upgrade <packages>`), `apk cache clean`, `lbu commit`; schedules for updating and for rebooting (checked every 30 s, in the server's time zone, no catch-up after more than an hour); reboot through the power controller. Settings and history in `/etc/valkyrie-agent/updates*.json`. Installing and saving schedules need the admin password |
+| Notifications | `/etc/valkyrie-agent/notifications.json` (at most 200): updates, Compose restores at boot, VM autostart failures; read, delete, clear |
 | Power | Reboot and power-off, after a password check, never during a Compose install |
 | Homepage | Runs the release on the boot USB as `valhome` on `127.0.0.1:80`; takes a new one from `incoming.zip` (left by the installer), health-checks it, keeps the previous one if it fails; keeps two releases on the USB. Downloads nothing |
 
@@ -34,6 +36,7 @@ The privileged layer of Valkyrie: a Go program (standard library only) that runs
 | `internal/rpc`, `peer`, `auth` | HTTP over the Unix socket, peer check, PAM |
 | `internal/docker`, `compose`, `power`, `state` | Docker, Compose, power, state saved to the USB |
 | `internal/files`, `terminal`, `vm`, `shares`, `launcher` | Files, terminal, VMs, SMB shares, homepage launcher |
+| `internal/updates`, `notify` | Alpine updates and their schedules; dashboard notifications |
 
 ## Build and test
 

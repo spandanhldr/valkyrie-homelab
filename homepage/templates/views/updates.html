@@ -1,0 +1,215 @@
+
+<section id="upView" hidden aria-labelledby="upTitle">
+<style>
+#upView{--ok:#69d3a0;--warn:#f4c775;--bad:#ff987e}
+#upView>header{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}#upView>header>div{flex:1;min-width:240px}
+#upView>header p{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.45}
+#upView button.b{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:32px;padding:5px 12px;border:1px solid var(--line);border-radius:7px;background:#172231;color:#d6e2f0;font-size:13px;cursor:pointer}
+#upView button.b:hover:not(:disabled){background:#1d2d41}#upView button.b:disabled{opacity:.45;cursor:default}
+#upView button.b.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}
+#upView svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#upView .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}
+#upView .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+#upView .card .k{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8}
+#upView .card .v{font-size:26px;font-weight:700;margin-top:4px}#upView .card .v small{font-size:13px;font-weight:500;color:var(--muted);margin-left:6px}
+#upView .card .s{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.4}
+#upView .card.sec .v{color:var(--warn)}#upView .card.ok .v{color:var(--ok)}
+#upView .banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;border-radius:12px;padding:11px 14px;font-size:13px;line-height:1.45}
+#upView .banner>span{flex:1;min-width:220px}#upView .banner.warn{border:1px solid #5a4a28;background:#221d12;color:#f4dca0}
+#upView .banner.run{border:1px solid #2c4f6e;background:#111f2e;color:#cfe4f7}#upView .banner.bad{border:1px solid #5a3328;background:#24140f;color:#ffc8b4}
+#upView .spin{width:14px;height:14px;border:2px solid #3a5a78;border-top-color:#9fd0ff;border-radius:50%;animation:upspin 1s linear infinite;flex:none}@keyframes upspin{to{transform:rotate(360deg)}}
+#upView h3.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;margin:24px 0 8px;display:flex;align-items:center;gap:8px}
+#upView h3.sec span{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted);font-size:12px}
+#upView .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:12px}
+#upView .opts{display:flex;flex-wrap:wrap;gap:8px}
+#upView .opt{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;flex:1;min-width:220px;background:#0e1621}
+#upView .opt:has(input:checked){border-color:#2f6a9b;background:#12233a}#upView .opt input{margin:3px 0 0;accent-color:var(--accent);width:15px;height:15px;flex:none}
+#upView .opt b{display:block;font-size:13px}#upView .opt small{display:block;color:var(--muted);font-size:12px;margin-top:2px;line-height:1.35}
+#upView .chk{display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer}#upView .chk input{margin:2px 0 0;accent-color:var(--accent);width:15px;height:15px;flex:none}
+#upView .chk small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+#upView .sub{margin-left:24px;display:grid;gap:10px;border-left:2px solid #1f3247;padding-left:14px}
+#upView .when{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+#upView .when select,#upView .when input{width:auto;min-height:32px}
+#upView .days{display:flex;gap:4px}#upView .days button{min-height:30px;width:42px;padding:0;font-size:12px;border:1px solid var(--line);border-radius:7px;background:#111c2a;color:#9fb3c8;cursor:pointer}
+#upView .days button[aria-pressed=true]{background:#1d4a73;border-color:#2f6a9b;color:#fff}
+#upView .next{font-size:12px;color:#9fd0ff}#upView .hint{font-size:12px;color:var(--muted);line-height:1.45}
+#upView .foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}#upView .foot .err{color:#ffb28b;font-size:12.5px;flex:1}
+#upView table{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#upView td,#upView th{text-align:left;padding:8px 10px;border-bottom:1px solid #1d2a3a;vertical-align:top}#upView th{color:var(--muted);font-weight:600;font-size:12px;background:#121d2b}
+#upView tr:last-child td{border-bottom:0}#upView td.v{font:12px ui-monospace,monospace;color:#b8c7d8;white-space:nowrap}
+#upView .tag{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:5px;padding:2px 6px;margin-right:4px}
+#upView .tag.sec{background:#3a2a12;color:#f4c775}#upView .tag.kern{background:#1d2a3a;color:#9fb3c8}#upView .tag.ok{background:#14302a;color:var(--ok)}#upView .tag.bad{background:#3a1a16;color:var(--bad)}
+#upView .cves{font-size:11.5px;color:var(--muted)}
+#upView .empty{color:var(--muted);text-align:center;padding:26px 10px;background:var(--panel);border:1px dashed var(--line);border-radius:14px;font-size:13px}
+#upView details.out{margin-top:8px}#upView details.out summary{cursor:pointer;font-size:12px;color:var(--muted)}
+#upView pre{max-height:260px;overflow:auto;background:#080e17;border:1px solid var(--line);border-radius:10px;padding:10px;font:11.5px/1.45 ui-monospace,monospace;color:#c5d3e2;white-space:pre-wrap;margin:6px 0 0}
+#upView input[type=radio],#upView input[type=checkbox]{width:15px;height:15px;min-width:0;min-height:0;padding:0;margin:2px 0 0;border-radius:0;flex:none;accent-color:var(--accent)}
+#upView .opt input[type=radio]{border-radius:50%}
+#upView .when input[type=time]{width:128px;min-width:0;flex:none}#upView .when select{flex:none}
+#upDialog{width:min(520px,96vw)}#upDialog .edbody{display:grid;gap:10px}#upDialog ul{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
+</style>
+<header><div><h2 id="upTitle">Updates</h2><p id="upSub">Alpine's packages on this server.</p></div>
+<button type="button" class="b" id="upCheck"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8m2-8V4m0 6h-6"/></svg>Check now</button></header>
+<div id="upBanners"></div>
+<div class="cards" id="upCards"></div>
+
+<h3 class="sec">Install updates now</h3>
+<div class="panel">
+<div class="opts" role="radiogroup" aria-label="Which updates">
+<label class="opt"><input type="radio" name="upNowMode" value="security" checked><span><b>Security updates only</b><small id="upNowSecHint">Packages with a fix listed in Alpine's security database.</small></span></label>
+<label class="opt"><input type="radio" name="upNowMode" value="full"><span><b>All updates</b><small id="upNowAllHint">Every package with a newer version, except the kernel.</small></span></label></div>
+<label class="chk"><input type="checkbox" id="upNowReboot" checked><span>Reboot when the update finishes<small>Services keep running the old versions until the server restarts.</small></span></label>
+<div class="foot"><span class="err" id="upNowErr" role="status"></span><button type="button" class="b primary" id="upNowGo">Install updates…</button></div>
+</div>
+
+<h3 class="sec">Automatic updates <span id="upTz"></span></h3>
+<form class="panel" id="upForm" novalidate>
+<label class="chk"><input type="checkbox" id="upCheckDaily"><span>Check for updates every day and tell me<small>A notification (the bell) when updates are available. Nothing is installed.</small></span></label>
+<label class="chk"><input type="checkbox" id="upAuto"><span>Install updates automatically</span></label>
+<div class="sub" id="upAutoBox">
+<div class="opts" role="radiogroup" aria-label="Which updates to install automatically">
+<label class="opt"><input type="radio" name="upAutoMode" value="security"><span><b>Security updates only</b><small>Recommended for a server that must stay stable.</small></span></label>
+<label class="opt"><input type="radio" name="upAutoMode" value="full"><span><b>All updates</b><small>Everything except the kernel.</small></span></label></div>
+<div class="when" id="upAutoWhen"></div><div class="next" id="upAutoNext"></div>
+</div>
+<label class="chk"><input type="checkbox" id="upRebootAfter"><span>Reboot after updating<small>Restarts right after updates were installed, so the new versions are in use. Nothing installed: no reboot.</small></span></label>
+<div class="sub" id="upRebootBox">
+<div class="opts" role="radiogroup" aria-label="When to reboot">
+<label class="opt"><input type="radio" name="upRebootMode" value="schedule"><span><b>Reboot on a schedule</b><small>Only when installed updates are waiting for a reboot (also after updates installed by hand).</small></span></label>
+<label class="opt"><input type="radio" name="upRebootMode" value="never"><span><b>I will reboot myself</b><small>The bell reminds you that a reboot is needed.</small></span></label></div>
+<div class="when" id="upRebootWhen"></div><div class="next" id="upRebootNext"></div>
+</div>
+<p class="hint">The kernel and its modules come from the boot USB and are never updated here. Running VMs get up to 60 seconds to shut down before a reboot. A server that was off at the scheduled time does not catch up when it starts.</p>
+<div class="foot"><span class="err" id="upFormErr" role="status"></span><button type="button" class="b" id="upFormReset">Undo changes</button><button type="submit" class="b primary" id="upFormSave">Save schedule…</button></div>
+</form>
+
+<h3 class="sec">Available updates <span id="upChecked"></span></h3>
+<div id="upList"></div>
+<h3 class="sec">History</h3>
+<div id="upHistory"></div>
+
+<dialog class="ed" id="upDialog" aria-labelledby="upDlgTitle"><form method="dialog" id="upDlgForm" novalidate>
+<div class="edhead"><div><h2 id="upDlgTitle">Install updates?</h2><p id="upDlgSub"></p></div></div>
+<div class="edbody"><div id="upDlgBody"></div>
+<label class="row"><span>Server password</span><input type="password" id="upDlgPw" autocomplete="current-password" required></label></div>
+<div class="edfoot"><span class="err" id="upDlgErr" role="status"></span><button type="button" id="upDlgCancel">Cancel</button><button type="submit" class="save" id="upDlgGo">Install</button></div>
+</form></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let st=null,timer=0,open=false,form=null,dirty=false,pending=null;
+async function api(path,body){
+  const r=await authFetch('api/v1/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  if(r.status===401){location.replace('/');throw Error('Signed out.');}
+  const d=await r.json().catch(()=>({}));
+  if(r.status===404&&!d.error)throw Error('Updates need the latest core update on the server (see the console guide).');
+  if(!r.ok)throw Error(d.error||('The server answered '+r.status+'.'));return d;}
+const fmt=t=>t?new Date(t*1000).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'never';
+function ago(t){if(!t)return 'never';const s=Math.max(0,Date.now()/1000-t);if(s<90)return 'just now';if(s<3600)return Math.round(s/60)+' min ago';if(s<86400)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' days ago';}
+async function load(){
+  try{st=await api('updates');}catch(e){$('upBanners').replaceChildren(mk('div','banner bad',e.message));return;}
+  render();clearTimeout(timer);if(open)timer=setTimeout(load,st.running?2000:15000);}
+function render(){
+  const pk=st.packages.filter(p=>!p.kernel),sec=pk.filter(p=>p.security).length,kern=st.packages.filter(p=>p.kernel);
+  $('upSub').textContent='Alpine '+(st.alpine||'?')+' · updated packages are kept in the package cache on the USB, so they come back after a reboot.';
+  // banners
+  const b=[];
+  if(st.running){const x=mk('div','banner run');x.append(mk('span','spin'),mk('span',null,st.phase||'Working…'));b.push(x);}
+  else if(st.phase&&/fail|could not|not installed/i.test(st.phase)){b.push(mk('div','banner bad',st.phase));}
+  if(st.reboot_pending){const x=mk('div','banner warn'),t=mk('span');t.append(mk('b',null,'Reboot needed. '),st.reboot_why+'. '+(st.next_reboot?'Scheduled: '+fmt(st.next_reboot)+'.':'Reboot when convenient.'));
+    const r=mk('button','b','Reboot now…');r.type='button';r.onclick=()=>$('rebootButton').click();x.append(t,r);b.push(x);}
+  if(st.output&&(st.running||b.some(x=>x.classList.contains('bad')))){const d=mk('details','out');d.open=st.running;d.append(mk('summary',null,'Output'),mk('pre',null,st.output));b.push(d);}
+  $('upBanners').replaceChildren(...b);
+  // cards
+  const c=(cls,k,v,small,s)=>{const e=mk('article','card'+(cls?' '+cls:''));const vv=mk('div','v',v);if(small)vv.append(mk('small',null,small));e.append(mk('div','k',k),vv,mk('div','s',s));return e;};
+  $('upCards').replaceChildren(
+    c(pk.length?'':'ok','Available',pk.length?String(pk.length):'Up to date',pk.length?'package'+(pk.length>1?'s':''):'',st.checked?'Checked '+ago(st.checked):'Not checked yet: press Check now.'),
+    c(sec?'sec':'','Security fixes',String(sec),'',st.secdb_ok||!st.checked?'From Alpine\'s security database.':'Alpine\'s security database could not be downloaded.'),
+    c('','Automatic updates',st.settings.auto?(st.settings.auto_mode==='security'?'Security':'All'):'Off','',st.settings.auto?'Next: '+fmt(st.next_auto):(st.settings.check?'Daily check and notification only.':'Not checked automatically.')),
+    c('','Reboot',st.settings.reboot_after?'After updates':st.settings.reboot_mode==='schedule'?'Scheduled':'By hand','',st.settings.reboot_after?'Right after updates were installed.':st.settings.reboot_mode==='schedule'?'Next window: '+fmt(st.next_reboot)+' (only if needed).':'You reboot from the power menu.'));
+  $('upNowSecHint').textContent=sec+' package'+(sec===1?'':'s')+' with a fix in Alpine\'s security database.';
+  $('upNowAllHint').textContent=pk.length+' package'+(pk.length===1?'':'s')+' with a newer version (the kernel is never updated here).';
+  $('upNowGo').disabled=st.running;$('upCheck').disabled=st.running;
+  $('upTz').textContent='Times: '+st.time_zone;
+  $('upChecked').textContent=st.checked?'checked '+ago(st.checked):'';
+  // list
+  if(!st.checked)$('upList').replaceChildren(mk('div','empty','Press Check now to see what can be updated.'));
+  else if(!st.packages.length)$('upList').replaceChildren(mk('div','empty','Everything is up to date.'));
+  else{const t=mk('table'),hr=mk('tr');['Package','Installed','New','Notes'].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+    for(const p of st.packages){const tr=mk('tr'),n=mk('td');n.append(mk('b',null,p.name));if(p.origin&&p.origin!==p.name)n.append(mk('div','cves','from '+p.origin));
+      const notes=mk('td');if(p.security){notes.append(mk('span','tag sec','Security'));if(p.cves&&p.cves.length)notes.append(mk('div','cves',p.cves.slice(0,4).join(', ')+(p.cves.length>4?' and '+(p.cves.length-4)+' more':'')));}
+      if(p.kernel){notes.append(mk('span','tag kern','Kernel'),mk('div','cves','Comes from the boot USB: update it with update-kernel (see the guide).'));}
+      tr.append(n,mk('td','v',p.from),mk('td','v',p.to),notes);t.append(tr);}
+    $('upList').replaceChildren(t);}
+  // history
+  if(!st.history.length)$('upHistory').replaceChildren(mk('div','empty','No updates installed from the dashboard yet.'));
+  else{const t=mk('table'),hr=mk('tr');['When','How','What','Result'].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+    for(const h of [...st.history].reverse()){const tr=mk('tr'),res=mk('td');res.append(mk('span','tag '+(h.ok?'ok':'bad'),h.ok?'Done':'Failed'),mk('span',null,h.message+(h.reboot&&h.ok&&h.packages?' Rebooted.':'')));
+      if(h.names)res.append(mk('div','cves',h.names.length>200?h.names.slice(0,200)+'…':h.names));
+      tr.append(mk('td','v',fmt(h.start)),mk('td',null,h.trigger==='schedule'?'Scheduled':'By hand'),mk('td',null,h.mode==='security'?'Security':'All'),res);t.append(tr);}
+    $('upHistory').replaceChildren(t);}
+  if(!dirty)fillForm(st.settings);}
+/* ---- schedule form ---- */
+function schedFields(box,s,onchange){
+  const freq=document.createElement('select');[['daily','Every day'],['weekly','Every week on'],['monthly','Every month on day']].forEach(([v,l])=>{const o=mk('option',null,l);o.value=v;freq.append(o);});freq.value=s.freq;freq.setAttribute('aria-label','How often');
+  const days=mk('div','days');DAYS.forEach((d,i)=>{const b=mk('button',null,d);b.type='button';b.setAttribute('aria-pressed',String(s.days.includes(i)));b.onclick=()=>{
+    const on=s.days.includes(i);if(on&&s.days.length===1)return;s.days=on?s.days.filter(x=>x!==i):[...s.days,i].sort();b.setAttribute('aria-pressed',String(!on));onchange();};days.append(b);});
+  const md=document.createElement('select');for(let i=1;i<=28;i++){const o=mk('option',null,String(i));o.value=i;md.append(o);}md.value=s.month_day||1;md.setAttribute('aria-label','Day of the month');
+  const time=document.createElement('input');time.type='time';time.value=s.time;time.required=true;time.setAttribute('aria-label','Time');
+  const sync=()=>{days.hidden=freq.value!=='weekly';md.hidden=freq.value!=='monthly';};
+  freq.onchange=()=>{s.freq=freq.value;if(!s.days.length)s.days=[0];sync();onchange();};md.onchange=()=>{s.month_day=+md.value;onchange();};time.oninput=()=>{s.time=time.value;onchange();};
+  box.replaceChildren(freq,days,md,mk('span',null,'at'),time);sync();}
+function nextRun(s){const now=new Date();for(let i=0;i<62;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);
+  const ok=s.freq==='daily'||(s.freq==='weekly'&&s.days.includes(d.getDay()))||(s.freq==='monthly'&&d.getDate()===+s.month_day);
+  const [h,m]=(s.time||'00:00').split(':').map(Number);d.setHours(h,m,0,0);if(ok&&d>now)return d;}return null;}
+function fillForm(s){
+  form=JSON.parse(JSON.stringify(s));form.auto_at.days=form.auto_at.days||[];form.reboot_at.days=form.reboot_at.days||[];
+  $('upCheckDaily').checked=form.check;$('upAuto').checked=form.auto;$('upRebootAfter').checked=form.reboot_after;
+  document.querySelector(`input[name=upAutoMode][value=${form.auto_mode}]`).checked=true;
+  document.querySelector(`input[name=upRebootMode][value=${form.reboot_mode}]`).checked=true;
+  schedFields($('upAutoWhen'),form.auto_at,changed);schedFields($('upRebootWhen'),form.reboot_at,changed);sync();}
+function sync(){
+  $('upAutoBox').hidden=!form.auto;$('upRebootBox').hidden=form.reboot_after;$('upRebootWhen').hidden=form.reboot_mode!=='schedule';
+  // Browser time is only a preview: the server's own time zone decides (shown above).
+  const na=nextRun(form.auto_at),nr=nextRun(form.reboot_at);
+  $('upAutoNext').textContent=form.auto&&na?'Next update: '+na.toLocaleString([], {weekday:'long',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  $('upRebootNext').textContent=!form.reboot_after&&form.reboot_mode==='schedule'&&nr?'Next reboot window: '+nr.toLocaleString([], {weekday:'long',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' (skipped when no update is waiting)':'';
+  $('upFormSave').disabled=!dirty;$('upFormReset').hidden=!dirty;}
+function changed(){dirty=true;$('upFormErr').textContent='';sync();}
+$('upCheckDaily').onchange=e=>{form.check=e.target.checked;changed();};
+$('upAuto').onchange=e=>{form.auto=e.target.checked;changed();};
+$('upRebootAfter').onchange=e=>{form.reboot_after=e.target.checked;changed();};
+document.querySelectorAll('input[name=upAutoMode]').forEach(r=>r.onchange=()=>{form.auto_mode=r.value;changed();});
+document.querySelectorAll('input[name=upRebootMode]').forEach(r=>r.onchange=()=>{form.reboot_mode=r.value;changed();});
+$('upFormReset').onclick=()=>{dirty=false;fillForm(st.settings);};
+$('upForm').onsubmit=e=>{e.preventDefault();
+  for(const s of [form.auto_at,form.reboot_at])if(!/^\d\d:\d\d$/.test(s.time||'')){$('upFormErr').textContent='Enter a time for every schedule.';return;}
+  const lines=[form.auto?'Install '+(form.auto_mode==='security'?'security updates':'all updates')+' '+describe(form.auto_at)+'.':'No automatic installing.',
+    form.check?'Check every day and notify.':'No daily check.',
+    form.reboot_after?'Reboot right after updates were installed.':form.reboot_mode==='schedule'?'Reboot '+describe(form.reboot_at)+', only when updates are waiting.':'No automatic reboot.'];
+  ask('Save the update schedule?','Times are in the server\'s time zone: '+st.time_zone+'.',lines,'Save',async pw=>{
+    await api('updates/settings',{settings:form,password:pw});dirty=false;await load();});};
+function describe(s){const t=' at '+s.time;if(s.freq==='daily')return 'every day'+t;if(s.freq==='weekly')return 'every '+s.days.map(d=>DAYS[d]).join(', ')+t;return 'on day '+s.month_day+' of every month'+t;}
+/* ---- install now ---- */
+$('upNowGo').onclick=()=>{
+  const mode=document.querySelector('input[name=upNowMode]:checked').value,reboot=$('upNowReboot').checked;
+  const pk=(st?st.packages:[]).filter(p=>!p.kernel&&(mode==='full'||p.security));
+  const lines=[(mode==='security'?'Security updates only':'All updates')+(st&&st.checked?': '+pk.length+' package'+(pk.length===1?'':'s')+' at the last check (checked again first).':'.'),
+    reboot?'The server reboots when the update finishes (only if something was installed).':'No reboot: the bell reminds you that one is needed.'];
+  ask('Install updates now?','Packages are downloaded from Alpine\'s repositories and kept on the USB.',lines,'Install',async pw=>{
+    await api('updates/run',{mode,reboot,password:pw});await load();});};
+$('upCheck').onclick=async()=>{$('upCheck').disabled=true;try{await api('updates/check',{});}catch(e){$('upBanners').replaceChildren(mk('div','banner bad',e.message));}await load();};
+/* ---- password dialog ---- */
+function ask(title,sub,lines,go,run){
+  pending=run;$('upDlgTitle').textContent=title;$('upDlgSub').textContent=sub;
+  const ul=mk('ul');lines.forEach(l=>ul.append(mk('li',null,l)));$('upDlgBody').replaceChildren(ul);
+  $('upDlgGo').textContent=go;$('upDlgGo').disabled=false;$('upDlgErr').textContent='';$('upDlgPw').value='';$('upDialog').showModal();$('upDlgPw').focus();}
+$('upDlgCancel').onclick=()=>$('upDialog').close();
+$('upDlgForm').onsubmit=async e=>{e.preventDefault();const pw=$('upDlgPw').value;if(!pw){$('upDlgErr').textContent='Enter your password.';return;}
+  $('upDlgGo').disabled=true;try{await pending(pw);$('upDialog').close();}catch(err){$('upDlgErr').textContent=err.message;$('upDlgGo').disabled=false;}};
+window.updatesView={open(){open=true;dirty=false;load();},close(){open=false;clearTimeout(timer);}};
+})();
+</script>
+</section>

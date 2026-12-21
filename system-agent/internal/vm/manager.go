@@ -33,6 +33,7 @@ type Manager struct {
 	models      []string
 	videos      map[string]bool // video models this QEMU build offers (nil: unknown)
 	videoLogged map[string]bool
+	Notify      func(level, key, title, body string) // dashboard notifications
 }
 
 func New() *Manager {
@@ -1140,6 +1141,9 @@ func (m *Manager) Autostart() {
 			m.errs[name] = "Autostart failed: " + err.Error()
 			m.mu.Unlock()
 			log.Printf("Autostart of %s failed: %v", name, err)
+			if m.Notify != nil {
+				m.Notify("error", "vm-autostart-"+name, "VM "+name+" did not start after the reboot", err.Error())
+			}
 		}
 	}
 }

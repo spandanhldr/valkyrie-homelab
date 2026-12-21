@@ -739,6 +739,82 @@ async def vm_console(ws: WebSocket, name: str):
             pass
 
 
+# --------------------------------------------------------------- updates ---
+# Alpine package updates and the dashboard's notifications (the bell). The agent checks
+# the values; installing and changing schedules need the password.
+
+def _sched(x):
+    if not isinstance(x, dict):
+        return None
+    days = x.get("days", [])
+    if not isinstance(days, list) or not all(isinstance(d, int) and not isinstance(d, bool) for d in days):
+        return None
+    md = x.get("month_day", 1)
+    if not isinstance(x.get("freq"), str) or not isinstance(x.get("time"), str) or not isinstance(md, int) or isinstance(md, bool):
+        return None
+    return {"freq": x["freq"], "days": days, "month_day": md, "time": x["time"]}
+
+
+@app.get("/v1/updates")
+def updates_status():
+    return agent.require("GET", "/v1/updates", timeout=15)
+
+
+@app.post("/v1/updates/check")
+def updates_check():
+    return agent.require("POST", "/v1/updates/check", {}, timeout=15)
+
+
+@app.post("/v1/updates/run")
+async def updates_run(request: Request):
+    try:
+        data = await read_json(request, 4096)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if data.get("mode") not in ("security", "full") or not isinstance(data.get("reboot"), bool):
+        return fail(400, "Invalid request.")
+    if not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter your password.")
+    body = {"mode": data["mode"], "reboot": data["reboot"], "password": data["password"]}
+    return await asyncio.to_thread(agent.require, "POST", "/v1/updates/run", body, timeout=30)
+
+
+@app.post("/v1/updates/settings")
+async def updates_settings(request: Request):
+    try:
+        data = await read_json(request, 8192)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    s = data.get("settings")
+    if not isinstance(s, dict) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter your password.")
+    bools = ("check", "auto", "reboot_after")
+    auto_at, reboot_at = _sched(s.get("auto_at")), _sched(s.get("reboot_at"))
+    if not all(isinstance(s.get(k), bool) for k in bools) or auto_at is None or reboot_at is None \
+            or not isinstance(s.get("auto_mode"), str) or not isinstance(s.get("reboot_mode"), str):
+        return fail(400, "Invalid request.")
+    settings = {k: s[k] for k in bools}
+    settings.update(auto_mode=s["auto_mode"], reboot_mode=s["reboot_mode"], auto_at=auto_at, reboot_at=reboot_at)
+    return await asyncio.to_thread(agent.require, "POST", "/v1/updates/settings",
+                                   {"settings": settings, "password": data["password"]}, timeout=90)
+
+
+@app.get("/v1/notifications")
+def notifications():
+    return agent.require("GET", "/v1/notifications", timeout=10)
+
+
+@app.post("/v1/notifications")
+async def notifications_act(request: Request):
+    try:
+        data = await read_json(request, 256)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if data.get("action") not in ("read", "delete", "clear") or not isinstance(data.get("id", 0), int) or isinstance(data.get("id"), bool):
+        return fail(400, "Invalid request.")
+    return agent.require("POST", "/v1/notifications", {"action": data["action"], "id": data.get("id", 0)}, timeout=10)
+
+
 # ---------------------------------------------------------------- shares ---
 SHARE_MODES = ("rw", "ro")
 

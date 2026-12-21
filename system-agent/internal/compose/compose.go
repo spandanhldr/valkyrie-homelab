@@ -49,6 +49,8 @@ type Manager struct {
 	status Status
 	// Blocked reports a reason deployments must wait (a pending power action).
 	Blocked func() string
+	// Notify reports what happened at boot to the dashboard's notifications.
+	Notify func(level, key, title, body string)
 	// Boot restore: how long to wait for Docker to answer, and between retries of a
 	// project that failed (images are pulled again after every reboot: the network may lag).
 	DockerWait time.Duration
@@ -528,6 +530,7 @@ func (m *Manager) RestoreAll() {
 	}
 	if !m.dockerReady() {
 		log.Printf("Compose restore: Docker did not answer within %s; no project was started", m.DockerWait)
+		m.note("error", "compose-restore", "Docker projects were not started after the reboot", "Docker did not start. Start the projects from the Docker install page.")
 		m.set(func(s *Status) {
 			s.Phase = "Restore failed"
 			s.Output = "Docker did not start. Start the projects from the Docker install page.\n"
@@ -553,5 +556,14 @@ func (m *Manager) RestoreAll() {
 	}
 	if len(failed) > 0 {
 		m.set(func(s *Status) { s.Phase = "Restore failed: " + strings.Join(failed, ", ") })
+		m.note("error", "compose-restore", "Docker projects failed to start after the reboot", strings.Join(failed, ", ")+": see the output on the Docker install page.")
+	} else {
+		m.note("ok", "compose-restore", fmt.Sprintf("%d Docker project%s started again after the reboot", len(todo), map[bool]string{true: "", false: "s"}[len(todo) == 1]), "")
+	}
+}
+
+func (m *Manager) note(level, key, title, body string) {
+	if m.Notify != nil {
+		m.Notify(level, key, title, body)
 	}
 }
