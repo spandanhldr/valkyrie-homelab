@@ -178,7 +178,20 @@ Files exported from CasaOS (or similar tools) often contain empty values such as
 
 Checks while you edit: a host port already used on the server is marked **Already in use by …** (another container, a VM port forward or a service on the server). Ports 80 and 443 (the dashboard), the same port twice, and invalid ports or paths must be fixed before *Use these settings*. A port already in use is a warning: the install fails while the other service holds it.
 
-**Advanced (YAML)** shows the whole file for anything the simple view does not cover (`build`, `networks`, `devices`, healthchecks, port ranges). Changes in either view carry over to the other. Your edits are written into the file with its comments and layout kept; an unchanged file is installed byte for byte. **Preview the file** shows the result.
+**Advanced** is the same form with everything else a service can set, still without writing YAML:
+
+| Section | Settings |
+| --- | --- |
+| Project (top) | The file's networks (driver, subnet) and Docker volumes |
+| Run | Command and entrypoint (a list stays one argument per line, a string stays a string), user, working directory, hostname, pull policy |
+| Network | Network mode (Compose networks, host, none, Docker's bridge) and the networks the service joins |
+| Starts after | The other services it depends on |
+| Resources | Memory limit and reservation (`512m`, `2g`), CPU limit (`1.5`), CPU shares, shared memory |
+| Security | Privileged, read-only root filesystem, init process, added capabilities, devices (`/dev/dri:/dev/dri`), labels |
+
+**YAML file** is the Compose file as text, with syntax highlighting and a live check (*Valid YAML · 2 services*, or *Not valid YAML at line 85: …*), for anything the forms do not show (build, healthchecks, logging, port ranges). **Tab** indents with two spaces (YAML does not allow tab characters; with a selection, every line; **Shift+Tab** removes); press **Esc**, then **Tab**, to leave the editor. While the YAML is not valid you stay in this view.
+
+Simple and Advanced edit the same file, so switching between them keeps every change; switching from YAML file reads your text back. Your edits are written into the file with its comments and layout kept; an unchanged file is installed byte for byte. **Preview the file** shows the result.
 
 ## 6. Choose and prepare storage
 

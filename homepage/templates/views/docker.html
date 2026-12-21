@@ -43,7 +43,7 @@ dialog#dkSetup{width:min(1040px,calc(100vw - 24px))}
 #dkSetup .edbody{gap:12px;min-height:300px;max-height:calc(100vh - 190px)}
 #dkSetup .svc{border:1px solid var(--line);border-radius:12px;background:#0e1621;padding:12px 14px;display:grid;gap:10px}
 #dkSetup .svc>h3{margin:0;font-size:14px;display:flex;gap:8px;align-items:baseline}#dkSetup .svc>h3 small{color:var(--muted);font-weight:500;font-size:11.5px}
-#dkSetup .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+#dkSetup .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:start}#dkSetup label>input,#dkSetup label>select{flex:none;height:auto}
 #dkSetup label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted);margin:0}
 #dkSetup input,#dkSetup select{width:100%;min-width:0;min-height:30px;font-size:12.5px;color:#e7edf7}
 #dkSetup h4{margin:4px 0 0;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;display:flex;align-items:center;gap:8px}
@@ -53,7 +53,16 @@ dialog#dkSetup{width:min(1040px,calc(100vw - 24px))}
 #dkSetup td.ro{width:60px;text-align:center}#dkSetup td.ro input{width:15px;height:15px;min-height:0;accent-color:var(--accent)}
 #dkSetup .warn{color:#f4c775;font-size:11.5px}#dkSetup .bad{color:#ffb28b;font-size:11.5px}#dkSetup .hint{color:var(--muted);font-size:11.5px}
 #dkSetup .fixed{font:12px ui-monospace,monospace;color:#b8c7d8}
-#dkSetup textarea{width:100%;min-height:calc(100vh - 290px);resize:vertical;background:#080e17;color:#c5e5da;border:1px solid var(--line);border-radius:10px;padding:10px;font:12.5px/1.5 ui-monospace,monospace;tab-size:2}
+#dkSetup textarea.args{width:100%;min-height:52px;resize:vertical;background:#0b121c;color:#e7edf7;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:12px/1.5 ui-monospace,monospace}
+#dkSetup .adv{display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:10px}
+#dkSetup .chks{display:flex;flex-wrap:wrap;gap:6px 18px}#dkSetup label.chk{flex-direction:row;align-items:center;gap:7px;color:#d6e2f0;font-size:12.5px}#dkSetup label.chk input{width:15px;height:15px;min-height:0;accent-color:var(--accent);flex:none}
+#dkSetup .yed{position:relative;border:1px solid var(--line);border-radius:10px;background:#080e17;overflow:hidden}#dkSetup .yed:focus-within{border-color:var(--accent)}
+#dkSetup .yed pre,#dkSetup .yed textarea{margin:0;padding:10px 12px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0;tab-size:2;white-space:pre;overflow-wrap:normal;word-break:normal;border:0;border-radius:0}
+#dkSetup .yed pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:#d4deea}
+#dkSetup .yed textarea{position:relative;display:block;width:100%;height:calc(100vh - 330px);min-height:260px;background:transparent;color:transparent;caret-color:#e7edf7;resize:vertical;outline:none}
+#dkSetup .yed textarea::selection{background:#2c6a9870;color:transparent}
+#dkSetup .yed .k{color:#7cb7ff}#dkSetup .yed .s{color:#f0c27b}#dkSetup .yed .n{color:#c79bff}#dkSetup .yed .b{color:#e59ad6}#dkSetup .yed .c{color:#6f8296;font-style:italic}#dkSetup .yed .p{color:#6f8296}#dkSetup .yed .e{color:#9fd8a0}
+#dkSetup .ystat{margin:0;font-size:12px;color:var(--muted)}#dkSetup .ystat.bad{color:#ffb28b}
 #dkSetup input.badin{border-color:#985663}#dkSetup .summary{font-size:12.5px;border-radius:9px;padding:8px 12px;border:1px solid #5a4a28;background:#2a2314;color:#f4dca8}
 @media(max-width:900px){#dockerView .dk{grid-template-columns:1fr}#dkOutput{height:260px}}
 </style>
@@ -87,9 +96,9 @@ dialog#dkSetup{width:min(1040px,calc(100vw - 24px))}
 </section>
 <dialog class="ed" id="dkSetup" aria-labelledby="dkSetupTitle"><form id="dkSetupForm" autocomplete="off" novalidate>
 <div class="edhead"><div><h2 id="dkSetupTitle">Set up the project</h2><p id="dkSetupSub"></p></div>
-<div class="tabs" role="group" aria-label="View"><button type="button" id="dkSimpleTab" aria-pressed="true">Simple</button><button type="button" id="dkAdvTab" aria-pressed="false">Advanced (YAML)</button></div></div>
+<div class="tabs" role="group" aria-label="View"><button type="button" id="dkSimpleTab" aria-pressed="true">Simple</button><button type="button" id="dkAdvTab" aria-pressed="false">Advanced</button><button type="button" id="dkYamlTab" aria-pressed="false">YAML file</button></div></div>
 <div class="edbody" id="dkSetupBody"></div>
-<datalist id="dkPathList"></datalist>
+<datalist id="dkPathList"></datalist><datalist id="dkNetList"></datalist><datalist id="dkCapList"></datalist>
 <div class="edfoot"><span class="err" id="dkSetupErr" role="status"></span><button type="button" id="dkSetupCancel">Cancel</button><button type="submit" class="save" id="dkSetupGo">Use these settings</button></div>
 </form></dialog>
 <dialog class="ed" id="dkActDlg" aria-labelledby="dkActTitle"><form id="dkActForm" autocomplete="off" novalidate>
@@ -184,7 +193,7 @@ async function openSetup(){
   $('dkPathList').replaceChildren(...[...paths].map(v=>{const o=document.createElement('option');o.value=v;return o;}));
   $('dkSetupTitle').textContent='Set up '+($('dkProject').value.trim()||'the project');
   $('dkSetupSub').textContent='Change ports, folders and settings before installing. Project folder: '+(projectFolder()||'—');
-  setMode(doc.errors.length?'advanced':'simple');
+  mode='simple';setMode(doc.errors.length?'yaml':'simple');
   if(doc.errors.length)$('dkSetupErr').textContent='The file is not valid YAML: '+doc.errors[0].message.split('\n')[0];
   $('dkSetup').showModal();}
 $('dkSetupOpen').onclick=openSetup;
@@ -196,23 +205,24 @@ function tidy(d){
     for(const k of ['container_name','hostname','domainname']){const n=svc.get(k,true);
       if(svc.has(k)&&(n==null||(Y.isScalar(n)&&(n.value==null||String(n.value).trim()==='')))){svc.delete(k);out.push(String(scal(pair.key))+': empty '+k);dirty=true;}}}
   return out;}
-function currentText(){return mode==='advanced'?$('dkYamlText').value:(dirty?doc.toString():yaml);}
+function currentText(){return mode==='yaml'?$('dkYamlText').value:(dirty?doc.toString():yaml);}
+// Simple and Advanced edit the same parsed file (comments kept); YAML file edits the text.
 function setMode(m){
-  if(m==='simple'&&mode==='advanced'&&$('dkYamlText')){const text=$('dkYamlText').value,d=Y.parseDocument(text);
+  if(mode==='yaml'&&m!=='yaml'&&$('dkYamlText')){const text=$('dkYamlText').value,d=Y.parseDocument(text,{prettyErrors:true});
     if(d.errors.length){$('dkSetupErr').textContent='Fix the YAML first: '+d.errors[0].message.split('\n')[0];return;}
     if(text!==(dirty?doc.toString():yaml)){doc=d;dirty=true;}}
-  const text=mode==='advanced'&&$('dkYamlText')?$('dkYamlText').value:null;
-  mode=m;$('dkSimpleTab').setAttribute('aria-pressed',m==='simple');$('dkAdvTab').setAttribute('aria-pressed',m==='advanced');$('dkSetupErr').textContent='';
-  if(m==='advanced'){const t=mk('textarea');t.id='dkYamlText';t.spellcheck=false;t.value=text??(dirty?doc.toString():yaml);t.setAttribute('aria-label','Compose file');
-    $('dkSetupBody').replaceChildren(mk('p','hint','The whole Compose file. Everything Docker Compose supports can be set here; the Simple view shows the common settings.'),t);t.focus();}
-  else renderSimple();}
-$('dkSimpleTab').onclick=()=>setMode('simple');$('dkAdvTab').onclick=()=>setMode('advanced');
+  const text=mode==='yaml'&&$('dkYamlText')?$('dkYamlText').value:null;
+  mode=m;for(const [id,v] of [['dkSimpleTab','simple'],['dkAdvTab','advanced'],['dkYamlTab','yaml']])$(id).setAttribute('aria-pressed',m===v);$('dkSetupErr').textContent='';
+  if(m==='yaml'){const [ed,stat]=yamlEditor(text??(dirty?doc.toString():yaml));
+    $('dkSetupBody').replaceChildren(mk('p','hint','The Compose file itself: everything Docker Compose supports. Tab indents with spaces; Esc, then Tab, moves on.'),ed,stat);$('dkYamlText').focus();}
+  else renderForm();}
+$('dkSimpleTab').onclick=()=>setMode('simple');$('dkAdvTab').onclick=()=>setMode('advanced');$('dkYamlTab').onclick=()=>setMode('yaml');
 $('dkSetupCancel').onclick=()=>$('dkSetup').close();
 $('dkSetupForm').onsubmit=e=>{e.preventDefault();
   const text=currentText(),d=Y.parseDocument(text);
   if(d.errors.length){$('dkSetupErr').textContent='The YAML has an error: '+d.errors[0].message.split('\n')[0];return;}
   const svcs=d.get('services');if(!Y.isMap(svcs)||!svcs.items.length){$('dkSetupErr').textContent='The file needs a services: section.';return;}
-  const bad=document.querySelector('#dkSetupBody .bad');if(mode==='simple'&&bad){$('dkSetupErr').textContent='Fix the marked fields first.';bad.scrollIntoView({block:'center'});return;}
+  const bad=document.querySelector('#dkSetupBody .bad');if(mode!=='yaml'&&bad){$('dkSetupErr').textContent='Fix the marked fields first.';bad.scrollIntoView({block:'center'});return;}
   const changed=text!==original;yaml=text;$('dkPreview').textContent=yaml;$('dkTrust').checked=false;
   $('dkSetupNote').textContent=changed?'Your changes are in the file that will be installed (see Preview).':'No changes.';$('dkSetup').close();};
 /* simple view */
@@ -236,24 +246,24 @@ function rowsPorts(name,svc){
   const items=Y.isSeq(q)?q.items:[];
   items.forEach((it,i)=>{const tr=mk('tr');
     if(Y.isMap(it)){const p={host:String(scal(it.get('published'))??''),ctr:String(scal(it.get('target'))??''),proto:scal(it.get('protocol'))||'tcp'};
-      tr.append(cellPort(p,v=>{setVal(it,'published',/^\d+$/.test(v)?Number(v):v);}),mk('td','fixed',p.ctr),mk('td','fixed',p.proto),cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));}
+      tr.append(cellPort(p,v=>{setVal(it,'published',/^\d+$/.test(v)?Number(v):v);}),mk('td','fixed',p.ctr),mk('td','fixed',p.proto),cellDel(()=>{q.items.splice(i,1);dirty=true;renderForm();}));}
     else{const p=parsePort(scal(it));
-      if(/-/.test(p.host+p.ctr)){tr.append(mk('td','fixed',portStr(p)),mk('td','hint','A range: edit it in Advanced.'),mk('td'),cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));}
+      if(/-/.test(p.host+p.ctr)){tr.append(mk('td','fixed',portStr(p)),mk('td','hint','A range: edit it in Advanced.'),mk('td'),cellDel(()=>{q.items.splice(i,1);dirty=true;renderForm();}));}
       else{const ctr=textIn(p.ctr,'80',v=>{p.ctr=v;it.value=portStr(p);dirty=true;check();});
         const proto=document.createElement('select');['tcp','udp'].forEach(x=>{const o=mk('option',null,x);o.value=x;proto.append(o);});proto.value=p.proto||'tcp';
         proto.onchange=()=>{p.proto=proto.value==='tcp'?'':proto.value;it.value=portStr(p);dirty=true;check();};
         const tdc=mk('td');tdc.append(ctr);const tdp=mk('td');tdp.append(proto);
-        tr.append(cellPort(p,v=>{p.host=v;it.value=portStr(p);dirty=true;}),tdc,tdp,cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));}}
+        tr.append(cellPort(p,v=>{p.host=v;it.value=portStr(p);dirty=true;}),tdc,tdp,cellDel(()=>{q.items.splice(i,1);dirty=true;renderForm();}));}}
     t.append(tr);});
   if(!items.length)box.append(mk('p','hint','No ports published: the service is reachable only from other containers.'));else box.append(t);
-  add.onclick=()=>{const s=seqOf(svc,'ports');s.items.push(doc.createNode('8080:80'));dirty=true;renderSimple();};
+  add.onclick=()=>{const s=seqOf(svc,'ports');s.items.push(doc.createNode('8080:80'));dirty=true;renderForm();};
   return box;}
 function cellPort(p,on){const td=mk('td'),i=textIn(p.host,'random',v=>{on(v);check();});i.dataset.port='1';i.dataset.proto=p.proto||'tcp';i.dataset.ctr=p.ctr;td.append(i,mk('div','msg'));return td;}
 function cellDel(fn){const td=mk('td','x'),b=mk('button',null,'×');b.type='button';b.title='Remove';b.setAttribute('aria-label','Remove');b.onclick=fn;td.append(b);return td;}
 function rowsVolumes(name,svc){
   const box=mk('div'),head=mk('h4',null,'Folders and volumes'),add=mk('button',null,'+ Add folder');add.type='button';head.append(add);box.append(head);
   const q=svc.get('volumes',true),items=Y.isSeq(q)?q.items:[],t=mk('table'),hr=mk('tr');['On the server','In the container','Read-only',''].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
-  items.forEach((it,i)=>{const tr=mk('tr'),del=cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();});
+  items.forEach((it,i)=>{const tr=mk('tr'),del=cellDel(()=>{q.items.splice(i,1);dirty=true;renderForm();});
     if(Y.isMap(it)){const type=scal(it.get('type'))||'volume',src=String(scal(it.get('source'))??''),dst=String(scal(it.get('target'))??'');
       const td1=mk('td');if(type==='bind'){const i1=textIn(src,'./data',v=>{setVal(it,'source',v);hintPath(td1,v);check();},'dkPathList');i1.dataset.path='1';td1.append(i1);hintPath(td1,src);}else td1.append(mk('span','fixed',type==='volume'?'Docker volume '+src:type));
       const td2=mk('td');const i2=textIn(dst,'/data',v=>{setVal(it,'target',v);check();});i2.dataset.cpath='1';td2.append(i2);
@@ -269,32 +279,171 @@ function rowsVolumes(name,svc){
         tr.append(td1,td2,td3,del);}}
     t.append(tr);});
   if(!items.length)box.append(mk('p','hint','No folders: data stays inside the container and is lost when it is recreated.'));else box.append(t);
-  add.onclick=()=>{seqOf(svc,'volumes').items.push(doc.createNode('./'+name+'-data:/data'));dirty=true;renderSimple();};
+  add.onclick=()=>{seqOf(svc,'volumes').items.push(doc.createNode('./'+name+'-data:/data'));dirty=true;renderForm();};
   return box;}
 function hintPath(td,v){let h=td.querySelector('.hint');if(!h){h=mk('div','hint');td.append(h);}
   const base=projectFolder();h.textContent=v.startsWith('./')&&base?'→ '+base+v.slice(1):v.startsWith('/run/')||v.startsWith('/tmp/')?'In RAM: gone after a reboot.':'';}
-function rowsEnv(name,svc){
-  const box=mk('div'),head=mk('h4',null,'Variables'),add=mk('button',null,'+ Add variable');add.type='button';head.append(add);box.append(head);
-  const q=svc.get('environment',true),t=mk('table'),hr=mk('tr');['Name','Value',''].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+function rowsEnv(name,svc){return rowsKV(svc,'environment','Variables','+ Add variable',true);}
+// Name/value rows for a map (KEY: value) or a list ("KEY=value"), kept in the file's form.
+function rowsKV(svc,key,title,addLabel,isEnv){
+  const box=mk('div'),head=mk('h4',null,title),add=mk('button',null,addLabel);add.type='button';head.append(add);box.append(head);
+  const q=svc.get(key,true),t=mk('table'),hr=mk('tr');['Name','Value',''].forEach(h=>hr.append(mk('th',null,h)));t.append(hr);
+  const secret=k=>isEnv&&/pass|secret|token|key/i.test(k),del=i=>cellDel(()=>{q.items.splice(i,1);if(!q.items.length)svc.delete(key);dirty=true;renderForm();});
   let n=0;
   if(Y.isMap(q))q.items.forEach((pair,i)=>{n++;const tr=mk('tr'),k=String(scal(pair.key)),v=pair.value==null?'':String(scal(pair.value)??'');
-    const ki=textIn(k,'NAME',x=>{if(Y.isScalar(pair.key))pair.key.value=x;else pair.key=doc.createNode(x);dirty=true;check();});ki.dataset.env='1';
+    const ki=textIn(k,'NAME',x=>{if(Y.isScalar(pair.key))pair.key.value=x;else pair.key=doc.createNode(x);dirty=true;check();});if(isEnv)ki.dataset.env='1';
     const vi=textIn(v,'',x=>{if(Y.isScalar(pair.value))pair.value.value=x;else pair.value=doc.createNode(x);dirty=true;});
-    if(/pass|secret|token|key/i.test(k))vi.type='password',vi.autocomplete='off';
-    const a=mk('td'),b=mk('td');a.append(ki);b.append(vi);tr.append(a,b,cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));t.append(tr);});
+    if(secret(k))vi.type='password',vi.autocomplete='off';
+    const a=mk('td'),b=mk('td');a.append(ki);b.append(vi);tr.append(a,b,del(i));t.append(tr);});
   else if(Y.isSeq(q))q.items.forEach((it,i)=>{n++;const tr=mk('tr'),raw=String(scal(it)),eq=raw.indexOf('='),kv={k:eq<0?raw:raw.slice(0,eq),v:eq<0?'':raw.slice(eq+1)};
     const save=()=>{it.value=kv.k+'='+kv.v;dirty=true;};
-    const ki=textIn(kv.k,'NAME',x=>{kv.k=x;save();check();});ki.dataset.env='1';const vi=textIn(kv.v,'',x=>{kv.v=x;save();});
-    if(/pass|secret|token|key/i.test(kv.k))vi.type='password',vi.autocomplete='off';
-    const a=mk('td'),b=mk('td');a.append(ki);b.append(vi);tr.append(a,b,cellDel(()=>{q.items.splice(i,1);dirty=true;renderSimple();}));t.append(tr);});
-  if(n)box.append(t);else box.append(mk('p','hint','No variables.'));
-  if(svc.get('env_file'))box.append(mk('p','hint','More variables come from env_file, which must exist in the project folder.'));
-  add.onclick=()=>{const cur=svc.get('environment',true);if(Y.isSeq(cur))cur.items.push(doc.createNode('NAME=value'));else{const m=Y.isMap(cur)?cur:doc.createNode({});if(!Y.isMap(cur))svc.set('environment',m);m.set('NAME','value');}dirty=true;renderSimple();};
+    const ki=textIn(kv.k,'NAME',x=>{kv.k=x;save();check();});if(isEnv)ki.dataset.env='1';const vi=textIn(kv.v,'',x=>{kv.v=x;save();});
+    if(secret(kv.k))vi.type='password',vi.autocomplete='off';
+    const a=mk('td'),b=mk('td');a.append(ki);b.append(vi);tr.append(a,b,del(i));t.append(tr);});
+  if(n)box.append(t);else box.append(mk('p','hint','None.'));
+  if(isEnv&&svc.get('env_file'))box.append(mk('p','hint','More variables come from env_file, which must exist in the project folder.'));
+  add.onclick=()=>{const cur=svc.get(key,true),nk=isEnv?'NAME':'label.name';if(Y.isSeq(cur))cur.items.push(doc.createNode(nk+'=value'));else{const m=Y.isMap(cur)?cur:doc.createNode({});if(!Y.isMap(cur))svc.set(key,m);m.set(nk,'value');}dirty=true;renderForm();};
   return box;}
-function renderSimple(){
+// YAML highlighting tokens: [[class, text], ...] whose texts join back to the input exactly.
+function yamlTokens(src){
+  const out=[],push=(c,t)=>{if(t)out.push([c,t]);};
+  const KEY=/^((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s#'"\-?:,\[\]{}][^#]*?|-[^\s#][^#]*?))(\s*:)(?=\s|$)/;
+  const REST=/((?:^|(?<=\s))#.*$)|("(?:[^"\\]|\\.)*"?|'[^']*'?)|([&*][^\s,\[\]{}]+|![^\s,\[\]{}]*)|((?<![\w.-])(?:true|false|null|yes|no|on|off|True|False|Null|TRUE|FALSE|NULL|~)(?![\w.-]))|((?<![\w.:/-])[-+]?(?:\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+)(?![\w.:/-]))|([\[\]{},|>]+)/g;
+  const rest=s=>{let last=0,m;REST.lastIndex=0;
+    while((m=REST.exec(s))){if(m[0]===''){REST.lastIndex++;continue;}push('',s.slice(last,m.index));last=REST.lastIndex;
+      push(m[1]?'c':m[2]?'s':m[3]?'e':m[4]?'b':m[5]?'n':'p',m[0]);}
+    push('',s.slice(last));};
+  for(const line of src.split(/(?<=\n)/)){
+    const nl=line.endsWith('\n')?'\n':'',body=nl?line.slice(0,-1):line;
+    if(/^(---|\.\.\.)(\s|$)/.test(body)){push('p',body.slice(0,3));rest(body.slice(3));push('',nl);continue;}
+    const ind=body.match(/^\s*/)[0];push('',ind);let s=body.slice(ind.length);
+    let d;while((d=s.match(/^-(\s+|$)/))){push('p','-');push('',d[1]);s=s.slice(d[0].length);}
+    const k=s.match(KEY);
+    if(k){push('k',k[1]);push('p',k[2]);s=s.slice(k[0].length);}
+    rest(s);push('',nl);}
+  return out;}
+/* ---- Advanced view: the rest of the service settings, still as a form ---- */
+const sv=(svc,k)=>{const v=scal(svc.get(k));return v==null?'':String(v);};
+function hint(t){return mk('span','hint',t);}
+function pruneEmpty(svc,path){for(let i=path.length-1;i>0;i--){const n=svc.getIn(path.slice(0,i),true);if(Y.isMap(n)&&!n.items.length)svc.deleteIn(path.slice(0,i));else break;}}
+function nestedIn(svc,path,ph,fmt){
+  const v=scal(svc.getIn(path));const i=textIn(v==null?'':String(v),ph,x=>{
+    if(x===''){svc.deleteIn(path);pruneEmpty(svc,path);}else svc.setIn(path,/^\d+$/.test(x)&&fmt==='num'?Number(x):x);dirty=true;check();});
+  if(fmt)i.dataset.fmt=fmt;return i;}
+// Command / entrypoint: a list stays a list (one argument per line), a string stays a string.
+function argsIn(svc,key){
+  const n=svc.get(key,true);
+  if(Y.isSeq(n)){const t=document.createElement('textarea');t.className='args';t.rows=Math.max(2,Math.min(6,n.items.length+1));t.spellcheck=false;
+    t.value=n.items.map(x=>String(scal(x)??'')).join('\n');
+    t.oninput=()=>{const lines=t.value.split('\n');while(lines.length&&lines[lines.length-1]==='')lines.pop();svc.set(key,doc.createNode(lines));dirty=true;};
+    return [t,hint('One argument per line (exec form). Empty: the image default.')];}
+  return [textIn(n==null?'':String(scal(n)??''),'image default',x=>setVal(svc,key,x)),hint('A shell-style string, split into arguments by Compose.')];}
+function checkIn(label,on,set){const l=mk('label','chk'),c=document.createElement('input');c.type='checkbox';c.checked=on;c.onchange=()=>set(c.checked);l.append(c,mk('span',null,label));return l;}
+function rowsList(svc,key,title,addLabel,ph,emptyText,list){
+  const box=mk('div'),head=mk('h4',null,title),add=mk('button',null,addLabel);add.type='button';head.append(add);box.append(head);
+  const q=svc.get(key,true);
+  if(Y.isMap(q)){box.append(mk('p','fixed',q.items.map(p=>String(scal(p.key))).join(', ')),hint('Written with options: edit them in the YAML file view.'));add.hidden=true;return box;}
+  const items=Y.isSeq(q)?q.items:[],t=mk('table');
+  items.forEach((it,i)=>{const tr=mk('tr'),td=mk('td');td.append(textIn(String(scal(it)??''),ph,x=>{if(Y.isScalar(it))it.value=x;else q.items[i]=doc.createNode(x);dirty=true;},list));
+    tr.append(td,cellDel(()=>{q.items.splice(i,1);if(!q.items.length)svc.delete(key);dirty=true;renderForm();}));t.append(tr);});
+  if(items.length)box.append(t);else box.append(hint(emptyText));
+  add.onclick=()=>{seqOf(svc,key).items.push(doc.createNode(''));dirty=true;renderForm();};
+  return box;}
+function advanced(name,svc,others){
+  const box=mk('div','adv');
+  box.append(mk('h4',null,'Run'));
+  const run=mk('div','grid2'),[cmd,cmdH]=argsIn(svc,'command'),[ep,epH]=argsIn(svc,'entrypoint');
+  run.append(field('Command',cmd,cmdH),field('Entrypoint',ep,epH),
+    field('User',textIn(sv(svc,'user'),'image default (e.g. 1000:1000)',x=>setVal(svc,'user',x))),
+    field('Working directory',textIn(sv(svc,'working_dir'),'image default',x=>setVal(svc,'working_dir',x))),
+    field('Hostname',textIn(sv(svc,'hostname'),'container ID',x=>setVal(svc,'hostname',x))));
+  const pull=document.createElement('select');[['','Missing images only (default)'],['always','Always pull'],['missing','Missing'],['never','Never'],['build','Build']].forEach(([v,l])=>{const o=mk('option',null,l);o.value=v;pull.append(o);});
+  pull.value=sv(svc,'pull_policy');if(pull.value!==sv(svc,'pull_policy'))pull.value='';pull.onchange=()=>setVal(svc,'pull_policy',pull.value);
+  run.append(field('Pull policy',pull));box.append(run);
+
+  box.append(mk('h4',null,'Network'));
+  const net=mk('div','grid2'),nm=document.createElement('select'),cur=sv(svc,'network_mode');
+  [['','Compose networks (default)'],['host','Host: share the server\'s network'],['none','None: no network'],['bridge','Docker\'s default bridge']].forEach(([v,l])=>{const o=mk('option',null,l);o.value=v;nm.append(o);});
+  if(cur&&!['host','none','bridge'].includes(cur)){const o=mk('option',null,cur);o.value=cur;nm.append(o);}
+  nm.value=cur;nm.onchange=()=>{setVal(svc,'network_mode',nm.value);if(nm.value)svc.delete('networks');renderForm();};
+  net.append(field('Network mode',nm,cur==='host'?hint('Ports are not mapped: the service opens its ports on the server directly.'):null));
+  box.append(net);
+  if(!cur)box.append(rowsList(svc,'networks','Networks','+ Add network','network name','The project\'s default network.','dkNetList'));
+
+  if(others.length){box.append(mk('h4',null,'Starts after'));const dep=mk('div','chks'),q=svc.get('depends_on',true);
+    const has=o=>Y.isMap(q)?q.has(o):Y.isSeq(q)?q.items.some(x=>String(scal(x))===o):false;
+    others.forEach(o=>dep.append(checkIn(o,has(o),on=>{let d=svc.get('depends_on',true);
+      if(on){if(Y.isMap(d))d.set(o,doc.createNode({condition:'service_started'}));else seqOf(svc,'depends_on').items.push(doc.createNode(o));}
+      else if(Y.isMap(d))d.delete(o);else if(Y.isSeq(d))d.items=d.items.filter(x=>String(scal(x))!==o);
+      d=svc.get('depends_on',true);if(d&&!d.items.length)svc.delete('depends_on');dirty=true;})));
+    box.append(dep);}
+
+  box.append(mk('h4',null,'Resources'));
+  const res=mk('div','grid2');
+  res.append(field('Memory limit',nestedIn(svc,['deploy','resources','limits','memory'],'none (e.g. 2g, 512m)','mem'),hint('Docker runs from RAM on Valkyrie: leave room for the images.')),
+    field('CPU limit',nestedIn(svc,['deploy','resources','limits','cpus'],'none (e.g. 1.5)','cpus')),
+    field('Memory reserved',nestedIn(svc,['deploy','resources','reservations','memory'],'none','mem')),
+    field('CPU shares',nestedIn(svc,['cpu_shares'],'1024 (relative weight)','num')),
+    field('Shared memory (/dev/shm)',textIn(sv(svc,'shm_size'),'64m',x=>setVal(svc,'shm_size',x))));
+  box.append(res);
+
+  box.append(mk('h4',null,'Security'));
+  const sec=mk('div','chks');
+  sec.append(checkIn('Privileged (full access to the server\'s devices)',scal(svc.get('privileged'))===true,on=>setVal(svc,'privileged',on?true:'')),
+    checkIn('Read-only root filesystem',scal(svc.get('read_only'))===true,on=>setVal(svc,'read_only',on?true:'')),
+    checkIn('Run an init process (reaps zombie processes)',scal(svc.get('init'))===true,on=>setVal(svc,'init',on?true:'')));
+  box.append(sec,rowsList(svc,'cap_add','Added capabilities','+ Add','e.g. NET_ADMIN','None added.','dkCapList'),
+    rowsList(svc,'devices','Devices','+ Add device','/dev/dri:/dev/dri','No devices passed through.'),
+    rowsKV(svc,'labels','Labels','+ Add label',false));
+  return box;}
+/* ---- YAML file view: the file itself, with highlighting ---- */
+function yamlEditor(value){
+  const box=mk('div','yed'),pre=mk('pre'),ta=document.createElement('textarea');pre.setAttribute('aria-hidden','true');
+  ta.id='dkYamlText';ta.spellcheck=false;ta.wrap='off';ta.value=value;ta.setAttribute('aria-label','Compose file');ta.setAttribute('autocapitalize','off');
+  const stat=mk('p','ystat');let raf=0,chk=0;
+  const paint=()=>{raf=0;const f=document.createDocumentFragment();
+    for(const [c,t] of yamlTokens(ta.value)){if(!c){f.append(t);continue;}const s=document.createElement('span');s.className=c;s.textContent=t;f.append(s);}
+    f.append('\n');pre.replaceChildren(f);pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;};
+  const verify=()=>{chk=0;const d=Y.parseDocument(ta.value,{prettyErrors:true});
+    if(d.errors.length){const e=d.errors[0],ln=e.linePos&&e.linePos[0]?e.linePos[0].line:0;stat.className='ystat bad';stat.textContent='Not valid YAML'+(ln?' at line '+ln:'')+': '+e.message.split('\n')[0].replace(/ at line \d+, column \d+:?$/,'');return;}
+    const s=d.get('services');stat.className=Y.isMap(s)&&s.items.length?'ystat':'ystat bad';
+    stat.textContent=Y.isMap(s)&&s.items.length?'Valid YAML · '+s.items.length+' service'+(s.items.length>1?'s':'')+' · '+ta.value.split('\n').length+' lines. Docker Compose checks the rest when installing.':'Valid YAML, but there is no services: section.';};
+  ta.addEventListener('input',()=>{if(!raf)raf=requestAnimationFrame(paint);clearTimeout(chk);chk=setTimeout(verify,250);});
+  ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;});
+  // YAML does not allow tab characters for indentation: Tab inserts two spaces. Esc, then Tab, leaves.
+  let esc=false;ta.addEventListener('keydown',ev=>{
+    if(ev.key==='Escape'){esc=true;ev.stopPropagation();ev.preventDefault();return;}
+    if(ev.key==='Tab'&&!esc&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey){ev.preventDefault();
+      const s0=ta.selectionStart,e0=ta.selectionEnd,v=ta.value,ls=v.lastIndexOf('\n',s0-1)+1;
+      if(s0===e0&&!ev.shiftKey)ta.setRangeText('  ',s0,e0,'end');
+      else{const le=v.indexOf('\n',e0-(e0>s0&&v[e0-1]==='\n'?1:0)),end=le<0?v.length:le,block=v.slice(ls,end);
+        ta.setRangeText(ev.shiftKey?block.replace(/^ {1,2}/gm,''):block.replace(/^/gm,'  '),ls,end,'select');}
+      ta.dispatchEvent(new Event('input'));}
+    esc=false;});
+  box.append(pre,ta);paint();verify();return [box,stat];}
+// Project-wide parts (top-level networks and volumes) for the Advanced view.
+function projectCard(){
+  const card=mk('section','svc'),h=mk('h3',null,'Project');h.append(mk('small',null,'networks and volumes shared by the services'));card.append(h);
+  const nets=doc.get('networks'),vols=doc.get('volumes'),names=Y.isMap(nets)?nets.items.map(p=>String(scal(p.key))):[];
+  $('dkNetList').replaceChildren(...names.map(v=>{const o=document.createElement('option');o.value=v;return o;}));
+  $('dkCapList').replaceChildren(...['NET_ADMIN','SYS_ADMIN','SYS_PTRACE','NET_RAW','SYS_TIME','MKNOD','SYS_MODULE','SYS_RAWIO'].map(v=>{const o=document.createElement('option');o.value=v;return o;}));
+  const t=mk('table'),hr=mk('tr');['Network','Driver','Subnet'].forEach(x=>hr.append(mk('th',null,x)));t.append(hr);
+  if(Y.isMap(nets))nets.items.forEach(p=>{const n=p.value,tr=mk('tr');const sub=Y.isMap(n)?scal(n.getIn(['ipam','config',0,'subnet'])):'';
+    const drv=Y.isMap(n)?document.createElement('select'):null;
+    if(drv){['bridge','host','macvlan','ipvlan','overlay','none'].forEach(x=>{const o=mk('option',null,x);o.value=x;drv.append(o);});drv.value=String(scal(n.get('driver'))||'bridge');drv.onchange=()=>{n.set('driver',drv.value);dirty=true;};}
+    const td=mk('td');if(drv)td.append(drv);else td.append(mk('span','fixed','bridge'));
+    const ts=mk('td');ts.append(Y.isMap(n)?nestedIn(n,['ipam','config',0,'subnet'],'automatic','subnet'):mk('span','fixed','automatic'));
+    tr.append(mk('td','fixed',String(scal(p.key))),td,ts);t.append(tr);});
+  card.append(mk('h4',null,'Networks'),names.length?t:hint('Only the project\'s default network.'));
+  card.append(mk('h4',null,'Docker volumes'),hint(Y.isMap(vols)&&vols.items.length?vols.items.map(p=>String(scal(p.key))).join(', ')+' (kept in Docker\'s storage, which is in RAM on Valkyrie: use folders for data that must survive a reboot).':'None: data folders are on the drive.'));
+  return card;}
+function renderForm(){
+  const advancedView=mode==="advanced",names=[];
   const svcs=doc.get('services'),body=[];
-  if(!Y.isMap(svcs)||!svcs.items.length){$('dkSetupBody').replaceChildren(mk('p','bad','This file has no services: section. Use the Advanced view to check it.'));return;}
+  if(!Y.isMap(svcs)||!svcs.items.length){$('dkSetupBody').replaceChildren(mk('p','bad','This file has no services: section. Use the YAML file view to check it.'));return;}
   body.push(mk('div','summary'));
+  for(const pair of svcs.items)names.push(String(scal(pair.key)));
+  if(advancedView)body.push(projectCard());
   for(const pair of svcs.items){const name=String(scal(pair.key)),svc=pair.value;if(!Y.isMap(svc))continue;
     const card=mk('section','svc'),h=mk('h3',null,name);h.append(mk('small',null,'service'));card.append(h);
     const g=mk('div','grid2');
@@ -305,7 +454,7 @@ function renderSimple(){
     rs.value=String(scal(svc.get('restart'))??'');if(rs.value!==String(scal(svc.get('restart'))??''))rs.value='';rs.onchange=()=>setVal(svc,'restart',rs.value);
     g.append(field('Restart',rs));
     if(svc.get('build'))card.append(mk('p','warn','This service builds an image from source (build:). The files it needs must be in the project folder.'));
-    card.append(g,rowsPorts(name,svc),rowsVolumes(name,svc),rowsEnv(name,svc));body.push(card);}
+    card.append(g,rowsPorts(name,svc),rowsVolumes(name,svc),rowsEnv(name,svc));if(advancedView)card.append(advanced(name,svc,names.filter(x=>x!==name)));body.push(card);}
   $('dkSetupBody').replaceChildren(...body);check();}
 function check(){
   const project=$('dkProject').value.trim(),seen={},inputs=[...document.querySelectorAll('#dkSetupBody input[data-port]')];let problems=0,warns=0;
@@ -324,6 +473,9 @@ function check(){
       else{const u=usedNames.find(x=>x.name===v&&x.project!==project);if(u)why='A container with this name already exists'+(u.project?' (project '+u.project+')':'');}
       names[v]=i.dataset.cname;}
     i.classList.toggle('badin',!!why);if(why){i.parentElement.append(mk('div','bad',why));problems++;}}
+  const FMT={mem:[/^\d+(\.\d+)?\s*[bkmgBKMG]?[bB]?$/,'A size like 512m or 2g'],cpus:[/^\d+(\.\d+)?$/,'A number like 1.5'],num:[/^\d+$/,'A whole number'],subnet:[/^[\d.]+\/\d{1,2}$|^[\da-fA-F:]+\/\d{1,3}$/,'Like 172.30.0.0/16']};
+  for(const i of document.querySelectorAll('#dkSetupBody input[data-fmt]')){const v=i.value.trim(),[re,msg]=FMT[i.dataset.fmt],ok=!v||re.test(v);
+    let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad',msg);i.parentElement.append(m);}if(ok&&m)m.remove();i.classList.toggle('badin',!ok);if(!ok)problems++;}
   for(const i of document.querySelectorAll('#dkSetupBody input[data-cpath]')){const ok=/^\/./.test(i.value.trim());i.classList.toggle('badin',!ok);
     let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Absolute path, e.g. /data');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
   for(const i of document.querySelectorAll('#dkSetupBody input[data-env]')){const ok=/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(i.value.trim());
