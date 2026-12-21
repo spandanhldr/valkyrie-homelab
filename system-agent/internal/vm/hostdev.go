@@ -233,7 +233,15 @@ func (m *Manager) videoFor(want string) string {
 	}
 	for _, alt := range []string{"virtio", "vga", "bochs", "qxl", "ramfb"} {
 		if videos[alt] {
-			log.Printf("VMs: video model %s is not available in this QEMU build, using %s", want, alt)
+			m.lvMu.Lock()
+			if !m.videoLogged[want] {
+				if m.videoLogged == nil {
+					m.videoLogged = map[string]bool{}
+				}
+				m.videoLogged[want] = true
+				log.Printf("VMs: video model %s is not available in this QEMU build, using %s", want, alt)
+			}
+			m.lvMu.Unlock()
 			return alt
 		}
 	}

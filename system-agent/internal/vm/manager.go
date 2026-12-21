@@ -27,11 +27,12 @@ type Manager struct {
 	busy    map[string]string // long operation per VM (clone, snapshot…)
 	job     Job
 
-	lvMu      sync.Mutex
-	lvChecked time.Time
-	lvErr     error
-	models    []string
-	videos    map[string]bool // video models this QEMU build offers (nil: unknown)
+	lvMu        sync.Mutex
+	lvChecked   time.Time
+	lvErr       error
+	models      []string
+	videos      map[string]bool // video models this QEMU build offers (nil: unknown)
+	videoLogged map[string]bool
 }
 
 func New() *Manager {

@@ -544,7 +544,7 @@ func (m *Manager) checkHardware(hw *Hardware, caps Caps, running bool) error {
 	if !videos[hw.Video] || !sounds[hw.Sound] || !usbs[hw.USB] {
 		return errors.New("Unknown video, sound or USB controller type.")
 	}
-	if hw.Video != "none" && m.videoFor(hw.Video) != hw.Video {
+	if caps.Libvirt && hw.Video != "none" && m.videoFor(hw.Video) != hw.Video {
 		return fmt.Errorf("This server's QEMU has no %q display. Choose another one, or update the vm component with the installer (it adds Alpine's QEMU display packages).", hw.Video)
 	}
 	if hw.Clock != "utc" && hw.Clock != "localtime" {

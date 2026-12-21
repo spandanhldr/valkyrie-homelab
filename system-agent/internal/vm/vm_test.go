@@ -20,6 +20,13 @@ func testManager(t *testing.T) *Manager {
 	return m
 }
 
+// The tests also run on the server during installation (alpine/core/setup.sh): they must
+// never ask the machine's own libvirt anything, whatever it has installed.
+func TestMain(m *testing.M) {
+	Virsh = "/nonexistent/virsh"
+	os.Exit(m.Run())
+}
+
 func TestXMLRoundTrip(t *testing.T) {
 	src := `<domain type='kvm' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
   <name>web</name>
@@ -303,5 +310,36 @@ func TestNestedAndKeptCPUFeatures(t *testing.T) {
 	hw.CPU.Nested, hw.CPU.Mode = true, "maximum"
 	if m.checkHardware(hw, noKVM, false) == nil {
 		t.Fatal("nested without KVM accepted")
+	}
+}
+
+// A QEMU build without the virtio display (Alpine before its display packages are added):
+// new VMs fall back to a model it has, and choosing virtio is refused with a clear message.
+func TestVideoFallback(t *testing.T) {
+	fake := filepath.Join(t.TempDir(), "virsh")
+	caps := `<domainCapabilities><cpu><mode name='custom'><model usable='yes'>qemu64</model></mode></cpu>` +
+		`<devices><video supported='yes'><enum name='modelType'><value>vga</value><value>bochs</value><value>ramfb</value></enum></video></devices></domainCapabilities>`
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\ncat <<'EOF'\n"+caps+"\nEOF\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := Virsh
+	Virsh = fake
+	defer func() { Virsh = old }()
+	m := testManager(t)
+	if v := m.videoFor("virtio"); v != "vga" {
+		t.Fatalf("fallback %q", v)
+	}
+	hw := preset(CreateInput{Name: "v", CPUs: 1, Memory: 512, DiskGB: 1, Storage: "ram"}, testCaps)
+	if err := m.checkHardware(hw, testCaps, false); err != nil {
+		t.Fatalf("without libvirt in use the display is not checked: %v", err)
+	}
+	live := testCaps
+	live.Libvirt = true
+	if err := m.checkHardware(hw, live, false); err == nil || !strings.Contains(err.Error(), `no "virtio" display`) {
+		t.Fatalf("got %v", err)
+	}
+	hw.Video = "vga"
+	if err := m.checkHardware(hw, live, false); err != nil {
+		t.Fatal(err)
 	}
 }
