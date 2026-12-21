@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -140,6 +142,23 @@ class HomepageTests(unittest.TestCase):
         self.assertIn('</svg>Move to another disk',page)
         self.assertNotIn('Move to another disk…',page)
         self.assertNotIn('open.style.cssText',page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js required for simulated VM form tests")
+    def test_vm_create_controller(self):
+        subprocess.run(["node", "--test", str(Path(__file__).parent/'test_vm_create_ui.js')], check=True, timeout=30)
+
+    def test_unified_vm_create_form(self):
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        form=page.split('<dialog id="editor">',1)[1].split('</dialog>',1)[0]
+        self.assertNotIn('name="os"',form)
+        self.assertNotIn('Windows 10 / 11',form)
+        for field in ('f_secure_boot','f_tpm','f_disk_bus','f_nic_model','f_clock','f_video','f_sound','f_hyperv'):
+            self.assertIn('id="'+field+'"',form)
+        self.assertIn("secure.disabled=!uefi||!caps.secure_boot;secure.checked=!secure.disabled;",page)
+        self.assertIn("tpm.disabled=!caps.tpm",page)
+        self.assertIn("if(!c?.create_options)",page)
+        self.assertIn("options:{secure_boot:",page)
+        self.assertIn("disk_bus:$('f_disk_bus').value,nic_model:$('f_nic_model').value",page)
 
     def test_vm_form_hints_do_not_stretch_controls(self):
         page=(Path(__file__).parent/'pages'/'vms.html').read_text()

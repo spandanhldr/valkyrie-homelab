@@ -183,16 +183,30 @@ func (m *Manager) setBusy(name, what string) error {
 
 // CreateInput is the New VM form; everything else is set in the hardware editor.
 type CreateInput struct {
-	Name     string `json:"name"`
-	Storage  string `json:"storage"`
-	OS       string `json:"os"`
-	CPUs     int    `json:"cpus"`
-	Memory   int    `json:"memory"`
-	DiskGB   int    `json:"disk_gb"`
-	ISO      string `json:"iso"`
-	Network  string `json:"network"`
-	Firmware string `json:"firmware"`
-	IP       string `json:"ip"`
+	Name     string         `json:"name"`
+	Storage  string         `json:"storage"`
+	OS       string         `json:"os"`
+	CPUs     int            `json:"cpus"`
+	Memory   int            `json:"memory"`
+	DiskGB   int            `json:"disk_gb"`
+	ISO      string         `json:"iso"`
+	Network  string         `json:"network"`
+	Firmware string         `json:"firmware"`
+	IP       string         `json:"ip"`
+	Options  *CreateOptions `json:"options,omitempty"`
+}
+
+// CreateOptions holds the independent hardware choices. Requests without options
+// retain the legacy presets for older dashboard releases and API clients.
+type CreateOptions struct {
+	SecureBoot *bool  `json:"secure_boot,omitempty"`
+	TPM        bool   `json:"tpm"`
+	DiskBus    string `json:"disk_bus"`
+	NICModel   string `json:"nic_model"`
+	Clock      string `json:"clock"`
+	Video      string `json:"video"`
+	Sound      string `json:"sound"`
+	HyperV     bool   `json:"hyperv"`
 }
 
 // preset fills the hardware for a new VM.
@@ -210,9 +224,33 @@ func preset(in CreateInput, caps Caps) *Hardware {
 	}
 	diskBus, nicModel := "virtio", "virtio"
 	if win {
-		hw.OS, hw.Firmware, hw.SecureBoot, hw.TPM = "windows", "uefi", caps.SecureBoot, caps.TPM
+		hw.OS = "windows"
+	}
+	if opt := in.Options; opt != nil {
+		hw.SecureBoot = hw.Firmware == "uefi" && caps.SecureBoot
+		if opt.SecureBoot != nil {
+			hw.SecureBoot = *opt.SecureBoot
+		}
+		hw.TPM, hw.HyperV = opt.TPM, opt.HyperV
+		if opt.DiskBus != "" {
+			diskBus = opt.DiskBus
+		}
+		if opt.NICModel != "" {
+			nicModel = opt.NICModel
+		}
+		if opt.Video != "" {
+			hw.Video = opt.Video
+		}
+		if opt.Sound != "" {
+			hw.Sound = opt.Sound
+		}
+		if opt.Clock != "" {
+			hw.Clock = opt.Clock
+		}
+	} else if win {
+		hw.Firmware, hw.SecureBoot, hw.TPM = "uefi", caps.SecureBoot, caps.TPM
 		hw.Video, hw.Sound, hw.Clock, hw.HyperV = "vga", "ich9", "localtime", caps.KVM
-		diskBus, nicModel = "sata", "e1000e" // inbox drivers: no driver disk needed
+		diskBus, nicModel = "sata", "e1000e" // legacy preset: Windows inbox drivers
 	}
 	hw.Disks = []Disk{{Device: "disk", Bus: diskBus, SizeGB: float64(in.DiskGB), Cache: "writeback", Discard: true, Boot: 1}}
 	hw.Disks = append(hw.Disks, Disk{Device: "cdrom", Bus: "sata", ISO: in.ISO, Cache: "writeback", ReadOnly: true, Boot: 2})
@@ -268,17 +306,30 @@ func (m *Manager) Create(in CreateInput) error {
 	if in.DiskGB < 1 || int64(in.DiskGB) > limit {
 		return fmt.Errorf("Disk size: 1 to %d GiB on %s.", limit, storeName(in.Storage))
 	}
-	if in.OS == "windows" && in.DiskGB < 32 {
+	if in.Options == nil && in.OS == "windows" && in.DiskGB < 32 {
 		return errors.New("Windows needs a disk of at least 32 GiB (Windows 11: 64 GiB).")
 	}
-	if in.OS == "windows" && in.Memory < 2048 {
+	if in.Options == nil && in.OS == "windows" && in.Memory < 2048 {
 		return errors.New("Windows needs at least 2048 MiB of memory (Windows 11: 4096 MiB).")
 	}
 	if in.CPUs < 1 || in.CPUs > caps.CPUs {
 		return fmt.Errorf("CPUs: 1 to %d.", caps.CPUs)
 	}
+	if opt := in.Options; opt != nil {
+		if in.Firmware != "" && in.Firmware != "bios" && in.Firmware != "uefi" {
+			return errors.New("Firmware: BIOS or UEFI.")
+		}
+		if opt.SecureBoot != nil && *opt.SecureBoot && in.Firmware != "uefi" {
+			return errors.New("Secure Boot requires UEFI firmware.")
+		}
+		if opt.HyperV && !caps.KVM {
+			return errors.New("Hyper-V enlightenments require KVM on this server.")
+		}
+	}
 	hw := preset(in, caps)
-	hw.Video = m.videoFor(hw.Video)
+	if in.Options == nil || in.Options.Video == "" {
+		hw.Video = m.videoFor(hw.Video)
+	}
 	if err := m.checkHardware(hw, caps, false); err != nil {
 		return err
 	}

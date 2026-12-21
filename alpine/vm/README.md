@@ -122,6 +122,8 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
 
 ## Create your first VM
 
+**Updating an existing installation:** run the installer on the server and update **Core** and **Homepage** together for the unified creation form. If UEFI or TPM support is missing, update the **VM** component as well. Existing VM definitions and disk files are not changed by this update.
+
 1. **Open** **Virtual machines** in the signed-in dashboard (no extra password).
 2. **Add an installer ISO:** under *Installation media*, pick where to keep it (a disk, or the boot USB for ISOs under 4 GiB) then click **Upload ISO** and choose an `.iso` file (Ubuntu Server, Debian, Windows…). A progress bar shows the upload. Very large files can also be copied over SSH:
    ```sh
@@ -129,7 +131,7 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
    ssh admin@192.168.1.100 'doas mkdir -p /mnt/ssd/valkyrie-vms/iso && doas mv /tmp/ubuntu-24.04-live-server-amd64.iso /mnt/ssd/valkyrie-vms/iso/'   # your disk's folder instead of ssd
    ```
    `/tmp` is RAM on this server, so the file must fit in free memory while it waits there.
-3. **New VM:** name (`ubuntu-server`), storage (your disk), CPUs, memory, disk size (e.g. 2 CPUs, 4096 MiB, 32 GiB), **Boot ISO**, firmware (**BIOS** for most Linux, **UEFI** for modern installers) and network (**NAT** to start). Everything else is set later on the Manage page.
+3. **New VM:** use the same form for every operating system. Give it a name (e.g. `ubuntu-server`), select storage, CPUs, memory, disk size and **Boot ISO**. Choose **BIOS** for legacy installers or **UEFI** for modern installers. Secure Boot is checked automatically when UEFI is selected and supported; uncheck it for installers that do not support it. Enable **TPM 2.0** if needed. Choose your disk bus and network model independently (VirtIO is the default; SATA and Intel network models are available for guests without VirtIO drivers). **NAT** is a good starting network. Expand **Advanced hardware** for guest type (hints and timers only), clock, video, sound and Hyper-V enlightenments. There are no OS presets and changing the guest type does not change the selected hardware. Additional devices and settings are in **Manage**.
 4. **Start**, then **Console**: the VM's screen opens full-window in the browser. Install the OS as usual. *Ctrl+Alt+Del* and full-screen buttons are at the top.
 5. After installation: **Manage** → **Hardware** → CD/DVD *Disc: Empty* (or **Remove** the drive), tick *Start when the server boots* if wanted, **Save hardware**. For SSH, add a port forward under the network card: host `2222` → guest `22`.
 
@@ -139,27 +141,28 @@ Memory is checked before every start: the host runs in RAM, so a VM only starts 
 
 ## Windows 10 and 11
 
-Choose **Windows 10 / 11** at the top of the *New VM* dialog. The VM then gets:
+Use the same **New VM** form as for Linux and older Windows releases. For Windows 11, select these settings; the manager does not impose a Windows-specific minimum because the guest type can also describe older Windows versions.
 
-| | Why |
+| Setting | Windows 11 recommendation |
 | --- | --- |
-| SATA disk (AHCI) and Intel e1000e network card | Windows has drivers for both built in, so setup sees the disk and the network without a driver disk. |
-| UEFI firmware with Secure Boot | Required by Windows 11. Uses the `ovmf` Secure Boot firmware. |
-| TPM 2.0 (swtpm) | Required by Windows 11. Its state is kept in the VM folder (`tpm/`), so BitLocker and Windows Hello survive restarts. |
-| Hyper-V enlightenments, local-time clock | Standard KVM tuning for Windows guests: lower CPU use, stable timers, correct clock. |
-| Defaults 4 CPUs, 4096 MiB, 64 GiB | Windows 11 minimums: 4 GiB memory, 64 GB disk. The manager refuses less than 2048 MiB or 32 GiB. |
+| CPUs, Memory, Disk | At least 2 CPUs, 4096 MiB memory, 64 GiB disk (4 CPUs if available). |
+| Firmware | **UEFI**, with **Secure Boot** checked automatically if supported. |
+| TPM 2.0 | Check it. The swtpm state is kept in the VM folder (`tpm/`), so BitLocker and Windows Hello survive restarts. |
+| Disk bus | **SATA** (AHCI) for installation without a VirtIO driver ISO. |
+| Network model | **Intel e1000e** (or another compatible model). |
+| Advanced hardware | Guest type **Windows (any version)** for hints and timers, clock **Local time**, video **Standard VGA**, sound **Intel HDA (ich9)** if required, Hyper-V enlightenments on when KVM is available. Selecting a guest type does not override anything else. |
 
-The dialog shows ✓/✗ for UEFI, Secure Boot and TPM 2.0 on your server before you create the VM.
+For Windows 10 or older Windows versions, adjust resources, firmware, Secure Boot and TPM to the guest's requirements. For example, Windows 7 generally uses BIOS with Secure Boot and TPM off; SATA or a VirtIO disk with the appropriate Windows 7 driver, and a compatible network model such as Intel e1000. Unsupported host firmware or TPM options are disabled and the dialog explains which VM installer component is missing.
 
 **Install:**
 
 1. Mount a disk ([Prepare a disk](#prepare-a-disk)). A Windows disk does not fit in RAM storage.
 2. Download the Windows ISO from Microsoft and upload it under *Installation media* with your disk selected.
-3. **New VM** → **Windows 10 / 11**, storage: your disk, Boot ISO = the Windows ISO, network **NAT** (later add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
+3. **New VM**, storage: your disk, Boot ISO = the Windows ISO, hardware as in the table above, network **NAT** (later add host `3389` → guest `3389` for Remote Desktop) or **Bridge**/**Routed LAN IP**. **Create**.
 4. **Start.** The console opens by itself. When it shows *Press any key to boot from CD or DVD…*, click into the console and press a key within about 5 seconds. Missed it? Press **Reset** and try again.
 5. Install Windows as usual. Afterwards: **Shut down**, **Manage → Hardware** → CD/DVD *Disc: Empty*, **Save hardware**, **Start**.
 
-**If Windows 11 setup says "This PC can't run Windows 11"** (shown when TPM or Secure Boot is ✗ on your server): at that screen press <kbd>Shift</kbd>+<kbd>F10</kbd>, type `regedit`, create the key `HKEY_LOCAL_MACHINE\SYSTEM\Setup\LabConfig` and inside it the DWORD values `BypassTPMCheck`, `BypassSecureBootCheck` and `BypassRAMCheck` set to `1`, close regedit and the window, then click back once and continue. Better: re-run the installer's `vm` component so `swtpm` and `ovmf` are installed.
+**If Windows 11 setup says "This PC can't run Windows 11"** (check that UEFI, Secure Boot, TPM and resources are configured and supported): at that screen press <kbd>Shift</kbd>+<kbd>F10</kbd>, type `regedit`, create the key `HKEY_LOCAL_MACHINE\SYSTEM\Setup\LabConfig` and inside it the DWORD values `BypassTPMCheck`, `BypassSecureBootCheck` and `BypassRAMCheck` set to `1`, close regedit and the window, then click back once and continue. Better: re-run the installer's `vm` component so `swtpm` and `ovmf` are installed.
 
 **Optional, later:** for the best disk and network speed you can install the [virtio-win drivers](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) inside Windows. They are not needed to install or run Windows here.
 
@@ -361,6 +364,6 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with **vm**. |
 | TPM errors when starting | The start error includes the last lines of `/var/log/swtpm/libvirt/qemu/<vm>-swtpm.log`. *Need read/write rights on statedir /var/lib/swtpm-localca*: update **core** (the agent hands that folder to the `qemu` user before each TPM VM starts). swtpm missing: `doas apk add swtpm`, re-run the installer with **vm**. |
 | Saving a new CD/DVD fails with `Found duplicate drive address` | Update the [core component](../core/README.md#install-or-update) from the latest source (shut down running VMs first). Then reload **Manage → Hardware**, add the CD/DVD at the end and save again. There is no need to move it above the existing CD/DVD or change boot order. |
-| Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or create the VM as **Windows 10 / 11**. |
+| Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or select SATA directly in **New VM**. For VirtIO, attach the compatible driver ISO and load its storage driver during Windows setup. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |

@@ -276,8 +276,14 @@ def phase_install(d):
     status, r = d.api("POST", "vms", {"name": "usbvm", "os": "linux", "cpus": 1, "memory": 256, "disk_gb": 1, "storage": "usb"})
     check(status != 200, f"no VM disks on the boot USB → {status} {r}")
     status, r = d.api("POST", "vms", {"name": "civm", "os": "linux", "cpus": 1, "memory": 256, "disk_gb": 1, "storage": STORE,
-                                      "iso": "usb:ci.iso"})
+                                      "iso": "usb:ci.iso", "firmware": "bios",
+                                      "options": {"secure_boot": False, "tpm": False, "disk_bus": "sata", "nic_model": "e1000", "video": "vga", "sound": "none", "clock": "utc", "hyperv": False}})
     check(status == 200, f"VM created on the data disk with the ISO from the USB → {status} {r}")
+    status, hw = d.api("GET", "vms/civm/hardware")
+    actual = hw.get("hardware", {})
+    check(status == 200 and actual.get("firmware") == "bios" and not actual.get("secure_boot") and not actual.get("tpm")
+          and actual.get("disks", [{}])[0].get("bus") == "sata" and actual.get("nics", [{}])[0].get("model") == "e1000",
+          "unified VM creation preserves independent hardware options")
     status, r = d.api("POST", "vms/civm/start", {})
     check(status == 200, f"VM started (QEMU reads the ISO on the USB) → {status} {r}")
     status, r = d.api("POST", "isos/move", {"id": "usb:ci.iso", "to": STORE})

@@ -57,6 +57,10 @@ input[type=radio],input[type=checkbox]{width:16px;height:16px;min-height:0;paddi
 .seg label:hover{border-color:#3a5068}.seg label:has(input:checked){border-color:var(--accent);background:#132b40}
 .seg label:has(input:disabled){opacity:.45;cursor:not-allowed}.seg input{margin-top:1px}
 .seg b{font-size:13px;font-weight:600;color:#e7edf7}.seg em{grid-column:2;font-style:normal;font-size:11.5px;line-height:1.35;color:var(--muted)}
+.create-advanced{border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+.create-advanced summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:600}
+.create-advanced[open]>summary{margin-bottom:10px}.create-advanced>.row+.row,.create-advanced>.check{margin-top:10px}
+.vm-create-flags>.check{min-height:32px;padding:0;align-self:start}.vm-create-flags>.check:has(input:disabled){opacity:.55}
 .fieldset-title{font-size:12px;color:var(--muted)}.check{display:flex;align-items:center;gap:10px;font-size:13px;color:#d4deea;cursor:pointer;padding:2px 0}
 .hint{font-size:12px;color:var(--muted)}.isobar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px;max-width:220px}.isobar i{display:block;height:100%;background:var(--accent,#73c8fa);transition:width .5s}.fwd{display:grid;grid-template-columns:80px 1fr 1fr 32px;gap:6px}
 .foot{display:flex;justify-content:flex-end;gap:8px}
@@ -168,21 +172,27 @@ dialog.wide{width:min(640px,96vw)}
 
 <dialog id="editor"><form id="form" autocomplete="off">
 <h2>New virtual machine</h2>
-<div role="radiogroup" aria-labelledby="osTitle"><span class="fieldset-title" id="osTitle">Operating system</span><div class="seg" id="osModes">
-<label><input type="radio" name="os" value="linux" checked><b>Linux / other</b><em>Virtio disk and network, fastest</em></label>
-<label><input type="radio" name="os" value="windows"><b>Windows 10 / 11</b><em>UEFI, Secure Boot, TPM 2.0, drivers built in</em></label></div>
-<div class="hint" id="winHint" hidden style="margin-top:6px"></div></div>
-<div class="row"><label>Name<input id="f_name" required pattern="[a-z0-9][a-z0-9\-]{0,30}" placeholder="ubuntu-server"></label>
+<div class="row"><label>Name<input id="f_name" required pattern="[a-z0-9][a-z0-9\-]{0,30}" placeholder="my-vm"></label>
 <label>Storage<select id="f_storage"></select></label></div>
 <div class="row"><label>CPUs<input id="f_cpus" type="number" min="1" value="2" required></label>
 <label>Memory (MiB)<input id="f_memory" type="number" min="128" step="128" value="2048" required></label>
 <label>Disk (GiB)<input id="f_disk" type="number" min="1" value="20" required></label></div>
 <div class="row"><label>Boot ISO<select id="f_iso"></select></label>
 <label>Firmware<select id="f_firmware"><option value="bios">BIOS (SeaBIOS)</option><option value="uefi">UEFI (OVMF)</option></select></label></div>
+<div class="row vm-create-flags"><label class="check" title="Requires UEFI and supported Secure Boot firmware"><input type="checkbox" id="f_secure_boot" disabled>Secure Boot</label><label class="check" title="Virtual TPM 2.0 (swtpm)"><input type="checkbox" id="f_tpm">TPM 2.0</label></div>
+<p class="hint" id="firmwareHint" hidden></p>
+<div class="row"><label>Disk bus<select id="f_disk_bus"><option value="virtio">VirtIO (fastest)</option><option value="sata">SATA (Windows inbox)</option><option value="scsi">SCSI (virtio-scsi)</option></select></label>
+<label>Network model<select id="f_nic_model"><option value="virtio">VirtIO (fastest)</option><option value="e1000e">Intel e1000e</option><option value="e1000">Intel e1000</option><option value="rtl8139">Realtek 8139</option><option value="vmxnet3">VMware vmxnet3</option></select></label></div>
 <div class="row"><label>Network<select id="f_net"><option value="nat">NAT (private address, port forwards)</option><option value="bridge">Bridge br0 (address from your router)</option>
 <option value="routed">Routed LAN IP (works on Wi-Fi)</option><option value="internal">Internal (VMs only)</option><option value="none">No network</option></select></label>
 <label id="ipRow" hidden>LAN IP for this VM<input id="f_ip" placeholder="192.168.1.150"></label></div>
-<p class="hint">Everything else (more disks and network cards, CPU type, passthrough, firewall, snapshots, XML) is in the VM's <b>Manage</b> page.</p>
+<details id="f_advanced" class="create-advanced"><summary>Advanced hardware</summary>
+<div class="row"><label>Guest type (hints and timers)<select id="f_guest"><option value="linux">Generic</option><option value="windows">Windows (any version)</option></select></label>
+<label>Clock<select id="f_clock"><option value="utc">UTC</option><option value="localtime">Local time</option></select></label></div>
+<div class="row"><label>Video<select id="f_video"><option value="">Auto (VirtIO preferred)</option><option value="virtio">VirtIO GPU</option><option value="vga">Standard VGA</option></select></label>
+<label>Sound<select id="f_sound"><option value="none">None</option><option value="ich9">Intel HDA (ich9)</option></select></label></div>
+<label class="check"><input type="checkbox" id="f_hyperv">Hyper-V enlightenments</label></details>
+<p class="hint">More disks, network cards, passthrough and other settings are available under <b>Manage</b>.</p>
 <div class="err" id="formErr" role="alert"></div>
 <div class="foot"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Create</button></div>
 </form></dialog>
@@ -676,38 +686,48 @@ $('cloneForm').onsubmit=async e=>{e.preventDefault();$('cloneGo').disabled=true;
  catch(err){$('cloneErr').textContent=err.message;}finally{$('cloneGo').disabled=false;}};
 
 /* ---- new VM ---- */
-function osMode(){return document.querySelector('input[name=os]:checked').value;}
-const touched=new Set();for(const id of ['f_cpus','f_memory','f_disk'])$(id).addEventListener('input',()=>touched.add(id));
-function showOs(){
- const win=osMode()==='windows',c=caps;
- $('f_firmware').value=win?'uefi':($('f_firmware').dataset.user||'bios');$('f_firmware').disabled=win;$('winHint').hidden=!win;
- if(win){const yes=(ok,t)=>(ok?'✓ ':'✗ ')+t;
-  $('winHint').textContent=[yes(c.uefi,'UEFI'),yes(c.secure_boot,'Secure Boot'),yes(c.tpm,'TPM 2.0'),'✓ SATA disk + Intel network (no driver disk needed)'].join(' · ')
-   +((!c.secure_boot||!c.tpm)?' — Windows 11 setup checks for Secure Boot and TPM; see the guide, or re-run the installer.':'');
-  if(!touched.has('f_cpus'))$('f_cpus').value=Math.min(4,c.cpus);if(!touched.has('f_memory'))$('f_memory').value=4096;if(!touched.has('f_disk'))$('f_disk').value=64;
-  if(!$('f_name').value)$('f_name').placeholder='windows-11';
- }else{if(!touched.has('f_memory')&&$('f_memory').value==='4096')$('f_memory').value=2048;if(!touched.has('f_disk')&&$('f_disk').value==='64')$('f_disk').value=20;$('f_name').placeholder='ubuntu-server';}
+function updateFirmware(){
+ const uefi=$('f_firmware').value==='uefi',secure=$('f_secure_boot'),tpm=$('f_tpm');
+ secure.disabled=!uefi||!caps.secure_boot;secure.checked=!secure.disabled;
+ tpm.disabled=!caps.tpm;if(tpm.disabled)tpm.checked=false;
+ const messages=[];
+ if(!caps.uefi)messages.push('UEFI unavailable (ovmf).');
+ else if(uefi&&!caps.secure_boot)messages.push('Secure Boot firmware unavailable (ovmf).');
+ if(!caps.tpm)messages.push('TPM unavailable (swtpm).');
+ $('firmwareHint').textContent=messages.length?messages.join(' ')+' Re-run the VM component of the installer.':'';
+ $('firmwareHint').hidden=!messages.length;
 }
-for(const r of document.querySelectorAll('input[name=os]'))r.onchange=showOs;
-$('f_firmware').addEventListener('change',()=>{$('f_firmware').dataset.user=$('f_firmware').value;});
-$('f_net').onchange=()=>{$('ipRow').hidden=$('f_net').value!=='routed';};
+$('f_firmware').addEventListener('change',updateFirmware);
+function updateCreateNetwork(){
+ $('ipRow').hidden=$('f_net').value!=='routed';
+ $('f_nic_model').disabled=$('f_net').value==='none';
+}
+$('f_net').onchange=updateCreateNetwork;
 function openEditor(){
- const c=caps;$('formErr').textContent='';
+ const c=caps;if(!c?.create_options){toast('Update the Core component with the installer to create VMs with this form.');return;}
+ $('formErr').textContent='';
  const list=storeList(c);
  $('f_storage').replaceChildren(...storeOpts(list,true));
  const firstDisk=list.find(x=>x.id!=='ram'&&x.available&&!x.iso_only);$('f_storage').value=firstDisk?firstDisk.id:'ram';
  $('f_iso').replaceChildren(el('option',null,'None'),...data.isos.map(i=>{const o=el('option',null,i.name+' · '+storeLabel(i.store,true));o.value=i.id;return o;}));$('f_iso').options[0].value='';
  $('f_cpus').max=c.cpus;$('f_firmware').querySelector('[value=uefi]').disabled=!c.uefi;
  $('f_name').value='';$('f_cpus').value=Math.min(2,c.cpus);$('f_memory').value=2048;$('f_disk').value=20;$('f_iso').value=data.isos[0]?.id||'';
- $('f_net').value='nat';$('f_net').querySelector('[value=bridge]').disabled=!c.bridge;$('ipRow').hidden=true;$('f_ip').value='';
- touched.clear();delete $('f_firmware').dataset.user;document.querySelector('input[name=os][value=linux]').checked=true;showOs();
+ $('f_net').value='nat';$('f_net').querySelector('[value=bridge]').disabled=!c.bridge;$('f_ip').value='';
+ $('f_firmware').value='bios';$('f_tpm').checked=false;
+ $('f_disk_bus').value='virtio';$('f_nic_model').value='virtio';$('f_guest').value='linux';
+ $('f_clock').value='utc';$('f_video').value='';$('f_sound').value='none';
+ $('f_hyperv').checked=false;$('f_hyperv').disabled=!c.kvm;$('f_advanced').open=false;
+ updateFirmware();updateCreateNetwork();
  $('editor').showModal();$('f_name').focus();
 }
 $('newVm').onclick=()=>openEditor();$('cancel').onclick=()=>$('editor').close();
 $('form').onsubmit=async e=>{
  e.preventDefault();$('formErr').textContent='';$('save').disabled=true;
  const body={name:$('f_name').value,storage:$('f_storage').value,cpus:+$('f_cpus').value,memory:+$('f_memory').value,disk_gb:+$('f_disk').value,
-  iso:$('f_iso').value,firmware:$('f_firmware').value,os:osMode(),network:$('f_net').value,ip:$('f_ip').value.trim()};
+  iso:$('f_iso').value,firmware:$('f_firmware').value,os:$('f_guest').value,network:$('f_net').value,ip:$('f_ip').value.trim(),
+  options:{secure_boot:!$('f_secure_boot').disabled&&$('f_secure_boot').checked,tpm:!$('f_tpm').disabled&&$('f_tpm').checked,
+   disk_bus:$('f_disk_bus').value,nic_model:$('f_nic_model').value,clock:$('f_clock').value,video:$('f_video').value,sound:$('f_sound').value,
+   hyperv:!$('f_hyperv').disabled&&$('f_hyperv').checked}};
  try{await api('POST','vms',body);$('editor').close();toast('Created '+body.name+'. Press Start, then use the console to install the OS.');await refresh();}
  catch(err){$('formErr').textContent=err.message;}finally{$('save').disabled=false;}
 };

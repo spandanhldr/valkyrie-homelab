@@ -466,6 +466,7 @@ func validStore(kind string) bool {
 func validISOStore(kind string) bool { return kind == "usb" || validStore(kind) }
 
 type Caps struct {
+	CreateOptions bool            `json:"create_options"` // unified VM creation form supported
 	KVM          bool            `json:"kvm"`
 	CPUVirt      bool            `json:"cpu_virt"`
 	IOMMU        bool            `json:"iommu"`
@@ -498,7 +499,7 @@ func kvmUsable() bool { return syscall.Access("/dev/kvm", 6) == nil }
 
 func (m *Manager) Capabilities() Caps {
 	list := m.StoreOptions()
-	c := Caps{KVM: kvmUsable(), CPUs: runtime.NumCPU(), Stores: map[string]bool{}, StoreList: list}
+	c := Caps{CreateOptions: true, KVM: kvmUsable(), CPUs: runtime.NumCPU(), Stores: map[string]bool{}, StoreList: list}
 	for _, o := range list {
 		c.Stores[o.ID] = o.Available && !o.ISOOnly
 	}
