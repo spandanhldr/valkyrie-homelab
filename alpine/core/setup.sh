@@ -81,7 +81,23 @@ fi
 (
     cd "$SRC/system-agent"
     export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=mod GOCACHE="$build/cache" GOPATH="$build/go"
-    go test ./...
+    say '--- Testing the system agent'
+    # go test separates its columns with tabs, which do not line up; print an aligned
+    # table instead. Failure details are printed unchanged and stop the install.
+    rc=0
+    go test ./... > "$build/test.log" 2>&1 || rc=$?
+    awk -F '\t' '
+        { st = $1; gsub(/ /, "", st) }
+        (st == "ok" || st == "?" || st == "FAIL") && NF >= 2 {
+            name = $2; sub(/^valkyrie\.local\/system-agent\//, "", name)
+            if (st == "ok") { mark = "ok  "; info = $3; if ($4 != "") info = info " " $4 }
+            else if (st == "?") { mark = "    "; info = "no tests" }
+            else { mark = "FAIL"; info = ($3 == "" ? "" : $3) }
+            printf "  %s  %-30s %s\n", mark, name, info
+            next
+        }
+        { print "  " $0 }' "$build/test.log"
+    [ "$rc" -eq 0 ] || die "The system agent's tests failed (details above); nothing was installed."
     go build -trimpath -ldflags='-s -w' -o "$build/agent" ./cmd/valkyrie-agent
 )
 
