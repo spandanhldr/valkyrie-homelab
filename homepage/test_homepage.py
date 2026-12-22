@@ -211,11 +211,20 @@ class HomepageTests(unittest.TestCase):
         self.assertIn('grid-template-rows:subgrid',compose)
         self.assertIn('.field-control{grid-row:2}',compose)
         self.assertIn('.field-note{grid-row:3}',compose)
-        self.assertIn("note.classList.add('field-note')",compose)
+        self.assertIn("notes=mk('span','field-note')",compose)
+        self.assertIn("input,notes);return l",compose)
+        self.assertIn("#dkSetup .hint{color:var(--muted);font-size:11.5px;margin:0}",compose)
+        self.assertIn(".field-note{display:flex;flex-direction:column;gap:4px",compose)
+        self.assertIn(".path-hint,.msg,.validation):not(:empty){display:block;margin:4px 0 0}",compose)
+        self.assertNotIn("#dockerView .hint{font-size:12px;color:var(--muted);margin:-",compose)
         containers=(base/'containers.html').read_text()
         self.assertIn('grid-template-rows:subgrid',containers)
         self.assertIn('.check-line{grid-row:2}',containers)
         self.assertIn('height:32px;min-height:32px',containers)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js required for simulated Compose form tests")
+    def test_compose_form_validation_controller(self):
+        subprocess.run(["node", "--test", str(Path(__file__).parent/'test_docker_form_ui.js')], check=True, timeout=30)
 
     def test_saved_projects(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
@@ -403,3 +412,4 @@ class GpuCardTests(unittest.TestCase):
     def test_gpu_card_hidden_until_data(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         self.assertIn(b'id="gpuCard" hidden',page)
+

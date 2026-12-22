@@ -6,7 +6,9 @@
 #dockerView input:not([type=checkbox]),#dockerView select{width:100%;min-width:0;color:#e7edf7}
 #dockerView .check{flex-direction:row;align-items:flex-start;gap:8px;color:#d6e2f0;font-size:13px}
 #dockerView .check input{width:15px;height:15px;min-height:0;min-width:0;margin:2px 0 0;flex:none;padding:0;accent-color:var(--accent)}
-#dockerView .hint{font-size:12px;color:var(--muted);margin:-6px 0 12px}
+#dockerView .hint{font-size:12px;color:var(--muted)}
+#dkForm>label:has(+ .hint:not([hidden])){margin-bottom:6px}
+#dkForm>.hint{margin:0 0 12px}
 #dockerView .drop{border:1px dashed #36506d;border-radius:10px;padding:14px;display:flex;gap:10px;align-items:center;justify-content:flex-start;cursor:pointer;color:#d6e2f0;font-size:13px}
 #dockerView .drop:hover,#dockerView .drop.over{border-color:var(--accent);background:#132233}#dockerView .drop input{display:none}
 #dockerView details{margin:4px 0 12px;color:var(--muted)}#dockerView summary{cursor:pointer;font-size:12px}
@@ -58,7 +60,13 @@ dialog#dkSetup{width:min(1040px,calc(100vw - 24px))}
 #dkSetup table{width:100%;border-collapse:collapse;font-size:12.5px}#dkSetup td,#dkSetup th{padding:4px 6px 4px 0;text-align:left;vertical-align:top;border:0}#dkSetup td.ro{padding-top:12px}#dkSetup th{font-size:11px;color:var(--muted);font-weight:600}
 #dkSetup td.x{width:34px}#dkSetup td.x button{height:32px;min-height:32px;width:30px;padding:0;color:#ffb28b;border-color:#5a3328}
 #dkSetup td.ro{width:60px;text-align:center}#dkSetup td.ro input{width:15px;height:15px;min-height:0;accent-color:var(--accent)}
-#dkSetup .warn{color:#f4c775;font-size:11.5px}#dkSetup .bad{color:#ffb28b;font-size:11.5px}#dkSetup .hint{color:var(--muted);font-size:11.5px}
+#dkSetup .warn{color:#f4c775;font-size:11.5px}#dkSetup .bad{color:#ffb28b;font-size:11.5px}#dkSetup .hint{color:var(--muted);font-size:11.5px;margin:0}
+#dkSetup .field-note{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+#dkSetup .field-note:empty,#dkSetup td>.msg:empty,#dkSetup td>.path-hint:empty{display:none}
+#dkSetup :is(.hint,.warn,.bad,.msg){line-height:1.4;overflow-wrap:anywhere}
+#dkSetup td>:is(input:not([type=checkbox]):not([type=radio]),select){display:block}
+#dkSetup td>:is(.path-hint,.msg,.validation):not(:empty){display:block;margin:4px 0 0}
+#dkSetup h4+.hint{margin-top:4px}
 #dkSetup .fixed{font:12px ui-monospace,monospace;color:#b8c7d8}
 #dkSetup textarea.args{width:100%;min-height:52px;resize:vertical;background:#0b121c;color:#e7edf7;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:12px/1.5 ui-monospace,monospace}
 #dkSetup .adv{display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:10px}
@@ -236,7 +244,15 @@ $('dkSetupForm').onsubmit=e=>{e.preventDefault();
 const scal=n=>Y.isScalar(n)?n.value:n;
 function setVal(map,key,v){const n=map.get(key,true);if(v===''||v==null){map.delete(key);}else if(Y.isScalar(n)){n.value=v;}else{map.set(key,v);}dirty=true;}
 function seqOf(svc,key){let q=svc.get(key,true);if(!Y.isSeq(q)&&!(key==='environment'&&Y.isMap(q))){q=doc.createNode([]);svc.set(key,q);}return q;}
-function field(label,input,note){const l=mk('label');input.classList.add('field-control');l.append(mk('span','field-title',label),input);if(note){note.classList.add('field-note');l.append(note);}return l;}
+function field(label,input,note){const l=mk('label'),notes=mk('span','field-note');input.classList.add('field-control');if(note)notes.append(note);l.append(mk('span','field-title',label),input,notes);return l;}
+// Keep help and validation together in the third track (or below a table input).
+function fieldValidation(input,why){
+  const parent=input.parentElement,target=parent.querySelector(':scope > .field-note')||parent;
+  let m=target.querySelector(':scope > .validation');
+  if(why){if(!m){m=mk('span','bad validation');target.append(m);}m.textContent=why;input.setAttribute('aria-invalid','true');}
+  else{if(m)m.remove();input.removeAttribute('aria-invalid');}
+  input.classList.toggle('badin',!!why);
+}
 function textIn(v,ph,on,list){const i=document.createElement('input');i.value=v??'';if(ph)i.placeholder=ph;if(list)i.setAttribute('list',list);i.spellcheck=false;i.oninput=()=>on(i.value.trim(),i);return i;}
 function parsePort(v){
   if(typeof v==='number')return {ctr:String(v),host:'',ip:'',proto:''};
@@ -288,7 +304,7 @@ function rowsVolumes(name,svc){
   if(!items.length)box.append(mk('p','hint','No folders: data stays inside the container and is lost when it is recreated.'));else box.append(t);
   add.onclick=()=>{seqOf(svc,'volumes').items.push(doc.createNode('./'+name+'-data:/data'));dirty=true;renderForm();};
   return box;}
-function hintPath(td,v){let h=td.querySelector('.hint');if(!h){h=mk('div','hint');td.append(h);}
+function hintPath(td,v){let h=td.querySelector('.path-hint');if(!h){h=mk('div','hint path-hint');td.append(h);}
   const base=projectFolder();h.textContent=v.startsWith('./')&&base?'→ '+base+v.slice(1):v.startsWith('/run/')||v.startsWith('/tmp/')?'In RAM: gone after a reboot.':'';}
 function rowsEnv(name,svc){return rowsKV(svc,'environment','Variables','+ Add variable',true);}
 // Name/value rows for a map (KEY: value) or a list ("KEY=value"), kept in the file's form.
@@ -474,19 +490,19 @@ function check(){
     const u=used.find(x=>x.port===+v&&x.proto===i.dataset.proto&&!(x.project&&x.project===project));
     if(u){msg.className='msg warn';msg.textContent='Already in use'+(u.by?' by '+u.by:' on the server');warns++;}}
   const names={};
-  for(const i of document.querySelectorAll('#dkSetupBody input[data-cname]')){const v=i.value.trim();let m=i.parentElement.querySelector('.bad,.warn.cn');if(m)m.remove();
+  for(const i of document.querySelectorAll('#dkSetupBody input[data-cname]')){const v=i.value.trim();
     let why='';if(v){if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/.test(v))why='Letters, digits, _ . - (at least 2), or empty';
       else if(names[v])why='Also used by service '+names[v]+': each container needs its own name';
       else{const u=usedNames.find(x=>x.name===v&&x.project!==project);if(u)why='A container with this name already exists'+(u.project?' (project '+u.project+')':'');}
       names[v]=i.dataset.cname;}
-    i.classList.toggle('badin',!!why);if(why){i.parentElement.append(mk('div','bad',why));problems++;}}
+    fieldValidation(i,why);if(why)problems++;}
   const FMT={mem:[/^\d+(\.\d+)?\s*[bkmgBKMG]?[bB]?$/,'A size like 512m or 2g'],cpus:[/^\d+(\.\d+)?$/,'A number like 1.5'],num:[/^\d+$/,'A whole number'],subnet:[/^[\d.]+\/\d{1,2}$|^[\da-fA-F:]+\/\d{1,3}$/,'Like 172.30.0.0/16']};
   for(const i of document.querySelectorAll('#dkSetupBody input[data-fmt]')){const v=i.value.trim(),[re,msg]=FMT[i.dataset.fmt],ok=!v||re.test(v);
-    let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad',msg);i.parentElement.append(m);}if(ok&&m)m.remove();i.classList.toggle('badin',!ok);if(!ok)problems++;}
-  for(const i of document.querySelectorAll('#dkSetupBody input[data-cpath]')){const ok=/^\/./.test(i.value.trim());i.classList.toggle('badin',!ok);
-    let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Absolute path, e.g. /data');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
+    fieldValidation(i,ok?'':msg);if(!ok)problems++;}
+  for(const i of document.querySelectorAll('#dkSetupBody input[data-cpath]')){const ok=/^\/./.test(i.value.trim());
+    fieldValidation(i,ok?'':'Absolute path, e.g. /data');if(!ok)problems++;}
   for(const i of document.querySelectorAll('#dkSetupBody input[data-env]')){const ok=/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(i.value.trim());
-    let m=i.parentElement.querySelector('.bad');if(!ok&&!m){m=mk('div','bad','Letters, digits and _');i.parentElement.append(m);}if(ok&&m)m.remove();if(!ok)problems++;}
+    fieldValidation(i,ok?'':'Letters, digits and _');if(!ok)problems++;}
   const sum=document.querySelector('#dkSetupBody .summary');
   if(sum&&cleaned.length&&!problems&&!warns){sum.hidden=false;sum.textContent='Cleaned up for Docker Compose: removed '+cleaned.join(', ')+'.';return;}
   if(sum){sum.hidden=!problems&&!warns;sum.textContent=problems?problems+' field'+(problems>1?'s need':' needs')+' fixing.':warns?warns+' port'+(warns>1?'s are':' is')+' already in use: the install fails unless the other service stops first. Change the host port to install both.':'';}}
@@ -563,3 +579,4 @@ window.dockerView={open(){loadStorage();poll();loadSaved();}};
 })();
 </script>
 </section>
+
