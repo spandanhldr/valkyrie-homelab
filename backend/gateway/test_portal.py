@@ -17,7 +17,7 @@ P = portal.PREFIX
 
 class GatewayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.seen, self.page_headers = [], []
+        self.seen, self.page_headers, self.api_transports = [], [], []
 
         async def fake_home(req):
             self.page_headers.append(dict(req.headers))
@@ -28,6 +28,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             return web.Response(status=404)
 
         async def fake_api(req):
+            self.api_transports.append(req.transport)
             if req.headers.get("Upgrade", "").lower() == "websocket":
                 ws = web.WebSocketResponse(protocols=("binary",))
                 await ws.prepare(req)
@@ -40,6 +41,11 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             self.seen.append((req.method, req.path_qs, dict(req.headers), body))
             if req.path == "/internal/verify":
                 return web.json_response({"ok": body == b"test-password"})
+            if req.path == "/v1/interrupted":
+                # The upstream may have processed a mutation before losing
+                # its connection. The proxy must not blindly send it again.
+                req.transport.close()
+                return web.Response()
             if req.path == "/v1/big":
                 resp = web.StreamResponse(headers={"Content-Type": "application/octet-stream",
                                                    "Content-Disposition": "attachment", "Set-Cookie": "x=1"})
@@ -61,7 +67,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.gateway.api_base = str(self.apisrv.make_url("/")).rstrip("/")
         self.server = TestServer(self.gateway.app())
         # The sandbox forbids AF_UNIX here; production always uses the private socket.
-        with patch("portal.aiohttp.UnixConnector", side_effect=lambda **kw: TCPConnector()):
+        with patch("portal.aiohttp.UnixConnector", side_effect=lambda path, **kw: TCPConnector(**kw)):
             await self.server.start_server()
         self.client = ClientSession()
 
@@ -165,6 +171,21 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.seen[-1][1], "/v1/files/download?ticket=abc")
         await self.status(401, P + "api/v1/files/download?ticket=abc")
         await self.status(401, P + "api/v1/files/list", cookie=cookie)
+
+    async def test_api_uses_fresh_connections_and_does_not_retry_mutations(self):
+        cookie, proof = await self.login()
+        await self.status(200, P + "api/v1/overview", cookie=cookie, proof=proof)
+        await self.status(201, P + "api/v1/vms/civm/stop", "POST",
+                          cookie=cookie, proof=proof, origin=portal.ORIGIN, json={})
+        # No idle transport from the earlier response can be reused at the
+        # upstream keep-alive expiry boundary.
+        self.assertEqual(len(self.api_transports), 3)
+        self.assertEqual(len(set(self.api_transports)), 3)
+        await self.status(503, P + "api/v1/interrupted", "POST",
+                          cookie=cookie, proof=proof, origin=portal.ORIGIN, json={})
+        self.assertEqual(sum(path == "/v1/interrupted" for _, path, _, _ in self.seen), 1)
+        # An interrupted operation does not invalidate the browser session.
+        await self.status(200, P + "api/v1/overview", cookie=cookie, proof=proof)
 
     async def test_websockets(self):
         cookie, proof = await self.login()

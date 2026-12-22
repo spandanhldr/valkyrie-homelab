@@ -137,8 +137,12 @@ class Gateway:
         self.http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, connect=3),
                                           cookie_jar=aiohttp.DummyCookieJar(), trust_env=False)
         # Uploads and downloads can be large and slow: no total limit, but a read deadline.
+        # The loopback Unix socket is cheap to connect to. Do not pool idle API
+        # connections: Uvicorn can close one as its keep-alive expires (e.g. after
+        # a five-second poll interval). Reusing that socket races the close and
+        # can lose a POST. Never retry a mutation whose outcome is unknown.
         self.api = aiohttp.ClientSession(
-            connector=aiohttp.UnixConnector(path=self.api_socket),
+            connector=aiohttp.UnixConnector(path=self.api_socket, force_close=True),
             timeout=aiohttp.ClientTimeout(total=None, connect=3, sock_read=600),
             cookie_jar=aiohttp.DummyCookieJar(), trust_env=False, auto_decompress=False)
         task = asyncio.create_task(self.reap())
