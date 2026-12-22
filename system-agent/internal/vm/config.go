@@ -44,7 +44,6 @@ type Paths struct {
 	Disks     storage.Finder // data disks mounted under /mnt
 	NoVNC     string
 	Mounts    string
-	LANIPFile string
 	SWTPM     string // libvirt's TPM state folder (per-VM links into the VM folders)
 	USB       string // the boot USB (/media/usb): ISOs only
 	Owner     uint32
@@ -52,7 +51,7 @@ type Paths struct {
 
 func DefaultPaths() Paths {
 	return Paths{Run: "/run/valkyrie-vms", Disks: storage.Default(), NoVNC: "/usr/share/novnc", Mounts: "/proc/mounts",
-		LANIPFile: "/etc/valkyrie-install/ip", SWTPM: "/var/lib/libvirt/swtpm", USB: "/media/usb"}
+		SWTPM: "/var/lib/libvirt/swtpm", USB: "/media/usb"}
 }
 
 func (p Paths) Sockets() string  { return filepath.Join(p.Run, "sock") }
@@ -704,3 +703,4 @@ func (m *Manager) isoRef(path string) string {
 	}
 	return "file:" + path
 }
+

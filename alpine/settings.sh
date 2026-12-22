@@ -1,11 +1,11 @@
 # Valkyrie: this server's settings for the component scripts. Sourced, never run.
 #
-# install.sh exports VALKYRIE_HOSTNAME, VALKYRIE_ADMIN and VALKYRIE_IP;
+# install.sh exports VALKYRIE_HOSTNAME and VALKYRIE_ADMIN;
 # when a script runs on its own they come from /etc/valkyrie/valkyrie.conf (written by
 # install.sh). Nothing about a particular server is written into the scripts themselves.
 #
-# After sourcing, call: need_settings host admin ip   (only the ones the script uses)
-# It sets HOST, ADMIN, IP, FQDN (<host>.local) and ARCHIVE (the lbu archive).
+# After sourcing, call: need_settings host admin   (only the ones the script uses)
+# It sets HOST, ADMIN, FQDN (<host>.local) and ARCHIVE (the lbu archive).
 
 VALKYRIE_CONF=${VALKYRIE_CONF:-/etc/valkyrie/valkyrie.conf}
 
@@ -16,7 +16,6 @@ _valkyrie_conf() { # value of KEY=value in the settings file; the file is never 
 
 : "${VALKYRIE_HOSTNAME:=$(_valkyrie_conf VALKYRIE_HOSTNAME)}"
 : "${VALKYRIE_ADMIN:=$(_valkyrie_conf VALKYRIE_ADMIN)}"
-: "${VALKYRIE_IP:=$(_valkyrie_conf VALKYRIE_IP)}"
 
 _valkyrie_missing() {
     printf '✗ Setting %s is missing or invalid (value: "%s").\n' "$1" "$2" >&2
@@ -31,14 +30,13 @@ need_settings() {
                       || _valkyrie_missing VALKYRIE_HOSTNAME "$VALKYRIE_HOSTNAME" ;;
             admin) { printf '%s' "$VALKYRIE_ADMIN" | grep -Eqx '[a-z_][a-z0-9_-]{0,31}' && [ "$VALKYRIE_ADMIN" != root ]; } \
                       || _valkyrie_missing VALKYRIE_ADMIN "$VALKYRIE_ADMIN" ;;
-            ip) printf '%s' "$VALKYRIE_IP" | grep -Eqx '((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' \
-                      || _valkyrie_missing VALKYRIE_IP "$VALKYRIE_IP" ;;
         esac
     done
     # shellcheck disable=SC2034  # used by the scripts that source this file
-    HOST=$VALKYRIE_HOSTNAME ADMIN=$VALKYRIE_ADMIN IP=$VALKYRIE_IP
+    HOST=$VALKYRIE_HOSTNAME ADMIN=$VALKYRIE_ADMIN
     # shellcheck disable=SC2034
     FQDN=$HOST.local
     # shellcheck disable=SC2034
     ARCHIVE=/media/usb/$HOST.apkovl.tar.gz
 }
+

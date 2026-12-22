@@ -618,6 +618,7 @@ func main() {
 	a.Updates.Load()
 	go a.Updates.Run(ctx)
 	a.Migrate.Recover() // before restores: removes the partial copy of an interrupted migration
+	go a.Shares.WatchNetwork(ctx, func() bool { return a.Migrate.Busy() != "" })
 	go a.Compose.RestoreAll()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})
@@ -663,3 +664,4 @@ func systemStopping() bool {
 	level := strings.TrimSpace(string(b))
 	return level == "shutdown" || level == "reboot" || level == "single"
 }
+

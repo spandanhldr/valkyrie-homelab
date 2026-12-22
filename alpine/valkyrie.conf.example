@@ -16,8 +16,8 @@ VALKYRIE_HOSTNAME=valkyrie
 # terminal and power controls with its Alpine password. Home must be /home/<user>.
 VALKYRIE_ADMIN=admin
 
-# The server's LAN IPv4 address. Reserve it for this server in your router (DHCP reservation).
-VALKYRIE_IP=192.168.1.100
+# LAN IPv4 is detected at runtime. A DHCP reservation in the router is optional.
+# Older VALKYRIE_IP answers are ignored; no address is saved by the installer.
 
 # Any of: base docker core homepage console vm shares (installed in that order).
 # core, homepage and console need the sibling backend/, homepage/ and system-agent/ folders next to alpine/.
@@ -27,4 +27,5 @@ VALKYRIE_COMPONENTS="base docker core homepage console vm shares"
 # vm component: add IOMMU kernel options to the boot USB (needed later for PCI passthrough).
 # ask = prompt in a terminal (unattended installs treat it as no), yes, or no.
 VALKYRIE_IOMMU=ask
+
 

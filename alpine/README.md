@@ -16,7 +16,7 @@ With the files already on the server (Step 1), the same installer starts with:
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
-The installer opens full-screen menus (a text user interface in the SSH window), asks for this server's hostname, admin user and IP, checks the machine, shows the components (Docker, the core services, the dashboard, the HTTPS console, virtual machines, file sharing), shows a plan, and then sets up the ones you keep ticked. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
+The installer opens full-screen menus (a text user interface in the SSH window), asks for this server's hostname and admin user (LAN IPv4 is automatic), checks the machine, shows the components (Docker, the core services, the dashboard, the HTTPS console, virtual machines, file sharing), shows a plan, and then sets up the ones you keep ticked. Everything is saved to the boot USB, so it survives reboots even though Alpine runs from RAM.
 
 Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the browser calls the **Backend API** (FastAPI, unprivileged user `valapi`); the API asks the **system agent** (Go, root) over a private Unix socket to do the few explicitly permitted host operations; the agent works on **Alpine Linux** (Docker, hardware, OS). The only LAN ports are SSH (22), HTTPS (443, with 80 redirecting) and, with the `shares` component and at least one share, SMB (445).
 
@@ -39,7 +39,7 @@ Finish [guide 01 · Install Alpine Linux in diskless mode](../docs/01-alpine-ins
 1. Boot the **Alpine Linux Extended (x86_64)** USB.
 2. Run `setup-alpine` and answer: your hostname (for example `valkyrie`), DHCP networking, a root password, **create an admin user** (for example `admin`), `openssh`, disk **`none`**, configuration storage **`usb`**, APK cache **`/media/usb/cache`**.
 3. Run `lbu commit` and reboot once to prove the settings survive.
-4. In your router, **reserve a fixed LAN IP** for the server (DHCP reservation), then reboot so it gets it.
+4. Find the current address in your router's DHCP client list or run `ip -4 addr show` on the server. A router DHCP reservation is optional, not required.
 
 Check from your PC that `ssh <admin>@<server-ip>` works. The installer verifies all of this again and tells you exactly what to fix if something is missing.
 
@@ -47,9 +47,10 @@ Check from your PC that `ssh <admin>@<server-ip>` works. The installer verifies 
 | --- | --- | --- |
 | Hostname | `valkyrie` | Must match the name chosen in `setup-alpine` (default = current name) |
 | Admin user | `admin` | The user created in `setup-alpine`; its Alpine password logs in to the dashboard |
-| LAN IP | `192.168.1.100` | The address reserved in your router (default = current address) |
 
 The examples are the example server's values. Use your own; nothing in this folder needs editing by hand.
+
+Once base is installed, use `https://<hostname>.local/` and `ssh <admin>@<hostname>.local` on the same LAN. If upgrading an older IP-bound installation, select **core** and **console** over SSH. The old `VALKYRIE_IP` answer is ignored, the old IP file is retired, and the existing certificate and data are kept. IP changes can briefly interrupt a live connection; reconnect using the same hostname.
 
 ## Step 1 · Copy the installation source to the server (without get.sh)
 
@@ -99,8 +100,8 @@ The installer uses menus. The first run adds Alpine's small `dialog` package for
 What happens:
 
 1. **Main menu**: *Install or update components*, *Show what is installed and running* (components and services), or *Show the last installation log*.
-2. **This server**: hostname, admin user and LAN IP in one form, with the current values filled in.
-3. **Pre-flight checks** (shown on the plan screen): Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user, LAN IP. A failed check opens a window that explains the fix, then the installer stops.
+2. **This server**: hostname and admin user in one form. The current IPv4 appears in the plan but is never saved as a setting.
+3. **Pre-flight checks** (shown on the plan screen): Alpine, RAM root filesystem, boot USB at `/media/usb`, saved configuration `<hostname>.apkovl.tar.gz`, admin user and current LAN IPv4 (informational). A failed required check opens a window that explains the fix, then the installer stops.
 4. **Components**: a checklist. New components are ticked; untick any you do not want. Installed `core`, `homepage`, `console`, `vm` and `shares` appear as *update* lines (unticked); `base` and `docker` are listed as already installed and kept. If a ticked component needs another one, it says which.
 5. **Two questions only when they apply**: replacing the old services (servers from before the system agent), and whether to turn on IOMMU for VM passthrough (default: leave off).
 6. **Ready to install**: the plan and the check results. Choose **Install**.
@@ -191,13 +192,13 @@ The dashboard and console are for your **local network only**. Do not forward th
 | `vm/` | QEMU/KVM host packages, VT-x/IOMMU checks and the Ethernet bridge helper. Guide: [vm/README.md](vm/README.md). |
 | `shares/` | Samba for SMB file sharing. Guide: [docs/08-file-sharing.md](../docs/08-file-sharing.md). |
 
-Nothing in this repository is specific to one server. This server's hostname, admin user and LAN IP are kept in one file, `/etc/valkyrie/valkyrie.conf` (written by the installer before any component runs, saved on the boot USB), and every part reads them from there:
+Nothing in this repository is specific to one server. This server's hostname and admin user are kept in one file, `/etc/valkyrie/valkyrie.conf` (written by the installer before any component runs, saved on the boot USB), and every part reads them from there:
 
 | Part | Reads the values from |
 | --- | --- |
 | Component scripts (`core/`, `console/`, `homepage/`, `vm/`, `shares/`) | [settings.sh](settings.sh): environment set by `install.sh`, otherwise `/etc/valkyrie/valkyrie.conf`. A missing or invalid value stops the script with a message. |
 | System agent service | `/etc/conf.d/valkyrie-agent` (`VALKYRIE_ADMIN`), written by `core/setup.sh`. |
-| nginx | `/etc/valkyrie-https/nginx.conf`, made from the template `console/https-nginx.conf` (`@IP@`, `@FQDN@`, `@LAN@`). |
+| nginx | `/etc/valkyrie-https/nginx.conf.template` keeps the hostname; the HTTPS supervisor generates `/run/valkyrie-https/nginx.conf` with the live IPv4 and subnet. |
 | Sign-in gateway | `/etc/valkyrie/valkyrie.conf` at start (hostname and admin account). |
 | Password check | The agent passes the admin account to `/etc/valkyrie-install/auth.py`. |
 | Dashboard pages (Django) | The machine's hostname. |
@@ -213,7 +214,7 @@ Nothing in this repository is specific to one server. This server's hostname, ad
 | `No FAT boot USB mounted at /media/usb` | Boot from the Alpine USB. Check with `mount \| grep /media/usb`. |
 | `The boot USB has no saved configuration` | `doas setup-lbu` (choose `usb`), `doas setup-apkcache` (choose `/media/usb/cache`), `doas lbu commit`. |
 | `This server's hostname is 'x', not 'y'` | Accept the current hostname, or change it as shown, reboot, and re-run. |
-| `No network interface has the address …` | Create the DHCP reservation in your router and reboot, or enter the address the server actually has. |
+| Old install: `No network interface has the address …` or dashboard refuses connections after DHCP changes | Connect over SSH using the current IP (find it in the router), run the latest installer and select **core** and **console**. No IP field or reservation is required. Check `doas cat /run/valkyrie-https/active` and `doas rc-service avahi-daemon status`. |
 | `No community repository` | `doas setup-apkrepos -c`, then re-run. |
 | WinSCP: *Cannot initialize SFTP protocol* | Run the installer's `base` component (or `doas apk add openssh-sftp-server && doas lbu commit`). If the installer warned about a missing `Subsystem sftp` line, add `Subsystem sftp /usr/lib/ssh/sftp-server` to `/etc/ssh/sshd_config`, then `doas rc-service sshd restart` and `doas lbu commit`. Meanwhile use protocol **SCP**. |
 | `The new dashboard failed its health check` | The previous release keeps running. Read `doas tail -n 40 /var/log/valkyrie-home.log`, fix `homepage/`, and run the installer again. |
@@ -222,3 +223,4 @@ Nothing in this repository is specific to one server. This server's hostname, ad
 | A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-agent.log`, `/var/log/valkyrie-api.log`, `/var/log/valkyrie-home.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
 
 More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-operations.md).
+

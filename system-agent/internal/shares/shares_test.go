@@ -3,10 +3,13 @@ package shares
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"valkyrie.local/system-agent/internal/lan"
 )
 
 type fake struct {
@@ -72,7 +75,7 @@ func setup(t *testing.T) (*Manager, *fake, string) {
 	home := filepath.Join(d, "home", "admin")
 	os.MkdirAll(home, 0o755)
 	m := &Manager{Admin: "nobody-admin", StateFile: filepath.Join(d, "state", "shares.json"), Conf: filepath.Join(d, "smb.conf"),
-		GroupFile: f.group, IPFile: filepath.Join(d, "ip"), Roots: []string{filepath.Join(d, "mnt"), home}, Run: f.run,
+		GroupFile: f.group, LAN: func() (*lan.Uplink, error) { return nil, errors.New("no LAN") }, Roots: []string{filepath.Join(d, "mnt"), home}, Run: f.run,
 		LookPath: func(n string) (string, error) {
 			if n == "lbu" {
 				return "", errors.New("no lbu")
@@ -131,7 +134,7 @@ func TestUsersAndShares(t *testing.T) {
 	conf, _ := os.ReadFile(m.Conf)
 	for _, want := range []string{"[media]", "path = " + media, "valid users = alice bob", "write list = alice", "read only = yes",
 		"force user = nobody-admin", "guest ok = no", "disable netbios = yes", "smb ports = 445", "follow symlinks = no",
-		"map to guest = Never", "restrict anonymous = 2", "hosts allow = 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.1"} {
+		"map to guest = Never", "restrict anonymous = 2", "hosts allow = 127.0.0.1"} {
 		if !strings.Contains(string(conf), want) {
 			t.Errorf("smb.conf lacks %q", want)
 		}
@@ -243,5 +246,38 @@ func TestNotInstalled(t *testing.T) {
 	}
 	if st := m.Status(context.Background()); st.Installed || len(st.Shares) != 0 {
 		t.Fatalf("%+v", st)
+	}
+}
+
+
+
+func TestRefreshNetwork(t *testing.T) {
+	m, f, _ := setup(t)
+	ctx := context.Background()
+	if err := os.WriteFile(m.Conf, []byte(m.Render(nil)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.LAN = func() (*lan.Uplink, error) {
+		_, subnet, _ := net.ParseCIDR("192.168.29.0/24")
+		return &lan.Uplink{Net: subnet}, nil
+	}
+	if err := m.RefreshNetwork(ctx); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(m.Conf)
+	if !strings.Contains(string(b), "hosts allow = 192.168.29.0/24 127.0.0.1") {
+		t.Fatal(string(b))
+	}
+	n := len(f.calls)
+	if err := m.RefreshNetwork(ctx); err != nil || len(f.calls) != n {
+		t.Fatal("unchanged network should not reload", err)
+	}
+	m.LAN = func() (*lan.Uplink, error) { return nil, errors.New("no LAN") }
+	if err := m.RefreshNetwork(ctx); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(m.Conf)
+	if !strings.Contains(string(b), "hosts allow = 127.0.0.1\n") || strings.Contains(string(b), "192.168.29") {
+		t.Fatal(string(b))
 	}
 }

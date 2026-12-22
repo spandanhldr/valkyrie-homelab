@@ -83,7 +83,7 @@ Each share card shows its addresses with a **Copy** button. With the hostname `v
 | Linux | File manager address bar: `smb://valkyrie.local/media`, or `smbclient //valkyrie.local/media -U family`. |
 | Android / iOS | Any SMB-capable file app (iOS Files → **Connect to Server**) with `smb://valkyrie.local/media`. |
 
-Sign in with the **share user** and its share password, not your admin account. If `.local` names do not resolve on a device, use the IP instead: `\\192.168.1.100\media`.
+Sign in with the **share user** and its share password, not your admin account. If `.local` names do not resolve on a device, use the current IP from your router instead (for example `\\192.168.1.100\media`).
 
 Check from a Linux machine on the LAN:
 
@@ -101,7 +101,7 @@ smbclient //valkyrie.local/media -U family -c 'ls'          # lists the folder
 
 | Rule | Why |
 | --- | --- |
-| Only your LAN may connect | `hosts allow` is the server's own `/24` (from the installer's IP) plus `127.0.0.1`; everything else is refused. Never forward port 445 from the Internet. |
+| Only your LAN may connect | `hosts allow` is the server's current LAN subnet plus `127.0.0.1`. The agent refreshes the managed Samba ACL when the subnet changes; with no LAN address it allows localhost only. Never forward port 445 from the Internet. |
 | SMB 2.1 or newer only, port 445 only | SMB1 and NetBIOS (137–139) are off. |
 | Links are not followed | `follow symlinks = no`, `wide links = no`: a share cannot reach outside its folder. A symlinked share folder is refused. |
 | Files belong to your admin user | Every share uses `force user` = your admin user, so files written over the network stay yours in Files and over SSH. Share users still only get the access you chose. |
@@ -130,3 +130,4 @@ Do not edit `/etc/samba/smb.conf` by hand: the agent rewrites it on every change
 | A device outside your LAN subnet cannot connect | By design. Connect it to the home network (or a VPN that gives it a LAN address). |
 | Samba state | `doas rc-service samba status`, `doas smbstatus`, `doas testparm -s` (shows the generated config), log `/var/log/samba/`. |
 | Shares are gone after a reboot | The agent saves with `lbu commit`. Check `doas lbu status` is empty and that `/etc/valkyrie-shares` and `/var/lib/samba/private` are in `doas lbu include -l` or under `/etc`. |
+

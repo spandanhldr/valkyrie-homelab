@@ -1,15 +1,19 @@
 #!/sbin/openrc-run
 description="Valkyrie authenticated HTTPS dashboard gateway"
-command=/usr/sbin/nginx
-command_args="-c /etc/valkyrie-https/nginx.conf"
+command=/usr/bin/python3
+command_args="-IB /etc/valkyrie-https/https-run.py"
 command_background=yes
 pidfile=/run/valkyrie-https.pid
 error_log=/var/log/valkyrie-https.log
+output_log=/var/log/valkyrie-https.log
+retry="TERM/40/KILL/5"
 depend() {
-    need networking valkyrie-portal
+    need networking valkyrie-portal avahi-daemon
     after valkyrie-agent valkyrie-api
 }
 start_pre() {
     checkpath --directory --mode 0755 --owner root:root /run/valkyrie-https || return 1
-    "$command" -t -c /etc/valkyrie-https/nginx.conf
+    checkpath --file --mode 0600 --owner root:root "$error_log" || return 1
+    rm -f /run/valkyrie-https/active
 }
+

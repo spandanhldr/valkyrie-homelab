@@ -27,7 +27,7 @@ It needs `base` and `docker`, and the sibling folders `backend/` and `system-age
 
 1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
 2. Creates the system accounts `valapi` (only in its own group, never in `docker`) and `valhome`.
-3. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and writes the LAN address to `/etc/valkyrie-install/ip`.
+3. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and removes the obsolete saved IP file. The agent detects the active LAN IPv4/subnet directly rather than storing a lease. VM NAT forwards and managed Samba ACLs follow changes at runtime.
 4. Builds the agent from the copied source with Go (installed temporarily, removed afterwards), without downloads, after running its tests.
 5. Stops the services it replaces (see below), installs `/etc/valkyrie-agent/agent` and the API in `/etc/valkyrie-api/`, and starts `valkyrie-agent` and `valkyrie-api`.
 6. Checks that the API answers and the agent is reachable. **If not, it restarts the old services and saves nothing.**
@@ -103,3 +103,4 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 ## For developers
 
 The installer never builds or runs anything from the homepage release branch: the agent and API come only from the folders you copy and install over SSH. [source-layout.sh](source-layout.sh) checks and stages the source files (no caches, tests or credentials); [test-source-layout.sh](test-source-layout.sh) tests it. Application tests live in [backend/](../../backend/README.md) and [system-agent/](../../system-agent/README.md).
+

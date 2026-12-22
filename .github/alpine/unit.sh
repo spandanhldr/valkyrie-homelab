@@ -37,5 +37,7 @@ find alpine -type f \( -name '*.sh' -o -name '*.openrc' -o -name '*-openrc' \) -
 sh -n get.sh
 shellcheck -S warning -s sh alpine/*.sh alpine/*/setup.sh get.sh
 sh alpine/test_settings.sh
+python3 -B alpine/console/test_https_run.py
 sh alpine/core/test-source-layout.sh
 echo "All tests passed on Alpine $(cat /etc/alpine-release)."
+

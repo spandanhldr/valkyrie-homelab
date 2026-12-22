@@ -8,7 +8,7 @@
 - A reliable 16 GB or larger USB drive. USB preparation erases the selected USB and its existing files. Back it up and verify the drive before writing.
 - An Ethernet connection or a Wi-Fi network supported by the Linux kernel and firmware.
 - A computer on the same network for SSH and browser access.
-- An unused LAN IP to reserve in the router. Our reference is 192.168.1.100.
+- A router providing DHCP. A fixed LAN IP (DHCP reservation) is optional.
 
 This procedure leaves the internal SSD untouched. If there is an SSD with important data, consider disconnecting it during initial setup.
 
@@ -64,7 +64,7 @@ ip route
 ping -c 3 192.168.1.1
 ```
 
-Use the actual gateway from `ip route` if it differs. The router should provide an IP, gateway and DNS. Reserve 192.168.1.100 for this server's active network interface in the router's DHCP settings. A wired and a Wi-Fi adapter have different MAC addresses. Avoid giving both the same address or reserving an address in use by another device.
+Use the actual gateway from `ip route` if it differs. The router should provide an IP, gateway and DNS. If you want a fixed IP, optionally reserve one for this server's active network interface in the router's DHCP settings. Valkyrie otherwise follows the current LAN IPv4 automatically. A wired and a Wi-Fi adapter have different MAC addresses. Avoid giving both the same address or reserving an address in use by another device.
 
 ## 3. Check admin and SSH access
 
@@ -137,7 +137,7 @@ From the client, test:
 ssh admin@valkyrie.local
 ```
 
-If the name does not resolve on a Windows or Android client, try the reserved IP, check that both devices use the same LAN, and check router multicast/client-isolation settings. Some clients require mDNS support. Avahi publishes the server name; it does not make remote clients reachable or publish it through different networks.
+If the name does not resolve on a Windows or Android client, try the current IP shown in the router, check that both devices use the same LAN, and check router multicast/client-isolation settings. Some clients require mDNS support. Avahi publishes the server name; it does not make remote clients reachable or publish it through different networks.
 
 ## 5. Save and verify diskless persistence
 
@@ -177,5 +177,6 @@ Wait for the server to boot from the USB, reconnect via SSH, and confirm hostnam
 
 ## Next
 
-- **Recommended:** run the [Valkyrie installer](../alpine/README.md). It sets up Avahi and SSH, Docker, the core services, the homepage, the secure console, virtual machines and file sharing in one guided run using the hostname, user and IP you chose here.
+- **Recommended:** run the [Valkyrie installer](../alpine/README.md). It sets up Avahi and SSH, Docker, the core services, the homepage, the secure console, virtual machines and file sharing in one guided run using the hostname and user you chose here (the active LAN IPv4 is detected automatically).
 - **Manual alternative:** continue with [02 · Docker](02-docker.md), then guides 03 and 04.
+

@@ -11,14 +11,14 @@ Valkyrie is a monorepo: the Alpine installer, the system agent, the Backend API 
 
 New server? Two steps:
 
-1. **[01 · Install Alpine Linux](docs/01-alpine-install.md)** in diskless mode (boot USB, `setup-alpine`, admin user, fixed LAN IP).
+1. **[01 · Install Alpine Linux](docs/01-alpine-install.md)** in diskless mode (boot USB, `setup-alpine`, admin user, automatic DHCP networking).
 2. **Run the Valkyrie installer** on the server, over SSH as your admin user:
 
    ```sh
    wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
    ```
 
-   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname, admin user and IP, shows a plan, then installs Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order (untick any you do not want). Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
+   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname and admin user (LAN IPv4 is automatic), shows a plan, then installs Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order (untick any you do not want). Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
 
 The guides below explain each part in depth, and how to do it by hand.
 
@@ -47,12 +47,12 @@ If you do not use the installer, follow the guides in order on a fresh server. T
 | Storage | Optional internal NVMe SSD for durable application data |
 | Hostname | `valkyrie` |
 | Local administrator | `admin` with `doas` access |
-| LAN address | `192.168.1.100` via router DHCP reservation |
+| LAN address | Automatically follows the current IPv4; a router DHCP reservation is optional |
 | Timezone | `UTC` (choose your own in `setup-alpine`) |
 | Repository | `spandanhldr/valkyrie-homelab` |
 | Source branch | `master` |
 
-These values only appear in the examples. Your server can use any hostname, admin account, LAN IP and repository: [the installer](alpine/README.md) asks for them and saves them in `/etc/valkyrie/valkyrie.conf`, which every part reads. Only when following the manual guides do you need to substitute your values in the commands yourself.
+These values only appear in the examples. Your server can use any hostname, admin account and repository: [the installer](alpine/README.md) saves the hostname and account in `/etc/valkyrie/valkyrie.conf`. Avahi publishes the hostname via mDNS; the HTTPS listener follows the live LAN IPv4 and subnet, even when DHCP changes them. The installer never sets a static IP. Only when following the manual guides do you need to substitute your values in the commands yourself.
 
 ## Services
 
@@ -138,5 +138,6 @@ A failed run shows the serial console in the job log; the full console is kept a
 After completing the guides, test SSH, the dashboard, files, the browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
 The four-layer stack was tested end to end in a simulated environment (real agent, API, Django, gateway and nginx; fake Docker; QEMU without KVM). A real Alpine install, reboot, the move from the old services, KVM/Windows/TPM, bridge networking and the live GitHub download still need a practical test on the server or a spare USB before treating this as a disaster-recovery rehearsal.
+
 
 

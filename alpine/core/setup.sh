@@ -18,7 +18,7 @@ umask 022
 ROOT=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$ROOT/../.." && pwd)
 . "$ROOT/../settings.sh"
-need_settings host admin ip
+need_settings host admin
 archive=$ARCHIVE
 LEGACY='valkyrie-vm valkyrie-files valkyrie-install valkyrie-terminal valkyrie-home'
 
@@ -61,9 +61,6 @@ install -d -m 0700 -o root -g root /etc/valkyrie-install
 install -m 0600 -o root -g root "$SRC/backend/authentication/auth.py" /etc/valkyrie-install/auth.py
 install -d -m 0755 /etc/pam.d   # missing on a fresh Alpine until something else adds a PAM service
 printf '%s\n' 'auth required pam_unix.so' 'account required pam_unix.so' > /etc/pam.d/valkyrie-install
-# The server's LAN address: VM port forwards and routed VMs use it.
-echo "$IP" > /etc/valkyrie-install/ip
-chmod 600 /etc/valkyrie-install/ip
 
 say '--- Building the system agent from these sources (no downloads)'
 build=$(mktemp -d /tmp/valkyrie-agent-build.XXXXXX)
@@ -181,6 +178,9 @@ if [ -s /media/usb/valkyrie-home/current.zip ]; then
 fi
 
 say '--- Saving to the boot USB'
+# Retire the old saved LAN IP. Network consumers discover the live address.
+lbu include -r /etc/valkyrie-install/ip >/dev/null 2>&1 || true
+rm -f /etc/valkyrie-install/ip
 rc-update add valkyrie-agent default
 rc-update add valkyrie-api default
 for svc in $retired; do
@@ -196,7 +196,7 @@ for f in /etc/valkyrie-install/server.py /etc/valkyrie-host/host.py /etc/valkyri
          /etc/valkyrie-api/enabled /etc/valkyrie-agent/power-enabled /etc/valkyrie-api/metrics.py; do
     lbu include -r "$f" >/dev/null 2>&1 || true
 done
-for f in /etc/valkyrie-agent /etc/valkyrie-api /etc/valkyrie-install/auth.py /etc/valkyrie-install/ip /etc/pam.d/valkyrie-install \
+for f in /etc/valkyrie-agent /etc/valkyrie-api /etc/valkyrie-install/auth.py /etc/pam.d/valkyrie-install \
          /etc/conf.d/valkyrie-agent "$VALKYRIE_CONF" \
          /etc/init.d/valkyrie-agent /etc/init.d/valkyrie-api /etc/runlevels/default/valkyrie-agent \
          /etc/runlevels/default/valkyrie-api /etc/passwd /etc/group /etc/shadow; do
@@ -216,3 +216,4 @@ for svc in $retired; do
     echo "$saved" | grep -Fxq "etc/runlevels/default/$svc" && die "Boot archive still starts $svc. Check lbu."
 done
 say '  ✓ Valkyrie core installed and saved'
+

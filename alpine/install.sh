@@ -106,10 +106,6 @@ confirm() { # confirm "Question" default(y|n)
 # ---------------------------------------------------------------- values ---
 valid_host() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; }
 valid_user() { printf '%s' "$1" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' && [ "$1" != root ]; }
-valid_ip() {
-    printf '%s' "$1" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || return 1
-    for octet in $(printf '%s' "$1" | tr . ' '); do [ "$octet" -le 255 ] || return 1; done
-}
 valid_components() {
     for c in $1; do case " $ALL_COMPONENTS " in *" $c "*) ;; *) return 1 ;; esac; done
 }
@@ -125,7 +121,9 @@ detect_admin() {
 }
 detect_ip() {
     addr=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
-    [ -n "$addr" ] || addr=$(ip -4 addr show 2>/dev/null | awk '$1=="inet" && $2 !~ /^127\./ {sub("/.*","",$2); print $2; exit}')
+    [ -n "$addr" ] || addr=$(ip -4 -o addr show scope global 2>/dev/null | while read -r _ dev _ cidr _; do
+        if [ "$dev" = br0 ] || [ -e "/sys/class/net/$dev/device" ]; then printf '%s\n' "${cidr%/*}"; break; fi
+    done)
     echo "$addr"
 }
 ask() { # ask VAR "Question" default validator "error message"
@@ -144,7 +142,8 @@ src_conf=${CONFIG_FILE:-$SAVED_CONF}
 if [ -n "$CONFIG_FILE" ] && [ ! -f "$CONFIG_FILE" ]; then die "Config file not found: $CONFIG_FILE"; fi
 V_HOST=$(conf_get VALKYRIE_HOSTNAME "$src_conf");    [ -n "$V_HOST" ] || V_HOST=$(hostname)
 V_ADMIN=$(conf_get VALKYRIE_ADMIN "$src_conf");      [ -n "$V_ADMIN" ] || V_ADMIN=$(detect_admin)
-V_IP=$(conf_get VALKYRIE_IP "$src_conf");            [ -n "$V_IP" ] || V_IP=$(detect_ip)
+# IP is deliberately not an installer answer. Ignore previously saved VALKYRIE_IP.
+CURRENT_IP=$(detect_ip)
 V_COMPONENTS=$(conf_get VALKYRIE_COMPONENTS "$src_conf" | tr ' ' '\n' | grep -vx portainer | tr '\n' ' ')
 V_COMPONENTS=$(echo $V_COMPONENTS)  # Portainer is no longer a component; older saved answers may list it
 V_IOMMU=$(conf_get VALKYRIE_IOMMU "$src_conf"); [ -n "$V_IOMMU" ] || V_IOMMU=ask
@@ -166,7 +165,7 @@ is_installed() {
                        && [ -e /etc/runlevels/default/valkyrie-api ] && ! legacy_present ;;
         homepage)  is_installed core && [ -s /media/usb/valkyrie-home/current.zip ] && python3 -IB -c 'import django' 2>/dev/null ;;
         console)   [ -e /etc/runlevels/default/valkyrie-portal ] && [ -e /etc/runlevels/default/valkyrie-https ] \
-                       && [ -f /etc/valkyrie-https/nginx.conf ] && ! grep -q ':9445' /etc/valkyrie-https/nginx.conf ;;
+                       && { [ -f /etc/valkyrie-https/nginx.conf.template ] || { [ -f /etc/valkyrie-https/nginx.conf ] && ! grep -q ':9445' /etc/valkyrie-https/nginx.conf; }; } ;;
         vm)        command -v virsh >/dev/null 2>&1 && [ -e /etc/runlevels/default/libvirtd ] && grep -q '^# valkyrie: begin' /etc/libvirt/qemu.conf 2>/dev/null \
                        && [ ! -e /etc/init.d/valkyrie-vm ] ;;
         shares)    command -v smbd >/dev/null 2>&1 && [ -s /etc/conf.d/samba ] && grep -q '^valshare:' /etc/group ;;
@@ -272,17 +271,15 @@ Tab or arrow keys move between fields; Enter continues.
 
   Hostname    you will open https://<hostname>.local
   Admin user  the account from setup-alpine; it signs in to the dashboard
-  LAN IPv4    reserve it for this server in your router (DHCP)" 16 78 3 \
+
+  LAN IPv4 is discovered automatically (DHCP or router reservation)." 16 78 2 \
             'Hostname'   1 2 "$V_HOST"  1 15 40 63 \
-            'Admin user' 2 2 "$V_ADMIN" 2 15 40 32 \
-            'LAN IPv4'   3 2 "$V_IP"    3 15 40 15 || quit_unchanged
-        V_HOST=$(printf '%s\n' "$form" | sed -n 1p); V_ADMIN=$(printf '%s\n' "$form" | sed -n 2p); V_IP=$(printf '%s\n' "$form" | sed -n 3p)
+            'Admin user' 2 2 "$V_ADMIN" 2 15 40 32 || quit_unchanged
+        V_HOST=$(printf '%s\n' "$form" | sed -n 1p); V_ADMIN=$(printf '%s\n' "$form" | sed -n 2p)
         err=
         valid_host "$V_HOST" || err="${err}Hostname: use lowercase letters, digits and hyphens only.
 "
         valid_user "$V_ADMIN" || err="${err}Admin user: enter an existing non-root user name.
-"
-        valid_ip "$V_IP" || err="${err}LAN IPv4: enter an address such as 192.168.1.50.
 "
         [ -z "$err" ] && return 0
         D --title ' Please check ' --msgbox "$err" 0 0 || true
@@ -339,7 +336,7 @@ Ticked 'update' lines copy the new files from this folder."
 }
 plan_text() {
     printf 'Hostname   %s  (https://%s.local)\n' "$V_HOST" "$V_HOST"
-    printf 'Admin      %s\nLAN IP     %s\n' "$V_ADMIN" "$V_IP"
+    printf 'Admin      %s\nLAN IPv4   Automatic (current: %s)\n' "$V_ADMIN" "${CURRENT_IP:-not yet assigned}"
     printf 'Source     %s\n' "$SOURCE_ROOT"
     printf '\n'
     for c in $ALL_COMPONENTS; do
@@ -412,13 +409,11 @@ elif [ "$INTERACTIVE" = 1 ]; then
         'Use lowercase letters, digits and hyphens only.'
     ask V_ADMIN 'Admin user that signs in to the dashboard (created by setup-alpine)' "$V_ADMIN" valid_user \
         'Enter an existing non-root user name.'
-    ask V_IP "Server LAN IPv4 address (reserve it in your router's DHCP)" "$V_IP" valid_ip \
-        'Enter an IPv4 address such as 192.168.1.50.'
+    say "LAN IPv4: automatic. A DHCP reservation in your router is optional."
 fi
 
 valid_host "$V_HOST" || die "Invalid hostname '$V_HOST'."
 valid_user "$V_ADMIN" || die "Invalid admin user '$V_ADMIN'."
-valid_ip "$V_IP" || die "Invalid LAN IP '$V_IP'."
 
 [ "$(hostname)" = "$V_HOST" ] || die "This server's hostname is '$(hostname)', not '$V_HOST'. Use the current name, or change it first:
     doas setup-hostname $V_HOST && doas rc-service hostname restart && doas lbu commit
@@ -434,10 +429,12 @@ id "$V_ADMIN" >/dev/null 2>&1 || die "User '$V_ADMIN' does not exist. Create it 
 [ "$(getent passwd "$V_ADMIN" | cut -d: -f6)" = "/home/$V_ADMIN" ] && [ -d "/home/$V_ADMIN" ] \
     || die "User '$V_ADMIN' must have the home directory /home/$V_ADMIN."
 ok "Admin user $V_ADMIN"
-ip -4 addr show | grep -Fq "inet $V_IP/" || die "No network interface has the address $V_IP. Current addresses:
-$(ip -4 addr show | awk '$1=="inet"{print "    "$2}')
-Reserve the address for this server in your router (DHCP reservation), reboot, and try again."
-ok "LAN address $V_IP"
+CURRENT_IP=$(detect_ip)
+if [ -n "$CURRENT_IP" ]; then
+    ok "Current LAN IPv4 $CURRENT_IP (automatic; not saved)"
+else
+    warn 'No LAN IPv4 yet; the console will wait for a network address.'
+fi
 
 # ------------------------------------------------------------------- plan ---
 if [ -z "$V_COMPONENTS" ] && [ "$INTERACTIVE" = 0 ]; then V_COMPONENTS=$ALL_COMPONENTS; fi
@@ -527,7 +524,7 @@ sh "$STAGE/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
 find "$STAGE" -name 'test_*' -exec rm -f {} +
 # The components read this server's values from the environment (below) and, when they
 # run later, from the saved settings file. Nothing in the copied files is rewritten.
-export VALKYRIE_HOSTNAME="$V_HOST" VALKYRIE_ADMIN="$V_ADMIN" VALKYRIE_IP="$V_IP"
+export VALKYRIE_HOSTNAME="$V_HOST" VALKYRIE_ADMIN="$V_ADMIN"
 ok 'Prepared installation files for this server'
 
 save_config() {
@@ -536,7 +533,6 @@ save_config() {
 # Written by alpine/install.sh. Re-run the installer to change components.
 VALKYRIE_HOSTNAME=$V_HOST
 VALKYRIE_ADMIN=$V_ADMIN
-VALKYRIE_IP=$V_IP
 VALKYRIE_COMPONENTS="$1"
 VALKYRIE_IOMMU=$V_IOMMU
 EOF
@@ -691,3 +687,4 @@ else
     step 'Done'
     summary
 fi
+

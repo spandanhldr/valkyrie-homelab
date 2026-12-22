@@ -14,10 +14,9 @@ func testManager(t *testing.T) *Manager {
 	os.Chmod(d, 0o755)
 	m := New()
 	m.Paths = Paths{Run: filepath.Join(d, "run"), Disks: storage.Finder{Root: filepath.Join(d, "mnt")}, Mounts: filepath.Join(d, "mounts"),
-		LANIPFile: filepath.Join(d, "ip"), SWTPM: filepath.Join(d, "swtpm"), Owner: uint32(os.Getuid())}
+		SWTPM: filepath.Join(d, "swtpm"), Owner: uint32(os.Getuid())}
 	os.MkdirAll(m.Paths.RAMStore(), 0o711)
 	os.WriteFile(m.Paths.Mounts, []byte("valkyrie-vm-ram "+m.Paths.RAMStore()+" tmpfs rw 0 0\n"), 0o600)
-	os.WriteFile(m.Paths.LANIPFile, []byte("192.168.1.100\n"), 0o600)
 	return m
 }
 
@@ -415,3 +414,4 @@ func TestUSBISOsAndMove(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+

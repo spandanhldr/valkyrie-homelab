@@ -33,6 +33,8 @@ type Manager struct {
 	usbWriters   int
 	usbRemounted bool
 
+	fwMu        sync.Mutex // serializes host firewall reconciliation
+	firewallLAN string
 	lvMu        sync.Mutex
 	lvChecked   time.Time
 	lvErr       error
@@ -1354,6 +1356,7 @@ func (m *Manager) watch() {
 		if stopping {
 			return
 		}
+		m.refreshFirewall()
 		now := map[string]bool{}
 		for name := range stats() {
 			now[name] = true
@@ -1535,3 +1538,4 @@ func fixLocalCA() {
 	})
 	os.Chmod(ca, 0o750)
 }
+

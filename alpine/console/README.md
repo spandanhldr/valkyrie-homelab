@@ -9,7 +9,7 @@ Browser ──HTTPS 443──▶ nginx ──▶ session gateway ──▶ Djang
                                                   └─▶ Backend API (FastAPI, user valapi) ──▶ System agent (root) ──▶ Alpine
 ```
 
-The examples use the example server (`valkyrie`, admin `admin`, `192.168.1.100`). Your own values come from `/etc/valkyrie/valkyrie.conf`, written by the installer.
+The examples use the hostname `valkyrie` and admin `admin` from the installer. The LAN address is discovered at runtime. Avahi automatically advertises the current hostname/address over mDNS on the local network.
 
 ## Contents
 
@@ -31,7 +31,7 @@ The examples use the example server (`valkyrie`, admin `admin`, `192.168.1.100`)
 
 ## 1. Install or update
 
-Use the [installer](../README.md) and choose **console**. It needs the **core** and **homepage** components. Run it over SSH, not the browser terminal: the gateway restarts and signs everybody out.
+Use the [installer](../README.md) and choose **console**. To migrate an older installation that saved its IP, choose **core** too; both are updated without reinstalling Alpine or changing the hostname. It needs the **core** and **homepage** components. Run it over SSH, not the browser terminal: the gateway restarts and signs everybody out.
 
 ```sh
 doas sh /tmp/valkyrie-source/alpine/install.sh
@@ -40,9 +40,9 @@ doas sh /tmp/valkyrie-source/alpine/install.sh
 What [setup.sh](setup.sh) does:
 
 - installs `nginx`, `py3-aiohttp` and `openssl`;
-- creates a self-signed certificate for `valkyrie.local` and the LAN IP in `/etc/valkyrie-install/` (an existing certificate is kept, so the fingerprint you checked before stays the same);
+- creates a self-signed certificate for `valkyrie.local` in `/etc/valkyrie-install/` (an existing certificate is kept, so the fingerprint you checked before stays the same);
 - installs the gateway ([portal.py](../../backend/gateway/portal.py) and its sign-in page) to `/etc/valkyrie-portal/` as the `valkyrie-portal` service, listening only on `/run/valkyrie-portal/gateway.sock` (owner root, group nginx);
-- installs [https-nginx.conf](https-nginx.conf) as the `valkyrie-https` service, allowing only your LAN subnet (worked out from the server's address);
+- installs [https-nginx.conf](https-nginx.conf) and [https-run.py](https-run.py) as the `valkyrie-https` service. The supervisor checks the active Ethernet/Wi-Fi (or LAN bridge `br0`) IPv4/subnet every two seconds, binds nginx only to that address, and restarts its listener if DHCP changes either. Without a LAN address it waits without listening; the unauthenticated internal services remain private;
 - saves everything to the boot USB and checks the boot archive.
 
 Verify on the server:
@@ -53,7 +53,7 @@ doas rc-service valkyrie-https status
 doas netstat -lntp | grep -E ':(80|443|944[4-7]) '
 ```
 
-Expected: nginx on `192.168.1.100:80` and `192.168.1.100:443`; nothing on 9444–9447. Django listens on `127.0.0.1:80` only.
+Expected: nginx on the current LAN IPv4 on ports 80 and 443; nothing on 9444–9447. Django listens on `127.0.0.1:80` only. Run `doas cat /run/valkyrie-https/active` to see the active IPv4 and allowed subnet. The certificate fingerprint is unchanged when DHCP renews.
 
 ## 2. Sign in and check the certificate
 
@@ -65,7 +65,7 @@ doas openssl x509 -in /etc/valkyrie-install/cert.pem -noout -fingerprint -sha256
 
 Sign in as **admin** with its Alpine password. The password is checked by the system agent through PAM (`/etc/pam.d/valkyrie-install`); it is not the root password. Five attempts per minute are allowed.
 
-If `valkyrie.local` does not resolve on a device (no mDNS), add `192.168.1.100 valkyrie.local` to that device's hosts file. Opening `https://192.168.1.100/` redirects to the name, because the session is tied to it.
+If `valkyrie.local` does not resolve, check Avahi and same-LAN multicast first. For a client without mDNS, use a router DHCP reservation plus a local DNS or hosts-file entry mapping `valkyrie.local` to that reserved address; a hosts-file entry does not follow DHCP. Use the hostname for HTTPS because the certificate and session are tied to it. Opening `http://<current-ip>/` redirects to the hostname.
 
 ## 3. Session security
 
@@ -478,7 +478,7 @@ The header (top bar) shows, at the right, the time of the last app scan (green d
 
 | Problem | Check |
 | --- | --- |
-| Page does not open | `doas rc-service valkyrie-https status` and `doas rc-service valkyrie-portal status`. Is your device on the server's subnet? `grep allow /etc/valkyrie-https/nginx.conf` |
+| Page does not open | `doas rc-service valkyrie-https status` and `doas rc-service valkyrie-portal status`. Is your device on the server's subnet? `doas cat /run/valkyrie-https/active` (if absent, see `doas tail /var/log/valkyrie-https.log`) |
 | *Dashboard unavailable* after sign-in | Django is down: `doas tail -n 30 /var/log/valkyrie-home.log`, `doas rc-service valkyrie-agent status` |
 | *Backend API unavailable* | `doas rc-service valkyrie-api status`, `doas tail -n 30 /var/log/valkyrie-api.log` |
 | Password rejected | Use admin's Alpine password. Too many tries: wait one minute. If the agent is down, every password is refused: `doas rc-service valkyrie-agent status` |
@@ -494,7 +494,8 @@ Logs: `/var/log/valkyrie-portal.log`, `/var/log/valkyrie-https.log`, `/var/log/v
 | Path | Purpose | On the boot USB |
 | --- | --- | --- |
 | `/etc/valkyrie-portal/portal.py`, `portal-login.html` | Session gateway and sign-in page | Yes |
-| `/etc/valkyrie-https/nginx.conf`, `/etc/init.d/valkyrie-https` | nginx for ports 80 and 443 | Yes |
+| `/etc/valkyrie-https/nginx.conf.template`, `/etc/valkyrie-https/https-run.py`, `/etc/init.d/valkyrie-https` | Hostname template and supervised nginx for ports 80/443 | Yes |
+| `/run/valkyrie-https/nginx.conf`, `/run/valkyrie-https/active` | Live DHCP address/subnet | No, regenerated |
 | `/etc/init.d/valkyrie-portal` | Gateway service | Yes |
 | `/etc/valkyrie-install/cert.pem`, `key.pem` | TLS certificate and key | Yes |
 | `/etc/valkyrie-agent/updates.json`, `updates-state.json` | Update schedule, history, *reboot needed* | Yes |
@@ -577,3 +578,4 @@ doas rc-service valkyrie-api status
 ```
 
 Both should be *started*. Then open Overview, click the **CPU** card and check that the per-core bars and the *Updated* time at the bottom change every 2 seconds. If the window says *Details need the latest core update on the server*, run the installer again with **core** ticked.
+

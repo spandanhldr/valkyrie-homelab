@@ -392,6 +392,20 @@ def main():
     if HOST not in hosts:
         with open("/etc/hosts", "a") as f:
             f.write(f"{ip} {HOST}\n")
+    # The live listener is generated from the DHCP lease on both boots; the
+    # old fixed-IP answers and persisted nginx config must not survive.
+    from pathlib import Path
+    active = Path("/run/valkyrie-https/active")
+    for _ in range(30):
+        if active.exists() and active.read_text().split()[:1] == [ip]:
+            break
+        time.sleep(1)
+    check(active.exists() and active.read_text().split()[:1] == [ip],
+          "HTTPS follows current LAN IP")
+    check("VALKYRIE_IP=" not in Path("/etc/valkyrie/valkyrie.conf").read_text()
+          and not Path("/etc/valkyrie-install/ip").exists()
+          and not Path("/etc/valkyrie-https/nginx.conf").exists(),
+          "no persisted DHCP address")
     d = Dashboard(password)
     if not check(d.login(), "dashboard sign-in over HTTPS as admin"):
         sys.exit(1)
@@ -402,3 +416,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

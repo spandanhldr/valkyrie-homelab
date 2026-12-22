@@ -135,7 +135,7 @@ Without a disk you can still create **RAM** VMs to try things out. RAM storage i
 4. **Start**, then **Console**: the VM's screen opens full-window in the browser. Install the OS as usual. *Ctrl+Alt+Del* and full-screen buttons are at the top.
 5. After installation: **Manage** → **Hardware** → CD/DVD *Disc: Empty* (or **Remove** the drive), tick *Start when the server boots* if wanted, **Save hardware**. For SSH, add a port forward under the network card: host `2222` → guest `22`.
 
-From your PC: `ssh -p 2222 user@192.168.1.100` reaches the VM through the NAT forward.
+From your PC: `ssh -p 2222 user@valkyrie.local` reaches the VM through the NAT forward.
 
 Memory is checked before every start: the host runs in RAM, so a VM only starts if its memory plus 256 MiB is free. Memory you give VMs is not available to Docker containers.
 
@@ -227,13 +227,13 @@ Each network card picks its connection:
 
 A VM without network cards is offline.
 
-**How NAT works here:** the libvirt network `valkyrie` (bridge `vkbr0`) runs DHCP/DNS in libvirt's *open* mode, so libvirt adds no firewall rules of its own; the agent adds masquerading and the port forwards in its own iptables chains (`VKVM-FWD`, `VKVM-PRE`, `VKVM-POST`), which also lets traffic pass Docker's `DROP` policy. Port forwards use host ports 1024–65535 except Valkyrie's own, each port once across all VMs. See them with:
+**How NAT works here:** the libvirt network `valkyrie` (bridge `vkbr0`) runs DHCP/DNS in libvirt's *open* mode, so libvirt adds no firewall rules of its own; the agent adds masquerading and the port forwards in its own iptables chains (`VKVM-FWD`, `VKVM-PRE`, `VKVM-POST`), which also lets traffic pass Docker's `DROP` policy. Port forwards use host ports 1024–65535 except Valkyrie's own, each port once across all VMs. The agent retargets host-side forwards when the detected LAN IPv4 changes; guests keep their private NAT addresses. Use `valkyrie.local` to connect. See them with:
 
 ```sh
 doas iptables -t nat -S VKVM-PRE
 ```
 
-**Routed LAN IP:** Wi-Fi access points accept only one device address per client, so a Wi-Fi adapter cannot be bridged. The server answers ARP for the VM's address (proxy ARP) and routes its traffic, so other devices reach the VM at its own IP. Pick an address **outside your router's DHCP pool** (e.g. `.150`–`.199` if the router hands out `.100`–`.149`). Broadcast/multicast discovery (mDNS, DLNA, SSDP) does not cross into or out of a routed VM; use a bridge for those.
+**Routed LAN IP:** Wi-Fi access points accept only one device address per client, so a Wi-Fi adapter cannot be bridged. The server answers ARP for the VM's address (proxy ARP) and routes its traffic, so other devices reach the VM at its own IP. Pick an address **outside your router's DHCP pool** (e.g. `.150`–`.199` if the router hands out `.100`–`.149`). Broadcast/multicast discovery (mDNS, DLNA, SSDP) does not cross into or out of a routed VM; use a bridge for those. If the host moves to a different subnet, explicitly reconfigure each routed VM's chosen LAN address and restart it; the agent does not silently assign a new guest IP.
 
 **Create the Ethernet bridge (once):** this changes the server's network. It is safest from the server's own keyboard and screen, but works over SSH thanks to an automatic rollback.
 
@@ -367,3 +367,4 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or select SATA directly in **New VM**. For VirtIO, attach the compatible driver ISO and load its storage driver during Windows setup. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
+

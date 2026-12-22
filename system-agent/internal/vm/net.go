@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"valkyrie.local/system-agent/internal/lan"
 )
 
 // Networking
@@ -34,61 +36,15 @@ const (
 	intSubnet = "10.74.0"
 )
 
-type Uplink struct {
-	Dev     string
-	IP      net.IP
-	Net     *net.IPNet
-	Gateway string
-}
+type Uplink = lan.Uplink
 
-// uplink returns the interface, address and gateway of the default IPv4 route.
-func uplink() (*Uplink, error) {
-	out, err := run(IP, "-4", "route", "show", "default")
-	if err != nil {
-		return nil, err
-	}
-	f := strings.Fields(out)
-	u := &Uplink{}
-	for i := 0; i+1 < len(f); i++ {
-		switch f[i] {
-		case "dev":
-			if u.Dev == "" {
-				u.Dev = f[i+1]
-			}
-		case "via":
-			if u.Gateway == "" {
-				u.Gateway = f[i+1]
-			}
-		}
-	}
-	if u.Dev == "" {
-		return nil, errors.New("No default route")
-	}
-	iface, err := net.InterfaceByName(u.Dev)
-	if err != nil {
-		return nil, err
-	}
-	addrs, _ := iface.Addrs()
-	for _, a := range addrs {
-		if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil {
-			u.IP = ipn.IP.To4()
-			u.Net = &net.IPNet{IP: ipn.IP.Mask(ipn.Mask), Mask: ipn.Mask}
-			return u, nil
-		}
-	}
-	return nil, errors.New("No IPv4 address on " + u.Dev)
-}
+func uplink() (*Uplink, error) { return lan.Detect() }
 
 func (m *Manager) lanIP() string {
-	if b, err := os.ReadFile(m.Paths.LANIPFile); err == nil {
-		if ip := net.ParseIP(strings.TrimSpace(string(b))); ip != nil {
-			return ip.String()
-		}
-	}
 	if u, err := uplink(); err == nil {
 		return u.IP.String()
 	}
-	return "127.0.0.1"
+	return ""
 }
 
 func TapName(key string) string {
@@ -483,6 +439,22 @@ func chain(table, name string, jumpsFrom ...string) {
 // reconcileFirewall rebuilds Valkyrie's VM chains from the VMs' settings: forwarding for
 // the VM networks (Docker sets FORWARD to DROP), masquerading and port forwards.
 func (m *Manager) reconcileFirewall() {
+	m.fwMu.Lock()
+	defer m.fwMu.Unlock()
+	m.reconcileFirewallFor(m.lanIP())
+}
+
+// DHCP may change while the VM stays running. Rebuild only when the LAN IP
+// changes, serializing with hardware edits and VM creation/deletion.
+func (m *Manager) refreshFirewall() {
+	m.fwMu.Lock()
+	defer m.fwMu.Unlock()
+	if ip := m.lanIP(); ip != m.firewallLAN {
+		m.reconcileFirewallFor(ip)
+	}
+}
+
+func (m *Manager) reconcileFirewallFor(lan string) {
 	if _, err := exec.LookPath("iptables"); err != nil {
 		return
 	}
@@ -502,10 +474,9 @@ func (m *Manager) reconcileFirewall() {
 	chain("nat", "VKVM-POST", "POSTROUTING")
 	ipt("-t", "nat", "-A", "VKVM-POST", "-s", natSubnet+".0/24", "!", "-d", natSubnet+".0/24", "-j", "MASQUERADE")
 	chain("nat", "VKVM-PRE", "PREROUTING", "OUTPUT")
-	lan := m.lanIP()
 	for name, meta := range m.others("") {
 		for _, nm := range meta.NICs {
-			if nm.Mode != "nat" || nm.IP == "" {
+			if lan == "" || nm.Mode != "nat" || nm.IP == "" {
 				continue
 			}
 			for _, f := range nm.Forwards {
@@ -519,6 +490,7 @@ func (m *Manager) reconcileFirewall() {
 	}
 	// Leftovers of the earlier QEMU-only manager.
 	CleanupStale()
+	m.firewallLAN = lan
 }
 
 // CleanupStale removes single ACCEPT rules for taps left by the earlier manager.
@@ -540,3 +512,4 @@ func CleanupStale() {
 		}
 	}
 }
+

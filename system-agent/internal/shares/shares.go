@@ -15,7 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
+	"log"
 	"os"
 	"os/exec"
 	"os/user"
@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"valkyrie.local/system-agent/internal/lan"
 )
 
 const Group = "valshare"
@@ -78,12 +80,13 @@ type Manager struct {
 	StateFile string // /etc/valkyrie-shares/shares.json
 	Conf      string // /etc/samba/smb.conf
 	GroupFile string // /etc/group
-	IPFile    string // /etc/valkyrie-install/ip
+	LAN       func() (*lan.Uplink, error) // live LAN address (overridable in tests)
 	Roots     []string
 	Run       func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
 	LookPath  func(string) (string, error)
 
 	mu sync.Mutex
+	networkDirty bool
 }
 
 func New(admin string) *Manager {
@@ -92,7 +95,7 @@ func New(admin string) *Manager {
 		home = u.HomeDir
 	}
 	return &Manager{Admin: admin, StateFile: "/etc/valkyrie-shares/shares.json", Conf: "/etc/samba/smb.conf",
-		GroupFile: "/etc/group", IPFile: "/etc/valkyrie-install/ip", Roots: []string{"/mnt", home},
+		GroupFile: "/etc/group", LAN: lan.Detect, Roots: []string{"/mnt", home},
 		Run: run, LookPath: exec.LookPath}
 }
 
@@ -270,22 +273,81 @@ func (m *Manager) validate(s *Share, list []Share, old string) error {
 	return nil
 }
 
-// allowed returns the networks that may connect: the server's own LAN subnet.
+// allowed returns the active LAN subnet. Without a LAN, only localhost is
+// allowed, rather than opening the share to every private address range.
 func (m *Manager) allowed() string {
-	ip := ""
-	if b, err := os.ReadFile(m.IPFile); err == nil {
-		ip = strings.TrimSpace(string(b))
+	detect := m.LAN
+	if detect == nil {
+		detect = lan.Detect
 	}
-	if addrs, err := net.InterfaceAddrs(); err == nil && ip != "" {
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.String() == ip && n.IP.To4() != nil {
-				ones, _ := n.Mask.Size()
-				return fmt.Sprintf("%s/%d", n.IP.Mask(n.Mask), ones)
+	if up, err := detect(); err == nil && up != nil && up.Net != nil {
+		return up.Net.String()
+	}
+	return ""
+}
+
+func (m *Manager) allowedHosts() string {
+	if subnet := m.allowed(); subnet != "" {
+		return subnet + " 127.0.0.1"
+	}
+	return "127.0.0.1"
+}
+
+// RefreshNetwork adjusts only a Valkyrie-managed Samba configuration. Do not
+// save every DHCP renewal to USB, start a stopped service, or touch share data.
+func (m *Manager) RefreshNetwork(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, err := os.ReadFile(m.Conf)
+	if err != nil || !bytes.HasPrefix(old, []byte("# Managed by the Valkyrie system agent")) {
+		return nil
+	}
+	// Change only the host ACL, preserving every share and other setting.
+	rule := regexp.MustCompile(`(?m)^   hosts allow = .*$`)
+	if !rule.Match(old) {
+		return errors.New("Managed Samba configuration has no hosts allow line")
+	}
+	next := rule.ReplaceAll(old, []byte("   hosts allow = "+m.allowedHosts()))
+	if !bytes.Equal(old, next) {
+		tmp := m.Conf + ".valkyrie-network"
+		if err := os.WriteFile(tmp, next, 0o644); err != nil {
+			return err
+		}
+		defer os.Remove(tmp)
+		if _, err := m.Run(ctx, nil, "testparm", "-s", "--suppress-prompt", tmp); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, m.Conf); err != nil {
+			return err
+		}
+		m.networkDirty = true
+	}
+	if m.networkDirty {
+		if _, err := m.Run(ctx, nil, "rc-service", "samba", "status"); err == nil {
+			if _, err := m.Run(ctx, nil, "smbcontrol", "smbd", "reload-config"); err != nil {
+				return err
 			}
 		}
+		m.networkDirty = false
 	}
-	// Unknown LAN: private address ranges only.
-	return "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
+	return nil
+}
+
+func (m *Manager) WatchNetwork(ctx context.Context, blocked func() bool) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		if !blocked() {
+			if err := m.RefreshNetwork(ctx); err != nil {
+				log.Printf("SMB LAN update: %v", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func (m *Manager) adminGroup() string {
@@ -315,7 +377,7 @@ func (m *Manager) Render(list []Share) string {
    disable netbios = yes
    smb ports = 445
    server min protocol = SMB2_10
-   hosts allow = %s 127.0.0.1
+   hosts allow = %s
    hosts deny = 0.0.0.0/0
    map to guest = %s
    guest account = nobody
@@ -331,7 +393,7 @@ func (m *Manager) Render(list []Share) string {
    usershare max shares = 0
    log file = /var/log/samba/log.%%m
    max log size = 200
-`, m.StateFile, m.allowed(), map[bool]string{true: "Bad User", false: "Never"}[guest], map[bool]string{true: "0", false: "2"}[guest])
+`, m.StateFile, m.allowedHosts(), map[bool]string{true: "Bad User", false: "Never"}[guest], map[bool]string{true: "0", false: "2"}[guest])
 	for _, s := range list {
 		var rw, ro []string
 		for u, mode := range s.Access {
@@ -659,3 +721,4 @@ func parseStatus(out []byte, st *Status) {
 	})
 	st.OpenFiles = len(raw.OpenFiles)
 }
+

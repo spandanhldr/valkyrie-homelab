@@ -138,7 +138,18 @@ rc-service sshd status
 rc-service avahi-daemon status
 ```
 
-Try the current LAN IP instead of hostname.local. Ensure the router's DHCP reservation is correct and both clients are on the same network. For Wi-Fi problems, inspect `ip link`, `dmesg` and `logread`. A missing WLAN interface may require matching firmware or a supported adapter; consider Ethernet during setup. Ensure SSH works before disconnecting the monitor.
+Try SSH to the current LAN IP instead of hostname.local. Ensure both clients are on the same LAN and multicast is not blocked by client isolation. A DHCP reservation is optional. For Wi-Fi problems, inspect `ip link`, `dmesg` and `logread`. A missing WLAN interface may require matching firmware or a supported adapter; consider Ethernet during setup. Ensure SSH works before disconnecting the monitor.
+
+If the hostname resolves but the browser reports **connection refused**, check the live listener over SSH:
+
+```sh
+doas rc-service valkyrie-https status
+doas rc-service valkyrie-portal status
+doas cat /run/valkyrie-https/active
+doas tail -n 30 /var/log/valkyrie-https.log
+```
+
+The marker should show the current IPv4 and subnet. The latest console automatically rebinds after address changes and after reboot. If upgrading from a saved-IP install, connect via SSH at the current IPv4 and follow [the installer upgrade instructions](../alpine/README.md); select **core** and **console**. Existing hostnames and certificates are preserved. mDNS is local-link discovery, so clients on an isolated guest network or different VLAN may need local DNS instead.
 
 ### Docker daemon is unavailable
 
@@ -212,5 +223,6 @@ doas poweroff
 ```
 
 Wait for power-off before removing the boot USB or SSD. Never unplug the boot drive during an active service or package write.
+
 
 
