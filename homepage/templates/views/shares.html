@@ -12,12 +12,12 @@
 #shView .pill i{width:7px;height:7px;border-radius:50%;background:currentColor}#shView .pill.on{background:#14302a;color:var(--ok)}#shView .pill.off{background:#2a2414;color:var(--warn)}
 #shView h3.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb3c8;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
 #shView h3.sec .b{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
-#shView .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+#shView .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
 #shView .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
 #shView .card h4{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}#shView .card h4 .ico{width:30px;height:30px;border-radius:8px;background:#16283a;display:grid;place-items:center;color:#9cc7ef;flex:none}
-#shView .card h4 .ico svg{width:16px;height:16px}#shView .card .path{font:12px ui-monospace,monospace;color:#b8c7d8;overflow-wrap:anywhere}
-#shView .card .cmt{font-size:12px;color:var(--muted)}
-#shView .chips{display:flex;gap:5px;flex-wrap:wrap}#shView .chip{font-size:11.5px;border:1px solid #2a3b50;border-radius:6px;padding:2px 7px;color:#c9d6e6;background:#111c2a}
+#shView .card h4>span:last-child{min-width:0;overflow-wrap:anywhere}#shView .card h4 .ico svg{width:16px;height:16px}#shView .card .path{font:12px ui-monospace,monospace;color:#b8c7d8;overflow-wrap:anywhere}
+#shView .card .cmt{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#shView .chips{display:flex;gap:5px;flex-wrap:wrap}#shView .chip{min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:11.5px;border:1px solid #2a3b50;border-radius:6px;padding:2px 7px;color:#c9d6e6;background:#111c2a}
 #shView .chip.rw{border-color:#2f5a47;color:#9fe3c2}#shView .chip.guest{border-color:#5a4a28;color:#f4dca0}#shView .chip.hid{color:var(--muted)}
 #shView .addr{display:flex;flex-direction:column;gap:4px}
 #shView .addr div{display:flex;align-items:center;gap:6px;font-size:12px}#shView .addr span{color:var(--muted);width:72px;flex:none}

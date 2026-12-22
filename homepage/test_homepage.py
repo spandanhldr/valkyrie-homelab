@@ -278,6 +278,33 @@ class HomepageTests(unittest.TestCase):
         positions = [page.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
 
+    def test_workload_cards_keep_content_inside_the_card(self):
+        base=Path(__file__).parent
+        page=(base/'templates'/'index.html').read_text()
+        # A definite zero-minimum grid column prevents unbroken names, tags
+        # and statuses from growing the implicit track past the card.
+        for rule in (
+            'display:grid;grid-template-columns:minmax(0,1fr);min-width:0;container-type:inline-size;container-name:workload',
+            '.vmt{display:grid;grid-template-columns:30px minmax(0,1fr) auto',
+            '.vmn{font-weight:650;min-width:0;overflow-wrap:anywhere}',
+            '@container workload (max-width:245px)',
+            '.vms{grid-column:2;grid-row:2;justify-self:start}',
+            '.vms i{width:7px;height:7px;flex:none',
+            '.vmtags>:is(span,a){max-width:100%;min-width:0;overflow-wrap:anywhere}',
+            '.vmm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))',
+            '.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))',
+            '.appcard:has(>.appedit) .top{padding-right:24px}',
+            '.appcard .foot{flex-wrap:wrap}',
+        ):
+            self.assertIn(rule,page)
+        vm=(base/'pages'/'vms.html').read_text()
+        self.assertIn('.vm-top{display:grid;grid-template-columns:36px minmax(0,1fr) auto',vm)
+        self.assertIn('@container vm-card (max-width:245px)',vm)
+        self.assertIn('.tag{max-width:100%;min-width:0;overflow-wrap:anywhere',vm)
+        shares=(base/'templates'/'views'/'shares.html').read_text()
+        self.assertIn('#shView .card h4>span:last-child{min-width:0;overflow-wrap:anywhere}',shares)
+        self.assertIn('#shView .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))',shares)
+
     def test_apps_has_no_metadata_footer(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         self.assertNotIn(b'Docker metadata:', page)
