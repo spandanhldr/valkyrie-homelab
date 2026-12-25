@@ -43,3 +43,7 @@ Expected: `OK` for both (the Unix socket test is skipped as root). The tests use
 ## Install or upgrade on Alpine
 
 Choose **core** (API and agent) and **console** (gateway) in the [installer](../alpine/README.md), with `alpine/`, `backend/` and `system-agent/` from the same revision. Details and verification: [alpine/core/README.md](../alpine/core/README.md).
+
+### Watchdog
+
+`GET /v1/watchdog` returns sanitized rules and recent activity. `POST /v1/watchdog/check` requests an immediate check. `POST /v1/watchdog/save`, `/v1/watchdog/delete`, and `/v1/watchdog/unmount` require the administrator password, verified by the agent. SMB passwords never appear in status responses. See [the Watchdog guide](../docs/09-watchdog.md).

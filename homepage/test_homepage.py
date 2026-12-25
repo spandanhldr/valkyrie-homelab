@@ -46,6 +46,11 @@ class HomepageTests(unittest.TestCase):
         for gone in (b'Deployment logs',b'id="logTab"',b'api/v1/deployments',b'github.com',b'#deployments'):
             self.assertNotIn(gone,page)
 
+    def test_watchdog_page(self):
+        page = Client(HTTP_HOST='valkyrie.local').get('/').content
+        for item in (b'href="#watchdog"', b'id="wdView"', b'id="wdForm"', b'id="wdDialogPassword"', b'watchdog/save', b'"wdDialog"', b"window.watchdogView.open()"):
+            self.assertIn(item, page)
+
     def test_sidebar_order_and_docker_mark(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         sidebar = page.split(b'id="sidebarNav"', 1)[1].split(b'</nav>', 1)[0]
@@ -258,7 +263,7 @@ class HomepageTests(unittest.TestCase):
             self.assertIn(item,view)
         # Values from Docker are written with textContent, never as HTML.
         self.assertNotIn(b'.innerHTML=d',view.replace(b's.innerHTML=d;return s',b''))
-        self.assertIn(b"['docker','containers','disks','shares','vms','files','updates']",page)
+        self.assertIn(b"['docker','containers','disks','shares','vms','files','updates','watchdog']",page)
         self.assertIn(b'href="#containers" class="wlink"',page)
         self.assertIn(b"location.hash='#containers/'+encodeURIComponent(c.name)",page)
 

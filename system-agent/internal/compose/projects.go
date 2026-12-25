@@ -139,6 +139,11 @@ func (m *Manager) Act(name, kind, action string) error {
 		}
 		return nil
 	}
+	if action == "start" && m.GuardReady != nil {
+		if err := m.GuardReady(name, kind); err != nil {
+			return err
+		}
+	}
 	if action == "delete" {
 		return m.Delete([]Ref{{Project: name, Storage: kind}}, false)
 	}
@@ -192,6 +197,9 @@ func (m *Manager) Delete(refs []Ref, purge bool) error {
 	folders := make([]string, len(refs))
 	seen := map[string]bool{}
 	for i, r := range refs {
+		if m.Guarded != nil && m.Guarded(r.Project, r.Storage) {
+			return errors.New("Detach the project from Watchdog before deleting it.")
+		}
 		folder, err := m.project(r.Project, r.Storage)
 		if err != nil {
 			return err

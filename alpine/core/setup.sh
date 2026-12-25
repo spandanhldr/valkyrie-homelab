@@ -34,7 +34,7 @@ id "$ADMIN" >/dev/null 2>&1 || die "Administrator account $ADMIN does not exist.
 
 say '--- Packages (stable Alpine repositories only; nothing installed with pip)'
 # Checked against Alpine by the backend workflow (alpine-dependencies job).
-PACKAGES="python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux iproute2"
+PACKAGES="python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux iproute2 cifs-utils samba-client"
 # Disk management (Disks page): partitioning, filesystems, health. Checked by the same job.
 DISK_PACKAGES="rsync blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools"
 apk add $PACKAGES $DISK_PACKAGES

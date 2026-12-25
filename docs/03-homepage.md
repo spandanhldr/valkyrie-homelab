@@ -33,6 +33,10 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 3. Hover over an icon for its label, or use Tab and Enter: **Overview**, **Files**, **Shares**, **Docker install**, **Containers**, **Virtual machines**, **Disks**. Docker install uses the Docker whale mark from [Simple Icons](https://github.com/simple-icons/simple-icons/blob/15.0.0/icons/docker.svg), bundled locally. Docker is a trademark of Docker, Inc.
 4. Click the double-right chevron to expand it again. The choice is saved in the browser's local storage.
 
+### Watchdog
+
+The **Watchdog** sidebar page shows dependency status, allows creating/editing/pausing rules and manages automatic SMB mounts and saved Docker projects. See the [Watchdog guide](09-watchdog.md). Update both Core and Homepage to use it.
+
 ### Docker install, files, VMs and terminal
 
 All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](../alpine/console/README.md) for sign-in, Docker install and the terminal, and the [VM guide](../alpine/vm/README.md). The **New VM** form is shared by all guests: choose firmware, Secure Boot (on by default with supported UEFI), TPM, disk bus and network model separately. Check **Autostart** only for disk-backed VMs to start them after a server reboot. Advanced hardware settings are optional. Existing installations need both **Core** and **Homepage** updated for the unified form; existing VMs are not modified.

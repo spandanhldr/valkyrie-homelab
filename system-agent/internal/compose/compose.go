@@ -6,6 +6,7 @@ package compose
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +50,9 @@ type Manager struct {
 	status Status
 	// Blocked reports a reason deployments must wait (a pending power action).
 	Blocked func() string
+	// Guarded projects are restored by Watchdog, not the unconditional boot restore.
+	Guarded    func(project, storage string) bool
+	GuardReady func(project, storage string) error
 	// Notify reports what happened at boot to the dashboard's notifications.
 	Notify func(level, key, title, body string)
 	// Boot restore: how long to wait for Docker to answer, and between retries of a
@@ -418,7 +422,21 @@ func (m *Manager) deploy(project, kind string, yaml []byte, restore bool) bool {
 				}
 			}
 		}
-		if code := m.run(folder, append([]string{"compose", "--ansi", "never", "--progress", "plain", "-p", project, "-f", file}, step.args...)); code != 0 {
+		args := []string{"compose", "--ansi", "never", "--progress", "plain", "-p", project, "-f", file}
+		if i == 2 && m.Guarded != nil && m.Guarded(project, kind) {
+			if m.GuardReady != nil {
+				if err := m.GuardReady(project, kind); err != nil {
+					return fail(err)
+				}
+			}
+			override, err := m.guardOverride(folder, args)
+			if err != nil {
+				return fail(err)
+			}
+			defer os.Remove(override)
+			args = append(args, "-f", override)
+		}
+		if code := m.run(folder, append(args, step.args...)); code != 0 {
 			m.log(fmt.Sprintf("\n%s exited with code %d.\n", step.phase, code))
 			if i == 0 && newFolder {
 				os.Remove(tmp)
@@ -522,6 +540,9 @@ func (m *Manager) RestoreAll() {
 			if st, err := os.Lstat(filepath.Join(base, e.Name(), ".restore")); err != nil || !st.Mode().IsRegular() {
 				continue
 			}
+			if m.Guarded != nil && m.Guarded(e.Name(), kind) {
+				continue
+			}
 			todo = append(todo, item{e.Name(), kind})
 		}
 	}
@@ -566,4 +587,42 @@ func (m *Manager) note(level, key, title, body string) {
 	if m.Notify != nil {
 		m.Notify(level, key, title, body)
 	}
+}
+
+// guardOverride keeps Docker from independently restarting guarded services, including
+// after a daemon restart. It does not modify the user's saved Compose source.
+func (m *Manager) guardOverride(folder string, base []string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := m.Command(ctx, folder, append(append([]string{}, base...), "config", "--services")...).Output()
+	if err != nil {
+		return "", errors.New("Could not determine the guarded project's services.")
+	}
+	services := map[string]map[string]any{}
+	for _, name := range strings.Fields(string(out)) {
+		services[name] = map[string]any{"restart": "no", "deploy": map[string]any{"restart_policy": map[string]string{"condition": "none"}}}
+	}
+	if len(services) == 0 {
+		return "", errors.New("Guarded project has no services.")
+	}
+	f, err := os.CreateTemp(folder, ".watchdog-*.json")
+	if err != nil {
+		return "", err
+	}
+	if err = json.NewEncoder(f).Encode(map[string]any{"services": services}); err == nil {
+		err = f.Close()
+	} else {
+		f.Close()
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// ProjectExists accepts only the same trusted saved project used by manual starts.
+func (m *Manager) ProjectExists(name, storage string) error {
+	_, err := m.project(name, storage)
+	return err
 }

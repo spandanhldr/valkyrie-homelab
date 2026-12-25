@@ -43,7 +43,7 @@ jobs:
             for c in tmux blkid sfdisk wipefs partx swaplabel mkswap mount umount mkfs.ext4 e2fsck resize2fs e2label \
                      mkfs.xfs xfs_repair xfs_growfs xfs_admin mkfs.btrfs btrfs mkfs.vfat fsck.vfat fatlabel \
                      mkfs.exfat fsck.exfat exfatlabel mkntfs ntfsresize ntfslabel ntfsfix smartctl \
-                     smbd smbpasswd testparm smbstatus smbcontrol adduser addgroup deluser delgroup; do
+                     smbd smbpasswd testparm smbstatus smbcontrol smbclient mount.cifs adduser addgroup deluser delgroup; do
               command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }
             done
             blkid -p -o export /dev/null >/dev/null 2>&1 || test $? -eq 2  # util-linux blkid (supports -p), not busybox

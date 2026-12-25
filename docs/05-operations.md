@@ -44,6 +44,10 @@ A service can be intentionally absent if you skipped its installation guide. Che
 | Terminal | The header terminal opens a shell as admin |
 | Current release | `doas tail -n 30 /var/log/valkyrie-home.log` reports Healthy homepage and Saved on USB |
 
+### Watchdog and network storage
+
+See [Watchdog and dependent Docker projects](09-watchdog.md) for boot ordering, offline SMB recovery and verification. Its root-only configuration is saved with `lbu`; protect boot USB backups because they contain SMB credentials. Check `/var/log/valkyrie-agent.log` for transitions.
+
 ### Homepage release
 
 ```sh

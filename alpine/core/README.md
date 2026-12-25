@@ -25,7 +25,7 @@ doas sh /tmp/valkyrie-source/alpine/install.sh
 
 It needs `base` and `docker`, and the sibling folders `backend/` and `system-agent/` from the same revision as `alpine/`. [setup.sh](setup.sh):
 
-1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
+1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2 cifs-utils samba-client`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
 2. Creates the system accounts `valapi` (only in its own group, never in `docker`) and `valhome`.
 3. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and removes the obsolete saved IP file. The agent detects the active LAN IPv4/subnet directly rather than storing a lease. VM NAT forwards and managed Samba ACLs follow changes at runtime.
 4. Builds the agent from the copied source with Go (installed temporarily, removed afterwards), without downloads, after running its tests.
@@ -34,6 +34,8 @@ It needs `base` and `docker`, and the sibling folders `backend/` and `system-age
 7. Saves to the boot USB and checks the boot archive.
 
 Run it again after copying a newer source to update both services. Running VMs are shut down cleanly when the agent restarts (it gives them up to 60 seconds).
+
+For dependency monitoring and managed SMB mounts, update both Core and Homepage. See the [Watchdog guide](../../docs/09-watchdog.md) for configuration, persistence, and troubleshooting.
 
 ### Moving from the old services
 

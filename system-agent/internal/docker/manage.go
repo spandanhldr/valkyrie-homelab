@@ -1060,3 +1060,23 @@ func (m *Manager) Bulk(ctx context.Context, names []string, action string, volum
 	}()
 	return nil
 }
+
+// DisableRestart changes only Docker's restart policy; it does not recreate the
+// container or change its data. Guarded projects are started by Watchdog.
+func (c *Client) DisableRestart(ctx context.Context, name string) error {
+	if !ValidName(name) {
+		return errors.New("Invalid container name.")
+	}
+	_, err := c.ok(ctx, "POST", "/containers/"+name+"/update", nil, map[string]any{"RestartPolicy": map[string]any{"Name": "no", "MaximumRetryCount": 0}})
+	return err
+}
+
+// StopForWatchdog uses Docker's configured stop grace period, rather than the
+// interactive action's ten-second timeout.
+func (c *Client) StopForWatchdog(ctx context.Context, name string) error {
+	if !ValidName(name) {
+		return errors.New("Invalid container name.")
+	}
+	_, err := c.ok(ctx, "POST", "/containers/"+name+"/stop", nil, nil)
+	return err
+}

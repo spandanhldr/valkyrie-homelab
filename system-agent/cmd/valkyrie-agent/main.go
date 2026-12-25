@@ -39,26 +39,28 @@ import (
 	"valkyrie.local/system-agent/internal/sysinfo"
 	"valkyrie.local/system-agent/internal/updates"
 	"valkyrie.local/system-agent/internal/vm"
+	"valkyrie.local/system-agent/internal/watchdog"
 )
 
 const socketPath = "/run/valkyrie-agent/agent.sock"
 
 type Agent struct {
-	Auth    *auth.Verifier
-	Docker  *docker.Client
-	Boxes   *docker.Manager
-	Disks   *disks.Manager
-	Power   *power.Controller
-	Compose *compose.Manager
-	Files   *files.Manager
-	Root    *RootFiles
-	VMs     *vm.Manager
-	Shares  *shares.Manager
-	Updates *updates.Manager
-	Notes   *notify.Store
-	Sys     *sysinfo.Sampler
-	Migrate *migrate.Manager
-	Admin   string
+	Auth     *auth.Verifier
+	Docker   *docker.Client
+	Boxes    *docker.Manager
+	Disks    *disks.Manager
+	Power    *power.Controller
+	Compose  *compose.Manager
+	Files    *files.Manager
+	Root     *RootFiles
+	VMs      *vm.Manager
+	Shares   *shares.Manager
+	Updates  *updates.Manager
+	Notes    *notify.Store
+	Sys      *sysinfo.Sampler
+	Migrate  *migrate.Manager
+	Admin    string
+	Watchdog *watchdog.Manager
 }
 
 // password reads a JSON body with a password field and checks it with PAM.
@@ -619,7 +621,23 @@ func main() {
 	go a.Updates.Run(ctx)
 	a.Migrate.Recover() // before restores: removes the partial copy of an interrupted migration
 	go a.Shares.WatchNetwork(ctx, func() bool { return a.Migrate.Busy() != "" })
-	go a.Compose.RestoreAll()
+	a.Watchdog = watchdog.New()
+	a.Watchdog.Lbu = a.Disks.Lbu
+	a.Watchdog.List = a.Docker.List
+	a.Watchdog.DisableRestart = a.Docker.DisableRestart
+	a.Watchdog.Act = a.Compose.Act
+	a.Watchdog.Stop = a.Docker.StopForWatchdog
+	a.Watchdog.StopBlocked = a.Migrate.Busy
+	a.Watchdog.ProjectExists = a.Compose.ProjectExists
+	a.Watchdog.Busy = first(a.Compose.Busy, a.Migrate.Busy, a.Power.Pending)
+	a.Watchdog.Notify = a.note("watchdog", "#watchdog")
+	if err := a.Watchdog.Load(); err != nil {
+		log.Fatalf("Watchdog configuration: %v", err)
+	}
+	a.Compose.Guarded = a.Watchdog.Guarded
+	a.Compose.GuardReady = a.Watchdog.Ready
+	a.Migrate.Guarded = a.Watchdog.Guarded
+	go func() { a.Compose.RestoreAll(); a.Watchdog.Run(ctx) }()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})
 	go func() { store.Run(ctx.Done(), 10*time.Second); close(saved) }()
@@ -634,6 +652,7 @@ func main() {
 	a.ShareRoutes(rs)
 	a.UpdateRoutes(rs)
 	a.MigrateRoutes(rs)
+	a.WatchdogRoutes(rs)
 	server := &http.Server{Handler: rs, ConnContext: peer.ConnContext, ReadHeaderTimeout: 3 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go func() {

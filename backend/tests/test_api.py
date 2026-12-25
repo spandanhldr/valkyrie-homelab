@@ -42,6 +42,25 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/openapi.json').status_code, 404)
             self.assertEqual(c.get('/v1/overview').headers['cache-control'], 'no-store')
 
+    def test_watchdog_routes(self):
+        sent = []
+        def record(body, raw):
+            sent.append(body)
+            return 200, {'ok': True}
+        routes = {('GET', '/v1/watchdog'): (200, {'rules': [], 'events': []}),
+                  ('POST', '/v1/watchdog/save'): record, ('POST', '/v1/watchdog/delete'): record,
+                  ('POST', '/v1/watchdog/check'): record, ('POST', '/v1/watchdog/unmount'): record}
+        a, b = self.client(routes)
+        with a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/watchdog').json()['rules'], [])
+            self.assertEqual(c.post('/v1/watchdog/save', json={'rule': {}, 'old': '', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(c.post('/v1/watchdog/save', json={'rule': {}}).status_code, 400)
+            for action in ('delete', 'unmount'):
+                self.assertEqual(c.post('/v1/watchdog/'+action, json={'id': 'media'}).status_code, 400)
+                self.assertEqual(c.post('/v1/watchdog/'+action, json={'id': 'media', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(c.post('/v1/watchdog/check', json={'id': 'media'}).status_code, 200)
+        self.assertEqual(len(sent), 4)
+
     def test_agent_outage(self):
         with patch.object(agent, 'call', side_effect=OSError), patch.object(discovery, 'run'), TestClient(main.app) as c:
             self.assertEqual(c.get('/v1/health').status_code, 503)

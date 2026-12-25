@@ -67,6 +67,7 @@ type Shares interface {
 }
 
 type Manager struct {
+	Guarded func(project, storage string) bool
 	Disks   func() []storage.Disk
 	Compose Compose
 	VMs     VMs // nil when the vm component is not installed
@@ -253,6 +254,9 @@ func (m *Manager) Plan(source, target string) (*Plan, error) {
 			Stored: storage.Under(pr.Path, src.Mount), Refs: compose.References(pr.Path, src.Mount)}
 		if x.Stored || x.Refs {
 			p.Projects = append(p.Projects, x)
+			if m.Guarded != nil && m.Guarded(x.Name, x.Storage) {
+				p.Problems = append(p.Problems, "Project "+x.Name+" is managed by Watchdog. Detach its guard before moving the project.")
+			}
 		}
 	}
 	if !dockerOK {

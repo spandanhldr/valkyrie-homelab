@@ -379,3 +379,38 @@ func TestDeleteManyWithPurge(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchdogSkipsBootRestoreAndGatesStart(t *testing.T) {
+	m, _, calls := manager(t)
+	if e := m.Start(Request{Project: "movie", Storage: "usb", YAML: []byte("services: {}"), Restore: true}); e != nil {
+		t.Fatal(e)
+	}
+	wait(m)
+	m.Guarded = func(p, s string) bool { return p == "movie" }
+	m.GuardReady = func(p, s string) error { return fmt.Errorf("dependency offline") }
+	*calls = nil
+	m.RestoreAll()
+	if len(*calls) != 0 {
+		t.Fatal("guarded restore started", *calls)
+	}
+	if e := m.Act("movie", "usb", "start"); e == nil {
+		t.Fatal("manual Compose start bypassed guard")
+	}
+	m.GuardReady = func(p, s string) error { return nil }
+	if e := m.Act("movie", "usb", "start"); e != nil {
+		t.Fatal(e)
+	}
+	s := wait(m)
+	if s.Phase != "Installed" {
+		t.Fatal(s)
+	}
+	found := false
+	for _, call := range *calls {
+		if strings.Contains(strings.Join(call, " "), ".watchdog-") && strings.Contains(strings.Join(call, " "), "up -d") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no restart override", *calls)
+	}
+}

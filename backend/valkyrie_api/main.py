@@ -1084,3 +1084,53 @@ def main():
     finally:
         sock.close()
         os.unlink(path)
+
+
+# --------------------------------------------------------------- watchdog ---
+@app.get("/v1/watchdog")
+def watchdog_status():
+    return agent.require("GET", "/v1/watchdog", timeout=15)
+
+
+@app.post("/v1/watchdog/save")
+async def watchdog_save(request: Request):
+    try:
+        data = await read_json(request, 16384)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("rule"), dict) or not isinstance(data.get("old"), str) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter a rule and your administrator password.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/save", {"rule": data["rule"], "old": data["old"], "password": data["password"]}, timeout=90)
+
+
+@app.post("/v1/watchdog/delete")
+async def watchdog_delete(request: Request):
+    try:
+        data = await read_json(request, 2048)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("id"), str) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter a rule ID and your administrator password.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/delete", {"id": data["id"], "password": data["password"]}, timeout=90)
+
+
+@app.post("/v1/watchdog/check")
+async def watchdog_check(request: Request):
+    try:
+        data = await read_json(request, 512)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("id"), str):
+        return fail(400, "Enter a rule ID.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/check", {"id": data["id"]}, timeout=15)
+
+
+@app.post("/v1/watchdog/unmount")
+async def watchdog_unmount(request: Request):
+    try:
+        data = await read_json(request, 2048)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("id"), str) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter a rule ID and your administrator password.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/unmount", {"id": data["id"], "password": data["password"]}, timeout=90)
