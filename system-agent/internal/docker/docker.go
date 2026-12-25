@@ -108,10 +108,12 @@ func Sanitize(in []raw) []Container {
 
 // Client wraps the Docker socket. Requests are built here; callers pass no paths.
 type Client struct {
-	HTTP  *http.Client
-	Long  *http.Client // management requests: no overall timeout (stop, pull, logs)
-	mu    sync.Mutex
-	stats map[string]usage
+	HTTP *http.Client
+	Long *http.Client // management requests: no overall timeout (stop, pull, logs)
+	// GuardReady refuses starting a container the Watchdog guards while its dependency is down.
+	GuardReady func(name string) error
+	mu         sync.Mutex
+	stats      map[string]usage
 }
 
 type usage struct {

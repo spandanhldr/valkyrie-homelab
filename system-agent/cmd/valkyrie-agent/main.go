@@ -539,8 +539,10 @@ func main() {
 	// Disks kept mounted at boot first: VM disks and Compose projects may live on them.
 	disks.MountPersisted(ctx, log.Printf)
 	// VM setup waits for libvirtd (up to 90 s at boot): never let it delay sign-in or the dashboard.
+	watchdogReady := make(chan struct{}) // VM autostart must know which VMs the Watchdog guards
 	go func() {
 		a.VMs.Prepare()
+		<-watchdogReady
 		a.VMs.Autostart()
 	}()
 	// Runs the release saved on the boot USB, and new ones the installer leaves there.
@@ -625,19 +627,24 @@ func main() {
 	a.Watchdog = watchdog.New()
 	a.Watchdog.Lbu = a.Disks.Lbu
 	a.Watchdog.List = a.Docker.List
-	a.Watchdog.DisableRestart = a.Docker.DisableRestart
-	a.Watchdog.Act = a.Compose.Act
-	a.Watchdog.Stop = a.Docker.StopForWatchdog
+	a.Watchdog.VMRunning = a.VMs.Running
+	a.Watchdog.CommandUser = *admin
+	a.Watchdog.TargetRunning, a.Watchdog.TargetStart, a.Watchdog.TargetStop = a.targetRunning, a.targetStart, a.targetStop
+	a.Watchdog.TargetRestart, a.Watchdog.TargetPrepare, a.Watchdog.TargetExists = a.targetRestart, a.targetPrepare, a.targetExists
 	a.Watchdog.StopBlocked = a.Migrate.Busy
-	a.Watchdog.ProjectExists = a.Compose.ProjectExists
 	a.Watchdog.Busy = first(a.Compose.Busy, a.Migrate.Busy, a.Power.Pending)
 	a.Watchdog.Notify = a.note("watchdog", "#watchdog")
 	if err := a.Watchdog.Load(); err != nil {
 		log.Fatalf("Watchdog configuration: %v", err)
 	}
+	// Guarded apps start only when their dependency is up: Compose projects (also at the
+	// boot restore), containers and VMs (also VM autostart).
 	a.Compose.Guarded = a.Watchdog.Guarded
 	a.Compose.GuardReady = a.Watchdog.Ready
 	a.Migrate.Guarded = a.Watchdog.Guarded
+	a.Docker.GuardReady = a.Watchdog.ContainerReady
+	a.VMs.GuardReady = a.Watchdog.VMReady
+	close(watchdogReady)
 	go func() { a.Compose.RestoreAll(); a.Watchdog.Run(ctx) }()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})

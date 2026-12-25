@@ -474,6 +474,11 @@ func (c *Client) Action(ctx context.Context, name, action string) error {
 	if !ValidName(name) || !Actions[action] {
 		return &DockerError{Status: 400, Message: "Unknown action."}
 	}
+	if c.GuardReady != nil && (action == "start" || action == "restart" || action == "unpause") {
+		if err := c.GuardReady(name); err != nil {
+			return &DockerError{Status: 409, Message: err.Error()}
+		}
+	}
 	q := url.Values{}
 	if action == "stop" || action == "restart" {
 		q.Set("t", "10")

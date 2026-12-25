@@ -43,6 +43,7 @@ type Manager struct {
 	videoLogged map[string]bool
 	Notify      func(level, key, title, body string) // dashboard notifications
 	Blocked     func() string                        // a disk migration: no new VMs or ISOs
+	GuardReady  func(name string) error              // the Watchdog: not while a dependency is down
 }
 
 func New() *Manager {
@@ -608,6 +609,11 @@ func (m *Manager) Start(name string) error {
 	m.mu.Unlock()
 	if stopping {
 		return errors.New("The server is shutting down.")
+	}
+	if m.GuardReady != nil {
+		if err := m.GuardReady(name); err != nil {
+			return err
+		}
 	}
 	if err := m.setBusy(name, "starting"); err != nil {
 		return err
@@ -1379,6 +1385,10 @@ func (m *Manager) Autostart() {
 		name := filepath.Base(f.path)
 		dom, _, err := m.load(name)
 		if err != nil || !readMeta(dom).Autostart || m.Running(name) {
+			continue
+		}
+		if m.GuardReady != nil && m.GuardReady(name) != nil {
+			log.Printf("Autostart of %s: left to the Watchdog, which starts it when its dependency is up", name)
 			continue
 		}
 		if err := m.Start(name); err != nil {

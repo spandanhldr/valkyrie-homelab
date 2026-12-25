@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,17 +63,22 @@ func trustedDir(path string, mode os.FileMode) error {
 	}
 	return nil
 }
-func (m *Manager) smb(ctx context.Context, r Rule) error {
-	if e := tcp(ctx, r.Host, 445); e != nil {
+func (m *Manager) smb(ctx context.Context, mon Monitor) error {
+	r := mon.Check
+	if c, e := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(r.Host, "445")); e != nil {
 		return errors.New("SMB server unavailable on port 445")
+	} else {
+		c.Close()
 	}
 	client, e := exec.LookPath("smbclient")
 	if e != nil {
 		return errors.New("Install samba-client on Valkyrie")
 	}
-	helper, e := exec.LookPath("mount.cifs")
-	if e != nil {
-		return errors.New("Install cifs-utils on Valkyrie")
+	helper := ""
+	if r.Mount {
+		if helper, e = exec.LookPath("mount.cifs"); e != nil {
+			return errors.New("Install cifs-utils on Valkyrie")
+		}
 	}
 	// Credentials are not passed in command arguments, logs, or HTTP responses.
 	f, e := os.CreateTemp("/run", "valkyrie-smb-credentials-")
@@ -91,13 +97,16 @@ func (m *Manager) smb(ctx context.Context, r Rule) error {
 	if e = run(ctx, client, unc, "-A", f.Name(), "-m", "SMB3", "-c", "ls"); e != nil {
 		return errors.New("SMB authentication or share access failed")
 	}
-	target := filepath.Join(m.MountRoot, r.ID)
+	if !r.Mount {
+		return nil
+	}
+	target := filepath.Join(m.MountRoot, mon.ID)
 	// Mounting is serialized with edits, deletes and unmounts (the check above ran without
-	// the lock), and never done for a rule that was changed or paused meanwhile.
+	// the lock), and never done for a monitor that was changed or paused meanwhile.
 	m.op.Lock()
 	defer m.op.Unlock()
-	if !m.current(r) {
-		return errors.New("Rule changed during the check")
+	if !m.current(mon) {
+		return errors.New("Monitor changed during the check")
 	}
 	if existing, ok := mountAt(target); ok {
 		if existing.Type != "cifs" || !strings.EqualFold(existing.Source, unc) {

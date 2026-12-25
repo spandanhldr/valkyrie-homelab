@@ -35,7 +35,7 @@ It needs `base` and `docker`, and the sibling folders `backend/` and `system-age
 
 Run it again after copying a newer source to update both services. Running VMs are shut down cleanly when the agent restarts (it gives them up to 60 seconds).
 
-For dependency monitoring and managed SMB mounts, update both Core and Homepage. See the [Watchdog guide](../../docs/09-watchdog.md) for configuration, persistence, and troubleshooting.
+For the Watchdog (monitors, alerts, restarts, guarded apps and managed SMB mounts), update both Core and Homepage. See the [Watchdog guide](../../docs/09-watchdog.md) for configuration, persistence, and troubleshooting.
 
 ### Moving from the old services
 

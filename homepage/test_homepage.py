@@ -48,8 +48,12 @@ class HomepageTests(unittest.TestCase):
 
     def test_watchdog_page(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
-        for item in (b'href="#watchdog"', b'id="wdView"', b'id="wdForm"', b'id="wdDialogPassword"', b'watchdog/save', b'"wdDialog"', b"window.watchdogView.open()"):
+        for item in (b'href="#watchdog"', b'id="wdView"', b'id="wdForm"', b'id="wdEditor"', b'id="wdDetail"', b'id="wdCPassword"',
+                     b'watchdog/save', b'watchdog/test', b'watchdog/history', b'watchdog/targets', b"window.watchdogView.open()"):
             self.assertIn(item, page)
+        # Every check type the agent supports is offered.
+        for kind in (b'http:', b'tcp:', b'ping:', b'dns:', b'container:', b'vm:', b'service:', b'disk_space:', b'smart:', b'mount:', b'smb:', b'command:'):
+            self.assertIn(kind, page.split(b'const KINDS=', 1)[1].split(b'};', 1)[0])
 
     def test_sidebar_order_and_docker_mark(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content

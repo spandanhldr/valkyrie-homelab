@@ -487,27 +487,38 @@ def project_running():
 
 
 def watchdog_smb(d):
-    """A Watchdog rule guarding the Compose project with an SMB share (this server's own
+    """A Watchdog monitor guarding the Compose project with an SMB share (this server's own
     Samba share): mounted, the project stopped when the share goes away and started again
-    when it is back, manual starts refused meanwhile, then paused, unmounted and deleted."""
+    when it is back, manual starts refused meanwhile, then paused, unmounted and deleted.
+    Also: trying checks without saving, a custom command run as the administrator account
+    (never root), and the history API."""
     pw = d.password
     with open("/mnt/data2/share/ci-watchdog.txt", "w") as f:
         f.write("valkyrie-watchdog")
-    rule = {"id": "cismb", "name": "CI share", "kind": "smb", "enabled": True, "interval": 10,
-            "project": PROJECT, "storage": STORE2, "host": "127.0.0.1", "share": "cishare",
-            "username": "ciuser", "domain": "", "secret": "ci-share-pass1", "read_only": True,
-            "uid": 1000, "gid": 1000, "port": 0, "url": "", "path": ""}
-    bad = dict(rule, id="../x")
-    status, r = d.api("POST", "watchdog/save", {"rule": bad, "old": "", "password": pw})
-    check(status != 200, f"watchdog refuses a bad rule ID → {status}")
-    status, r = d.api("POST", "watchdog/save", {"rule": rule, "old": "", "password": pw})
+    mon = {"id": "cismb", "name": "CI share", "enabled": True, "interval": 10, "timeout": 8, "fail_after": 1, "recover_after": 1,
+           "notify": True, "webhook": {"kind": ""}, "restart": [], "restart_limit": 3,
+           "guard": [{"kind": "project", "name": PROJECT, "storage": STORE2}],
+           "check": {"kind": "smb", "host": "127.0.0.1", "share": "cishare", "username": "ciuser", "domain": "",
+                     "secret": "ci-share-pass1", "read_only": True, "uid": 1000, "gid": 1000, "mount": True}}
+    status, r = d.api("POST", "watchdog/save", {"monitor": dict(mon, id="../x"), "old": "", "password": pw})
+    check(status != 200, f"watchdog refuses a bad monitor ID → {status}")
+    status, r = d.api("POST", "watchdog/test", {"monitor": mon, "password": pw})
+    check(status == 200 and r.get("ok") and not os.path.ismount("/mnt/valkyrie-network/cismb"), f"trying the SMB check lists the share without mounting → {r}")
+    status, r = d.api("POST", "watchdog/test", {"monitor": dict(mon, check=dict(mon["check"], secret="wrong-pass")), "password": pw})
+    check(status == 200 and not r.get("ok"), f"a wrong share password fails the test → {r}")
+    cmd = {"id": "cicmd", "name": "CI command", "check": {"kind": "command", "command": "id -un; id -u"}}
+    status, r = d.api("POST", "watchdog/test", {"monitor": cmd, "password": pw})
+    check(status == 200 and r.get("ok") and r.get("detail") not in ("0", "") , f"custom commands run as the administrator, not root → {r}")
+    status, r = d.api("POST", "watchdog/test", {"monitor": dict(cmd, check={"kind": "disk_space", "path": "/media/usb", "free_pct": 1}), "password": pw})
+    check(status == 200 and r.get("ok") and "free" in r.get("detail", ""), f"free space check of the boot USB → {r}")
+    status, r = d.api("POST", "watchdog/save", {"monitor": mon, "old": "", "password": pw})
     if not check(status == 200, f"SMB watchdog saved for {PROJECT} → {status} {r}"):
         return
-    rule_of = lambda j: next((x for x in j.get("rules", []) if x["id"] == "cismb"), {})
-    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "healthy" and rule_of(j).get("mounted"), "watchdog healthy", timeout=180)
-    if not check(w is not None, "SMB dependency healthy and mounted"):
+    mon_of = lambda j: next((x for x in j.get("monitors", []) if x["id"] == "cismb"), {})
+    w = d.wait("watchdog", lambda j: mon_of(j).get("state") == "up" and mon_of(j).get("mounted"), "watchdog up", timeout=180)
+    if not check(w is not None, "SMB dependency up and mounted"):
         return
-    check("ci-share-pass1" not in json.dumps(w) and rule_of(w).get("has_secret"), "the SMB password is never returned")
+    check("ci-share-pass1" not in json.dumps(w) and mon_of(w).get("has_secret"), "the SMB password is never returned")
     path = "/mnt/valkyrie-network/cismb"
     mounted = [l.split() for l in open("/proc/mounts") if l.split()[1:2] == [path]]
     check(bool(mounted) and mounted[0][2] == "cifs", f"CIFS mount at {path}")
@@ -522,31 +533,35 @@ def watchdog_smb(d):
 
     # The share goes away: the project is stopped and cannot be started by hand.
     sh("rc-service samba stop")
-    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "unavailable" and not project_running(), "project stopped", timeout=180)
-    check(w is not None, "share gone: dependency unavailable and project stopped")
+    w = d.wait("watchdog", lambda j: mon_of(j).get("state") == "down" and not project_running(), "project stopped", timeout=180)
+    check(w is not None, "share gone: monitor down and project stopped")
     status, r = d.api("POST", "compose/projects/action", {"project": PROJECT, "storage": STORE2, "action": "start", "password": pw})
     check(status != 200 and not project_running(), f"manual start refused while the share is gone → {status} {r}")
     status, n = d.api("GET", "notifications")
-    check(any(x.get("title", "").startswith("CI share: unavailable") for x in n.get("items", [])), "notification: dependency unavailable")
+    check(any(x.get("title", "").startswith("CI share is DOWN") for x in n.get("items", [])), "notification: CI share is DOWN")
 
     # Back again: started by the Watchdog.
     sh("rc-service samba start")
-    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "healthy" and project_running(), "project started", timeout=240)
+    w = d.wait("watchdog", lambda j: mon_of(j).get("state") == "up" and project_running(), "project started", timeout=240)
     check(w is not None and app_answers(), "share back: project started again by the Watchdog")
+    status, h = d.api("GET", "watchdog/history?id=cismb&range=24h")
+    check(status == 200 and sum(p["n"] for p in h.get("points", [])) >= 3 and any(e["type"] == "down" for e in h.get("events", [])),
+          f"history records the checks and the outage → {status}")
 
-    # Pause (stops the project), unmount (never while the rule runs), delete.
+    # Pause (stops the project), unmount (never while the monitor runs), delete.
     status, r = d.api("POST", "watchdog/unmount", {"id": "cismb", "password": pw})
-    check(status != 200, f"unmount refused while the rule is active → {status}")
-    status, r = d.api("POST", "watchdog/save", {"rule": dict(rule, enabled=False, secret=""), "old": "cismb", "password": pw})
-    check(status == 200, f"rule paused (password kept) → {status} {r}")
-    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "paused" and not project_running(), "paused", timeout=120)
-    check(w is not None and rule_of(w).get("has_secret"), "paused: project stopped, password kept")
+    check(status != 200, f"unmount refused while the monitor is active → {status}")
+    paused = dict(mon, enabled=False, check=dict(mon["check"], secret=""))
+    status, r = d.api("POST", "watchdog/save", {"monitor": paused, "old": "cismb", "password": pw})
+    check(status == 200, f"monitor paused (password kept) → {status} {r}")
+    w = d.wait("watchdog", lambda j: mon_of(j).get("state") == "paused" and not project_running(), "paused", timeout=120)
+    check(w is not None and mon_of(w).get("has_secret"), "paused: project stopped, password kept")
     status, r = d.api("POST", "watchdog/delete", {"id": "cismb", "password": pw})
     check(status != 200, f"delete refused while the share is still mounted → {status}")
     status, r = d.api("POST", "watchdog/unmount", {"id": "cismb", "password": pw})
     check(status == 200 and not any(l.split()[1:2] == [path] for l in open("/proc/mounts")), f"unmounted → {status} {r}")
     status, r = d.api("POST", "watchdog/delete", {"id": "cismb", "password": pw})
-    check(status == 200, f"rule deleted → {status} {r}")
+    check(status == 200, f"monitor deleted → {status} {r}")
 
 
 def main():

@@ -46,7 +46,7 @@ A service can be intentionally absent if you skipped its installation guide. Che
 
 ### Watchdog and network storage
 
-See [Watchdog and dependent Docker projects](09-watchdog.md) for boot ordering, offline SMB recovery and verification. Its root-only configuration is saved with `lbu`; protect boot USB backups because they contain SMB credentials. Check `/var/log/valkyrie-agent.log` for transitions.
+See the [Watchdog guide](09-watchdog.md) for monitors, alerts, restarts, guarded apps, boot ordering and offline SMB recovery. Its root-only configuration is saved with `lbu`; protect boot USB backups because they contain SMB passwords and webhook addresses. History is kept on the boot USB under `/media/usb/valkyrie-agent/`. Check `/var/log/valkyrie-agent.log` for transitions.
 
 ### Homepage release
 

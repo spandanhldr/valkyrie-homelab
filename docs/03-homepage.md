@@ -35,7 +35,7 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 ### Watchdog
 
-The **Watchdog** sidebar page shows dependency status, allows creating/editing/pausing rules and manages automatic SMB mounts and saved Docker projects. See the [Watchdog guide](09-watchdog.md). Update both Core and Homepage to use it.
+The **Watchdog** sidebar page lists monitors (websites, ports, ping, DNS, containers, VMs, services, free space, disk health, mounts, SMB shares and custom commands) with their state, 24-hour uptime bars and response times. Click one for a 24-hour or 7-day chart and its events. The editor sets the check, timing, notifications and webhooks, restarts and apps to keep stopped while it is down. See the [Watchdog guide](09-watchdog.md). Update both Core and Homepage to use it.
 
 ### Docker install, files, VMs and terminal
 

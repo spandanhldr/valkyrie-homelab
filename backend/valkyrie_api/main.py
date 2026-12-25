@@ -1092,15 +1092,39 @@ def watchdog_status():
     return agent.require("GET", "/v1/watchdog", timeout=15)
 
 
+@app.get("/v1/watchdog/targets")
+def watchdog_targets():
+    return agent.require("GET", "/v1/watchdog/targets", timeout=30)
+
+
+@app.get("/v1/watchdog/history")
+def watchdog_history(id: str = "", range: str = "24h"):
+    if not _re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", id) or range not in ("24h", "7d"):
+        return fail(400, "Choose a monitor and a range of 24h or 7d.")
+    return agent.require("GET", "/v1/watchdog/history?id=" + id + "&range=" + range, timeout=15)
+
+
 @app.post("/v1/watchdog/save")
 async def watchdog_save(request: Request):
     try:
-        data = await read_json(request, 16384)
+        data = await read_json(request, 32768)
     except ValueError as exc:
         return fail(400, str(exc))
-    if not isinstance(data.get("rule"), dict) or not isinstance(data.get("old"), str) or not isinstance(data.get("password"), str) or not data["password"]:
-        return fail(400, "Enter a rule and your administrator password.")
-    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/save", {"rule": data["rule"], "old": data["old"], "password": data["password"]}, timeout=90)
+    if not isinstance(data.get("monitor"), dict) or not isinstance(data.get("old"), str) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter a monitor and your administrator password.")
+    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/save", {"monitor": data["monitor"], "old": data["old"], "password": data["password"]}, timeout=90)
+
+
+@app.post("/v1/watchdog/test")
+async def watchdog_test(request: Request):
+    try:
+        data = await read_json(request, 32768)
+    except ValueError as exc:
+        return fail(400, str(exc))
+    if not isinstance(data.get("monitor"), dict) or not isinstance(data.get("webhook", False), bool) or not isinstance(data.get("password"), str) or not data["password"]:
+        return fail(400, "Enter a monitor and your administrator password.")
+    body = {"monitor": data["monitor"], "webhook": data.get("webhook", False), "password": data["password"]}
+    return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/test", body, timeout=90)
 
 
 @app.post("/v1/watchdog/delete")
@@ -1110,7 +1134,7 @@ async def watchdog_delete(request: Request):
     except ValueError as exc:
         return fail(400, str(exc))
     if not isinstance(data.get("id"), str) or not isinstance(data.get("password"), str) or not data["password"]:
-        return fail(400, "Enter a rule ID and your administrator password.")
+        return fail(400, "Enter a monitor ID and your administrator password.")
     return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/delete", {"id": data["id"], "password": data["password"]}, timeout=90)
 
 
@@ -1121,7 +1145,7 @@ async def watchdog_check(request: Request):
     except ValueError as exc:
         return fail(400, str(exc))
     if not isinstance(data.get("id"), str):
-        return fail(400, "Enter a rule ID.")
+        return fail(400, "Enter a monitor ID.")
     return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/check", {"id": data["id"]}, timeout=15)
 
 
@@ -1132,5 +1156,5 @@ async def watchdog_unmount(request: Request):
     except ValueError as exc:
         return fail(400, str(exc))
     if not isinstance(data.get("id"), str) or not isinstance(data.get("password"), str) or not data["password"]:
-        return fail(400, "Enter a rule ID and your administrator password.")
+        return fail(400, "Enter a monitor ID and your administrator password.")
     return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/unmount", {"id": data["id"], "password": data["password"]}, timeout=90)
