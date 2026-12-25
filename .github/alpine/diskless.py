@@ -55,7 +55,7 @@ qemu = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-m", "6144", "-smp
         "-drive", f"if=none,id=usb,format=raw,file={USB}", "-device", "usb-storage,drive=usb,removable=on",
         "-drive", f"if=virtio,format=raw,file={DATA}",
         *(["-drive", f"if=virtio,format=raw,file={DATA2}"] if os.path.exists(DATA2) else []),
-        "-netdev", "user,id=n0,ipv6=on,ipv6-prefix=fd00:ca1::,ipv6-prefixlen=64", "-device", "virtio-net-pci,netdev=n0"]
+        "-netdev", "user,id=n0,ipv4=on,ipv6=on,ipv6-net=fd00:ca1::/64", "-device", "virtio-net-pci,netdev=n0"]
 print("QEMU:", " ".join(qemu), flush=True)
 vm = pexpect.spawn(qemu[0], qemu[1:], encoding="utf-8", codec_errors="replace", timeout=900, maxread=65536)
 vm.logfile_read = sys.stdout
