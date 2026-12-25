@@ -93,10 +93,11 @@ type Manager struct {
 	results        map[string]Result
 	events         []Event
 	wake           chan struct{}
+	inflight       map[string]bool // rules being checked now
 }
 
 func New() *Manager {
-	m := &Manager{File: "/etc/valkyrie-agent/watchdog.json", MountRoot: MountRoot, results: map[string]Result{}, wake: make(chan struct{}, 1)}
+	m := &Manager{File: "/etc/valkyrie-agent/watchdog.json", MountRoot: MountRoot, results: map[string]Result{}, wake: make(chan struct{}, 1), inflight: map[string]bool{}}
 	m.Probe = m.probe
 	return m
 }
@@ -401,7 +402,7 @@ func (m *Manager) Run(ctx context.Context) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
-		m.reconcile(ctx)
+		m.start(ctx) // each rule in its own goroutine: a slow check never delays the others
 		select {
 		case <-ctx.Done():
 			return
@@ -410,32 +411,55 @@ func (m *Manager) Run(ctx context.Context) {
 		}
 	}
 }
-func (m *Manager) reconcile(ctx context.Context) {
+
+// start checks every rule that is due and not already being checked, concurrently.
+func (m *Manager) start(ctx context.Context) *sync.WaitGroup {
+	var wg sync.WaitGroup
 	m.mu.Lock()
 	rules := append([]Rule{}, m.rules...)
 	m.mu.Unlock()
 	for _, r := range rules {
 		if ctx.Err() != nil {
-			return
-		}
-		m.reconcileRule(ctx, r)
-	}
-}
-func (m *Manager) reconcileRule(ctx context.Context, r Rule) {
-	m.op.Lock()
-	defer m.op.Unlock()
-	m.mu.Lock()
-	current := false
-	for _, x := range m.rules {
-		if x == r {
-			current = true
 			break
 		}
+		m.mu.Lock()
+		busy := m.inflight[r.ID]
+		m.inflight[r.ID] = true
+		m.mu.Unlock()
+		if busy {
+			continue
+		}
+		wg.Add(1)
+		go func(r Rule) {
+			defer wg.Done()
+			defer func() { m.mu.Lock(); delete(m.inflight, r.ID); m.mu.Unlock() }()
+			m.reconcileRule(ctx, r)
+		}(r)
 	}
+	return &wg
+}
+
+// reconcile checks every due rule and waits for the checks (tests and one-shot use).
+func (m *Manager) reconcile(ctx context.Context) { m.start(ctx).Wait() }
+
+// current reports whether r is still exactly the saved rule (not edited, paused or deleted).
+func (m *Manager) current(r Rule) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.rules {
+		if x == r {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) reconcileRule(ctx context.Context, r Rule) {
+	m.mu.Lock()
 	prior := m.results[r.ID]
 	m.mu.Unlock()
 	now := time.Now().Unix()
-	if !current || (prior.Checked > 0 && now-prior.Checked < int64(r.Interval)) {
+	if !m.current(r) || (prior.Checked > 0 && now-prior.Checked < int64(r.Interval)) {
 		return
 	}
 	v := Result{State: "paused", Detail: "Monitoring paused", Checked: now, Action: prior.Action}
@@ -451,6 +475,14 @@ func (m *Manager) reconcileRule(ctx context.Context, r Rule) {
 			v.State = "healthy"
 			v.Detail = "Dependency available"
 		}
+	}
+	// The check ran without the configuration lock, so editing, pausing or deleting rules
+	// never waits for a slow dependency. Starting or stopping a project is serialized with
+	// those edits, and a result for a rule that changed meanwhile is dropped.
+	m.op.Lock()
+	defer m.op.Unlock()
+	if !m.current(r) {
+		return
 	}
 	if r.Project == "" || m.List == nil || m.Act == nil {
 		v.Action = ""

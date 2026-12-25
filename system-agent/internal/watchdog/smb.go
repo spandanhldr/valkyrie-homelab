@@ -92,6 +92,13 @@ func (m *Manager) smb(ctx context.Context, r Rule) error {
 		return errors.New("SMB authentication or share access failed")
 	}
 	target := filepath.Join(m.MountRoot, r.ID)
+	// Mounting is serialized with edits, deletes and unmounts (the check above ran without
+	// the lock), and never done for a rule that was changed or paused meanwhile.
+	m.op.Lock()
+	defer m.op.Unlock()
+	if !m.current(r) {
+		return errors.New("Rule changed during the check")
+	}
 	if existing, ok := mountAt(target); ok {
 		if existing.Type != "cifs" || !strings.EqualFold(existing.Source, unc) {
 			return errors.New("Unexpected filesystem already mounted at this path")
@@ -112,7 +119,11 @@ func (m *Manager) smb(ctx context.Context, r Rule) error {
 	if r.ReadOnly {
 		mode = "ro"
 	}
-	opts := fmt.Sprintf("credentials=%s,vers=3.0,%s,uid=%d,gid=%d,file_mode=0660,dir_mode=0770,nosuid,nodev,noexec,cache=none", f.Name(), mode, r.UID, r.GID)
+	// The kernel's default cache mode (strict): coherent with other clients through SMB
+	// leases, and far faster than cache=none for large sequential reads such as media.
+	// Whether the share is reachable is decided by the smbclient listing above, not by
+	// cached data in the mount.
+	opts := fmt.Sprintf("credentials=%s,vers=3.0,%s,uid=%d,gid=%d,file_mode=0660,dir_mode=0770,nosuid,nodev,noexec", f.Name(), mode, r.UID, r.GID)
 	if e = run(ctx, helper, unc, target, "-o", opts); e != nil {
 		return errors.New("SMB mount failed; check SMB3 support and cifs kernel module")
 	}

@@ -478,6 +478,76 @@ def phase_reboot(d):
     m = d.wait("vms", lambda j: any(i["id"] == STORE + ":ci.iso" and not i.get("moving") for i in j.get("isos", [])), "ISO move", timeout=300)
     check(m is not None and not os.path.exists("/media/usb/valkyrie-vms/iso/ci.iso"), "ISO moved to the data disk and removed from the USB")
 
+    watchdog_smb(d)
+
+
+def project_running():
+    out = sh(f"docker ps --filter label=com.docker.compose.project={PROJECT} --format '{{{{.Names}}}}'").stdout
+    return bool(out.strip())
+
+
+def watchdog_smb(d):
+    """A Watchdog rule guarding the Compose project with an SMB share (this server's own
+    Samba share): mounted, the project stopped when the share goes away and started again
+    when it is back, manual starts refused meanwhile, then paused, unmounted and deleted."""
+    pw = d.password
+    with open("/mnt/data2/share/ci-watchdog.txt", "w") as f:
+        f.write("valkyrie-watchdog")
+    rule = {"id": "cismb", "name": "CI share", "kind": "smb", "enabled": True, "interval": 10,
+            "project": PROJECT, "storage": STORE2, "host": "127.0.0.1", "share": "cishare",
+            "username": "ciuser", "domain": "", "secret": "ci-share-pass1", "read_only": True,
+            "uid": 1000, "gid": 1000, "port": 0, "url": "", "path": ""}
+    bad = dict(rule, id="../x")
+    status, r = d.api("POST", "watchdog/save", {"rule": bad, "old": "", "password": pw})
+    check(status != 200, f"watchdog refuses a bad rule ID → {status}")
+    status, r = d.api("POST", "watchdog/save", {"rule": rule, "old": "", "password": pw})
+    if not check(status == 200, f"SMB watchdog saved for {PROJECT} → {status} {r}"):
+        return
+    rule_of = lambda j: next((x for x in j.get("rules", []) if x["id"] == "cismb"), {})
+    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "healthy" and rule_of(j).get("mounted"), "watchdog healthy", timeout=180)
+    if not check(w is not None, "SMB dependency healthy and mounted"):
+        return
+    check("ci-share-pass1" not in json.dumps(w) and rule_of(w).get("has_secret"), "the SMB password is never returned")
+    path = "/mnt/valkyrie-network/cismb"
+    mounted = [l.split() for l in open("/proc/mounts") if l.split()[1:2] == [path]]
+    check(bool(mounted) and mounted[0][2] == "cifs", f"CIFS mount at {path}")
+    try:
+        content = open(path + "/ci-watchdog.txt").read()
+    except OSError as e:
+        content = str(e)
+    check(content == "valkyrie-watchdog", f"the share's files are readable through the mount ({content})")
+    check(app_answers(), "the guarded project runs while the share is available")
+    policies = sh(f"docker ps -aq --filter label=com.docker.compose.project={PROJECT} | xargs -r docker inspect -f '{{{{.HostConfig.RestartPolicy.Name}}}}'").stdout.split()
+    check(bool(policies) and set(policies) == {"no"}, f"Docker's own restart policy turned off ({policies})")
+
+    # The share goes away: the project is stopped and cannot be started by hand.
+    sh("rc-service samba stop")
+    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "unavailable" and not project_running(), "project stopped", timeout=180)
+    check(w is not None, "share gone: dependency unavailable and project stopped")
+    status, r = d.api("POST", "compose/projects/action", {"project": PROJECT, "storage": STORE2, "action": "start", "password": pw})
+    check(status != 200 and not project_running(), f"manual start refused while the share is gone → {status} {r}")
+    status, n = d.api("GET", "notifications")
+    check(any(x.get("title", "").startswith("CI share: unavailable") for x in n.get("items", [])), "notification: dependency unavailable")
+
+    # Back again: started by the Watchdog.
+    sh("rc-service samba start")
+    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "healthy" and project_running(), "project started", timeout=240)
+    check(w is not None and app_answers(), "share back: project started again by the Watchdog")
+
+    # Pause (stops the project), unmount (never while the rule runs), delete.
+    status, r = d.api("POST", "watchdog/unmount", {"id": "cismb", "password": pw})
+    check(status != 200, f"unmount refused while the rule is active → {status}")
+    status, r = d.api("POST", "watchdog/save", {"rule": dict(rule, enabled=False, secret=""), "old": "cismb", "password": pw})
+    check(status == 200, f"rule paused (password kept) → {status} {r}")
+    w = d.wait("watchdog", lambda j: rule_of(j).get("state") == "paused" and not project_running(), "paused", timeout=120)
+    check(w is not None and rule_of(w).get("has_secret"), "paused: project stopped, password kept")
+    status, r = d.api("POST", "watchdog/delete", {"id": "cismb", "password": pw})
+    check(status != 200, f"delete refused while the share is still mounted → {status}")
+    status, r = d.api("POST", "watchdog/unmount", {"id": "cismb", "password": pw})
+    check(status == 200 and not any(l.split()[1:2] == [path] for l in open("/proc/mounts")), f"unmounted → {status} {r}")
+    status, r = d.api("POST", "watchdog/delete", {"id": "cismb", "password": pw})
+    check(status == 200, f"rule deleted → {status} {r}")
+
 
 def main():
     phase, password = sys.argv[1], sys.argv[2]

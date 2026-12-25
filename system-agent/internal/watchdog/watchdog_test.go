@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"valkyrie.local/system-agent/internal/docker"
 )
 
@@ -167,5 +168,63 @@ func TestHTTPChecks(t *testing.T) {
 	status = 503
 	if e := m.probe(context.Background(), r); e == nil {
 		t.Fatal("503 accepted")
+	}
+}
+
+// A slow dependency never blocks editing rules or checking the other rules, and the result of
+// a check for a rule that was changed meanwhile is dropped.
+func TestSlowCheckBlocksNothing(t *testing.T) {
+	ctx := context.Background()
+	m := setup(t)
+	release := make(chan struct{})
+	started := make(chan string, 4)
+	m.Probe = func(c context.Context, r Rule) error {
+		started <- r.ID
+		if r.ID == "slow" {
+			<-release
+		}
+		return nil
+	}
+	slow := Rule{ID: "slow", Name: "Slow", Kind: "tcp", Host: "10.0.0.1", Port: 80, Interval: 30, Enabled: true}
+	fast := Rule{ID: "fast", Name: "Fast", Kind: "tcp", Host: "10.0.0.2", Port: 80, Interval: 30, Enabled: true}
+	for _, r := range []Rule{slow, fast} {
+		if e := m.Save(ctx, r, ""); e != nil {
+			t.Fatal(e)
+		}
+	}
+	wg := m.start(ctx)
+	got := map[string]bool{<-started: true, <-started: true}
+	if !got["slow"] || !got["fast"] {
+		t.Fatal(got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for m.Snapshot().Rules[1].State != "healthy" {
+		if time.Now().After(deadline) {
+			t.Fatal("the fast rule waited for the slow one")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Edit and pause the slow rule while its check hangs: returns at once.
+	done := make(chan error, 1)
+	go func() { s := slow; s.Enabled = false; done <- m.Save(ctx, s, s.ID) }()
+	select {
+	case e := <-done:
+		if e != nil {
+			t.Fatal(e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("saving waited for a slow check")
+	}
+	// A second round does not start the same rule twice while it is still being checked.
+	m.CheckNow("fast")
+	m.start(ctx)
+	if id := <-started; id != "fast" {
+		t.Fatal("rule checked twice at once:", id)
+	}
+	close(release)
+	wg.Wait()
+	m.reconcile(ctx)
+	if st := m.Snapshot().Rules[0]; st.State != "paused" {
+		t.Fatalf("stale result of the old rule kept: %+v", st.Result)
 	}
 }
