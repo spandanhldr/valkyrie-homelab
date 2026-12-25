@@ -146,6 +146,98 @@ def pages(d):
         check(status == 200, f"GET {path} → {status} {'' if status == 200 else str(body)[:200]}")
 
 
+def https_status(addr, host=HOST):
+    """HTTP status of GET / over HTTPS to one address (IPv6 link-local with %dev), or None
+    when the server closes the connection without an answer."""
+    import socket
+    import ssl
+    try:
+        info = socket.getaddrinfo(addr, 443, type=socket.SOCK_STREAM)[0]
+        with socket.socket(info[0], socket.SOCK_STREAM) as raw:
+            raw.settimeout(10)
+            raw.connect(info[4])
+            ctx = ssl.create_default_context()
+            ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                tls.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+                head = tls.recv(64).decode(errors="replace")
+        return int(head.split()[1]) if head.startswith("HTTP/") else None
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def mdns(family, qtype, dev):
+    """Ask Avahi for <host>.local over IPv4 or IPv6 multicast (a one-shot query, answered
+    to this socket) and return the record types in the answer."""
+    import socket
+    import struct
+    name = b"".join(bytes([len(p)]) + p.encode() for p in HOST.split(".")) + b"\0"
+    query = struct.pack("!HHHHHH", 0x1234, 0, 1, 0, 0, 0) + name + struct.pack("!HH", qtype, 1)
+    s = socket.socket(family, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    try:
+        if family == socket.AF_INET6:
+            idx = socket.if_nametoindex(dev)
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, idx)
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_LOOP, 1)
+            dest = ("ff02::fb", 5353, 0, idx)
+        else:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
+            dest = ("224.0.0.251", 5353)
+        types = set()
+        for _ in range(3):
+            s.sendto(query, dest)
+            try:
+                data, _ = s.recvfrom(4096)
+            except OSError:
+                continue
+            an = struct.unpack("!H", data[6:8])[0]
+            i = 12
+            while data[i]:  # question name
+                i += data[i] + 1
+            i += 5
+            for _ in range(an):
+                while data[i] and data[i] < 0xC0:
+                    i += data[i] + 1
+                i += 2 if data[i] >= 0xC0 else 1
+                t, _, _, ln = struct.unpack("!HHIH", data[i:i + 10])
+                types.add(t)
+                i += 10 + ln
+            if types:
+                break
+        return types
+    finally:
+        s.close()
+
+
+def check_ipv6(d):
+    """The dashboard, its name and SMB for IPv6 clients (QEMU gives the VM fd00:ca1::/64)."""
+    active = open("/run/valkyrie-https/active").read().split()
+    v6 = [a for a in active[2:] if not a.startswith("fe80:")]
+    ll = [a for a in active[2:] if a.startswith("fe80:")]
+    if not check(bool(v6) and bool(ll), f"HTTPS also serves the LAN's IPv6 addresses ({active})"):
+        log(sh("ip -6 addr; ip -6 route").stdout)
+        return
+    dev = sh("ip -j -4 route show default").stdout
+    dev = json.loads(dev)[0]["dev"] if dev.strip().startswith("[{") else "eth0"
+    check(https_status(v6[0]) == 200, f"dashboard sign-in page over IPv6 at [{v6[0]}]")
+    check(https_status(f"{ll[0]}%{dev}") == 200, f"dashboard over IPv6 link-local [{ll[0]}%{dev}]")
+    check(https_status(v6[0], host=v6[0]) == 302, "opened by IPv6 address: sent to the name")
+    check(https_status("::1") is None, "not answered on an address of another interface (::1)")
+    conf = open("/etc/avahi/avahi-daemon.conf").read().splitlines()
+    check(all(k in conf for k in ("use-ipv6=yes", "publish-aaaa-on-ipv4=yes", "publish-a-on-ipv6=yes")),
+          "Avahi answers IPv4 and IPv6 name queries")
+    import socket
+    check({1, 28} <= mdns(socket.AF_INET6, 255, dev) | mdns(socket.AF_INET6, 1, dev) | mdns(socket.AF_INET6, 28, dev),
+          "asked over IPv6, mDNS gives the IPv4 and IPv6 addresses")
+    check(1 in mdns(socket.AF_INET, 1, dev), "asked over IPv4, mDNS gives the IPv4 address")
+    smb = open("/etc/samba/smb.conf").read()
+    check("fe80::/10" in smb and "fd00:ca1::/64" in smb and "::/0" in smb, "SMB allows the LAN's IPv6 networks, denies other IPv6")
+    r = sh(f"smbclient -L //{v6[0]} -U ciuser%ci-share-pass1 2>&1 || true")
+    if "not found" not in r.stdout:
+        check("cishare" in r.stdout, f"SMB share listed over IPv6 ({r.stdout[-300:]})")
+
+
 def app_answers():
     for _ in range(60):
         r = sh("wget -qO- -T 5 http://127.0.0.1:8099/")
@@ -260,6 +352,8 @@ def phase_install(d):
     if "command not found" not in r.stdout and "not found" not in r.stdout:
         check("cishare" in r.stdout, "Samba lists the share for its user")
 
+    check_ipv6(d)
+
     # Virtual machines: an ISO on the boot USB (FAT, kept read-only by Alpine), a VM on the
     # data disk that boots with it, started and stopped once.
     usb_mode = lambda: next((l.split()[3].split(",")[0] for l in open("/proc/mounts") if " /media/usb " in l), "")
@@ -342,6 +436,7 @@ def phase_reboot(d):
     check(pr.get("storage") == STORE2, f"Compose project restored from {STORE2} ({pr})")
     status, shares = d.api("GET", "shares")
     check(any(x.get("name") == "cishare" and x.get("path") == "/mnt/data2/share" for x in shares.get("shares", [])), "share cishare still there, on /mnt/data2")
+    check_ipv6(d)
     check("ciuser" in (sh("getent group valshare").stdout or ""), "share user ciuser still exists")
     status, u = d.api("GET", "updates")
     st = u.get("settings", {})

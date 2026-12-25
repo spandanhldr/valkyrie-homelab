@@ -48,6 +48,19 @@ until [ -S /run/valkyrie-portal/gateway.sock ]; do
     sleep 1
 done
 
+say '--- The name on the LAN (mDNS) for IPv4 and IPv6 clients'
+# Stock Avahi answers a client asking over IPv6 with IPv6 addresses only; those clients
+# then could not open the dashboard. Answer with every address, whichever way they ask.
+if [ -f /etc/avahi/avahi-daemon.conf ] || command -v avahi-daemon >/dev/null 2>&1; then
+    if [ "$(sh ./avahi-ipv6.sh /etc/avahi/avahi-daemon.conf)" = changed ]; then
+        rc-service avahi-daemon restart >/dev/null 2>&1 || say '  ! avahi-daemon did not restart; run: doas rc-service avahi-daemon restart'
+    fi
+    lbu include /etc/avahi/avahi-daemon.conf
+    say "  ✓ $FQDN answers IPv4 and IPv6 name queries"
+else
+    say '  ! Avahi is not installed (base component): https://'"$FQDN"'/ will not resolve by name.'
+fi
+
 say '--- HTTPS (nginx)'
 install -d -m 0755 /etc/valkyrie-https
 # Save only a hostname template; live IP and subnet are generated in /run.

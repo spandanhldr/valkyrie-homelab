@@ -101,7 +101,7 @@ smbclient //valkyrie.local/media -U family -c 'ls'          # lists the folder
 
 | Rule | Why |
 | --- | --- |
-| Only your LAN may connect | `hosts allow` is the server's current LAN subnet plus `127.0.0.1`. The agent refreshes the managed Samba ACL when the subnet changes; with no LAN address it allows localhost only. Never forward port 445 from the Internet. |
+| Only your LAN may connect | `hosts allow` is the server's current LAN subnet, the IPv6 networks on the same interface (link-local `fe80::/10` and the router's prefixes) plus `127.0.0.1 ::1`; `hosts deny` is every other IPv4 and IPv6 address (`0.0.0.0/0 ::/0`: before, any IPv6 client was let in). The agent refreshes the managed Samba ACL when the subnet changes; with no LAN address it allows localhost only. Never forward port 445 from the Internet. |
 | SMB 2.1 or newer only, port 445 only | SMB1 and NetBIOS (137–139) are off. |
 | Links are not followed | `follow symlinks = no`, `wide links = no`: a share cannot reach outside its folder. A symlinked share folder is refused. |
 | Files belong to your admin user | Every share uses `force user` = your admin user, so files written over the network stay yours in Files and over SSH. Share users still only get the access you chose. |

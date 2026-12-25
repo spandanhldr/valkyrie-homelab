@@ -95,7 +95,7 @@ func New(admin string) *Manager {
 		home = u.HomeDir
 	}
 	return &Manager{Admin: admin, StateFile: "/etc/valkyrie-shares/shares.json", Conf: "/etc/samba/smb.conf",
-		GroupFile: "/etc/group", LAN: lan.Detect, Roots: []string{"/mnt", home},
+		GroupFile: "/etc/group", LAN: lan.DetectLAN, Roots: []string{"/mnt", home},
 		Run: run, LookPath: exec.LookPath}
 }
 
@@ -273,24 +273,38 @@ func (m *Manager) validate(s *Share, list []Share, old string) error {
 	return nil
 }
 
-// allowed returns the active LAN subnet. Without a LAN, only localhost is
-// allowed, rather than opening the share to every private address range.
+// allowed returns the active LAN networks: the IPv4 subnet and the IPv6 networks on the
+// same interface (link-local fe80::/10 and the router's prefixes), or an IPv6-only LAN.
+// Without a LAN, only the server itself is allowed, rather than opening the share to
+// every private address range.
 func (m *Manager) allowed() string {
 	detect := m.LAN
 	if detect == nil {
-		detect = lan.Detect
+		detect = lan.DetectLAN
 	}
-	if up, err := detect(); err == nil && up != nil && up.Net != nil {
-		return up.Net.String()
+	up, err := detect()
+	if err != nil || up == nil {
+		return ""
 	}
-	return ""
+	var nets []string
+	if up.Net != nil {
+		nets = append(nets, up.Net.String())
+	}
+	for _, n := range up.Nets6 {
+		nets = append(nets, n.String())
+	}
+	return strings.Join(nets, " ")
 }
 
+// denyAll: every address not allowed, IPv4 and IPv6. With "0.0.0.0/0" alone Samba lets in
+// any IPv6 client (an address in neither list is allowed).
+const denyAll = "0.0.0.0/0 ::/0"
+
 func (m *Manager) allowedHosts() string {
-	if subnet := m.allowed(); subnet != "" {
-		return subnet + " 127.0.0.1"
+	if nets := m.allowed(); nets != "" {
+		return nets + " 127.0.0.1 ::1"
 	}
-	return "127.0.0.1"
+	return "127.0.0.1 ::1"
 }
 
 // RefreshNetwork adjusts only a Valkyrie-managed Samba configuration. Do not
@@ -308,6 +322,8 @@ func (m *Manager) RefreshNetwork(ctx context.Context) error {
 		return errors.New("Managed Samba configuration has no hosts allow line")
 	}
 	next := rule.ReplaceAll(old, []byte("   hosts allow = "+m.allowedHosts()))
+	// Configurations written before IPv6 support denied only IPv4.
+	next = regexp.MustCompile(`(?m)^   hosts deny = .*$`).ReplaceAll(next, []byte("   hosts deny = "+denyAll))
 	if !bytes.Equal(old, next) {
 		tmp := m.Conf + ".valkyrie-network"
 		if err := os.WriteFile(tmp, next, 0o644); err != nil {
@@ -378,7 +394,7 @@ func (m *Manager) Render(list []Share) string {
    smb ports = 445
    server min protocol = SMB2_10
    hosts allow = %s
-   hosts deny = 0.0.0.0/0
+   hosts deny = %s
    map to guest = %s
    guest account = nobody
    restrict anonymous = %s
@@ -393,7 +409,7 @@ func (m *Manager) Render(list []Share) string {
    usershare max shares = 0
    log file = /var/log/samba/log.%%m
    max log size = 200
-`, m.StateFile, m.allowedHosts(), map[bool]string{true: "Bad User", false: "Never"}[guest], map[bool]string{true: "0", false: "2"}[guest])
+`, m.StateFile, m.allowedHosts(), denyAll, map[bool]string{true: "Bad User", false: "Never"}[guest], map[bool]string{true: "0", false: "2"}[guest])
 	for _, s := range list {
 		var rw, ro []string
 		for u, mode := range s.Access {

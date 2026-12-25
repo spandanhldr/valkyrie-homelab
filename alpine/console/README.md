@@ -53,7 +53,25 @@ doas rc-service valkyrie-https status
 doas netstat -lntp | grep -E ':(80|443|944[4-7]) '
 ```
 
-Expected: nginx on the current LAN IPv4 on ports 80 and 443; nothing on 9444–9447. Django listens on `127.0.0.1:80` only. Run `doas cat /run/valkyrie-https/active` to see the active IPv4 and allowed subnet. The certificate fingerprint is unchanged when DHCP renews.
+Expected: nginx on the current LAN IPv4 on ports 80 and 443, and on `[::]:80` and `[::]:443` when the LAN has IPv6; nothing on 9444–9447. Django listens on `127.0.0.1:80` only. Run `doas cat /run/valkyrie-https/active` to see the active IPv4, its subnet and the LAN interface's IPv6 addresses (`-` instead of the IPv4 on an IPv6-only LAN). The certificate fingerprint is unchanged when DHCP renews.
+
+### IPv6 clients
+
+Computers that use IPv6 reach the dashboard too, by name and by address:
+
+- **Name:** Avahi answers `<hostname>.local` with the IPv4 and IPv6 addresses whichever way a computer asks (stock Avahi gives IPv6-only answers to IPv6 queries, which left such computers unable to connect). The console component sets `use-ipv6`, `publish-aaaa-on-ipv4` and `publish-a-on-ipv6` to `yes` in `/etc/avahi/avahi-daemon.conf` and changes nothing else there.
+- **HTTPS:** nginx listens on `[::]` (link-local addresses cannot be bound one by one) but answers only requests sent to the LAN interface's own IPv6 addresses from the LAN's IPv6 networks (link-local `fe80::/10` and the router's prefixes, taken from the on-link routes); anything else is closed without an answer. A new prefix from the router reloads nginx without dropping connections. Opening `https://[address]/` sends the browser to the name.
+- **Addresses from the router:** the server keeps taking its IPv6 addresses from the router's announcements even with forwarding on (`accept_ra` set to 2 on the LAN interface only if it was 1).
+- **SMB:** see [file sharing](../../docs/08-file-sharing.md).
+
+Check on the server, then from the other computer:
+
+```sh
+doas cat /run/valkyrie-https/active          # IPv4, subnet, IPv6 addresses
+grep -E 'use-ipv6|publish-aaaa-on-ipv4|publish-a-on-ipv6' /etc/avahi/avahi-daemon.conf
+```
+
+On the other computer: `ping -6 <hostname>.local` (Windows: `ping -6 <hostname>.local`, macOS: `ping6 <hostname>.local`), then open `https://<hostname>.local/`. If the name still does not resolve there, that computer's mDNS is off (Windows: network set to *Private*; Linux: `nss-mdns`/systemd-resolved with mDNS on).
 
 ## 2. Sign in and check the certificate
 
@@ -479,6 +497,7 @@ The header (top bar) shows, at the right, the time of the last app scan (green d
 | Problem | Check |
 | --- | --- |
 | Page does not open | `doas rc-service valkyrie-https status` and `doas rc-service valkyrie-portal status`. Is your device on the server's subnet? `doas cat /run/valkyrie-https/active` (if absent, see `doas tail /var/log/valkyrie-https.log`) |
+| `<hostname>.local` does not resolve, or does not open, on a computer using IPv6 | Update the **console** component (it configures Avahi for IPv6 and serves HTTPS on IPv6). On the server: `doas cat /run/valkyrie-https/active` lists IPv6 addresses only when the router gives the LAN IPv6. On the computer: `ping -6 <hostname>.local`; Windows needs the network set to *Private* for mDNS. |
 | *Dashboard unavailable* after sign-in | Django is down: `doas tail -n 30 /var/log/valkyrie-home.log`, `doas rc-service valkyrie-agent status` |
 | *Backend API unavailable* | `doas rc-service valkyrie-api status`, `doas tail -n 30 /var/log/valkyrie-api.log` |
 | Password rejected | Use admin's Alpine password. Too many tries: wait one minute. If the agent is down, every password is refused: `doas rc-service valkyrie-agent status` |

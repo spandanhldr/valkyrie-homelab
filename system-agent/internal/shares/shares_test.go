@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -255,6 +256,9 @@ func TestRefreshNetwork(t *testing.T) {
 	if err := os.WriteFile(m.Conf, []byte(m.Render(nil)), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A configuration from before IPv6 support: only IPv4 denied.
+	old, _ := os.ReadFile(m.Conf)
+	os.WriteFile(m.Conf, []byte(strings.Replace(string(old), "hosts deny = "+denyAll, "hosts deny = 0.0.0.0/0", 1)), 0o644)
 	m.LAN = func() (*lan.Uplink, error) {
 		_, subnet, _ := net.ParseCIDR("192.168.29.0/24")
 		return &lan.Uplink{Net: subnet}, nil
@@ -263,7 +267,7 @@ func TestRefreshNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(m.Conf)
-	if !strings.Contains(string(b), "hosts allow = 192.168.29.0/24 127.0.0.1") {
+	if !strings.Contains(string(b), "hosts allow = 192.168.29.0/24 127.0.0.1 ::1\n") || !strings.Contains(string(b), "hosts deny = 0.0.0.0/0 ::/0\n") {
 		t.Fatal(string(b))
 	}
 	n := len(f.calls)
@@ -275,7 +279,42 @@ func TestRefreshNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(m.Conf)
-	if !strings.Contains(string(b), "hosts allow = 127.0.0.1\n") || strings.Contains(string(b), "192.168.29") {
+	if !strings.Contains(string(b), "hosts allow = 127.0.0.1 ::1\n") || strings.Contains(string(b), "192.168.29") {
 		t.Fatal(string(b))
+	}
+	// Dual stack: the IPv6 networks on the LAN interface are allowed too; an IPv6-only LAN
+	// works without any IPv4 address.
+	_, v4, _ := net.ParseCIDR("192.168.29.0/24")
+	_, ll, _ := net.ParseCIDR("fe80::/10")
+	_, g, _ := net.ParseCIDR("2401:4900:1c5a:abcd::/64")
+	for _, c := range []struct {
+		up   *lan.Uplink
+		want string
+	}{
+		{&lan.Uplink{Net: v4, Nets6: []*net.IPNet{ll, g}}, "192.168.29.0/24 fe80::/10 2401:4900:1c5a:abcd::/64 127.0.0.1 ::1"},
+		{&lan.Uplink{Dev: "eth0", Nets6: []*net.IPNet{ll, g}}, "fe80::/10 2401:4900:1c5a:abcd::/64 127.0.0.1 ::1"},
+	} {
+		m.LAN = func() (*lan.Uplink, error) { return c.up, nil }
+		if err := m.RefreshNetwork(ctx); err != nil {
+			t.Fatal(err)
+		}
+		b, _ = os.ReadFile(m.Conf)
+		if !strings.Contains(string(b), "hosts allow = "+c.want+"\n") {
+			t.Fatal(string(b))
+		}
+	}
+	// Samba's own check of who may connect, where testparm is installed.
+	if tp, err := exec.LookPath("testparm"); err == nil {
+		m.LAN = func() (*lan.Uplink, error) { return &lan.Uplink{Net: v4, Nets6: []*net.IPNet{ll, g}}, nil }
+		m.RefreshNetwork(ctx)
+		b, _ = os.ReadFile(m.Conf)
+		os.WriteFile(m.Conf, append(b, "[s]\n   path = /tmp\n"...), 0o644) // a share to check against
+		for ip, want := range map[string]string{"2401:4900:1c5a:abcd::77": "Allow", "fe80::1234": "Allow",
+			"2401:4900:1c5a:ffff::1": "Deny", "2001:db8::1": "Deny", "10.0.0.5": "Deny", "::1": "Allow"} {
+			out, _ := exec.Command(tp, "-s", m.Conf, "client", ip).CombinedOutput()
+			if !strings.Contains(string(out), want+" connection from client ("+ip+")") {
+				t.Errorf("%s: want %s\n%s", ip, want, out)
+			}
+		}
 	}
 }

@@ -52,7 +52,7 @@ If you do not use the installer, follow the guides in order on a fresh server. T
 | Repository | `spandanhldr/valkyrie-homelab` |
 | Source branch | `master` |
 
-These values only appear in the examples. Your server can use any hostname, admin account and repository: [the installer](alpine/README.md) saves the hostname and account in `/etc/valkyrie/valkyrie.conf`. Avahi publishes the hostname via mDNS; the HTTPS listener follows the live LAN IPv4 and subnet, even when DHCP changes them. The installer never sets a static IP. Only when following the manual guides do you need to substitute your values in the commands yourself.
+These values only appear in the examples. Your server can use any hostname, admin account and repository: [the installer](alpine/README.md) saves the hostname and account in `/etc/valkyrie/valkyrie.conf`. Avahi publishes the hostname via mDNS to IPv4 and IPv6 clients; the HTTPS listener follows the live LAN IPv4, subnet and IPv6 addresses, even when DHCP or the router's prefix changes them. The installer never sets a static IP. Only when following the manual guides do you need to substitute your values in the commands yourself.
 
 ## Services
 
