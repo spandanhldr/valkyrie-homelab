@@ -523,6 +523,7 @@ func main() {
 	a.Disks = &disks.Manager{}
 	if _, err := exec.LookPath("lbu"); err == nil {
 		a.Disks.Lbu = a.Disks.LbuCommit
+		a.Shares.Lbu = a.Disks.LbuCommit // one lbu commit at a time for the whole agent
 	}
 	// Only for tests on virtual disks: VALKYRIE_DISK_TEST_LOOPS=loop0,loop1
 	for _, l := range strings.Split(os.Getenv("VALKYRIE_DISK_TEST_LOOPS"), ",") {

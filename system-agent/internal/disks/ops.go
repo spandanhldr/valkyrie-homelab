@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -929,9 +930,54 @@ func (m *Manager) save(ctx context.Context) error {
 	return m.Lbu(ctx)
 }
 
-// LbuCommit runs Alpine's lbu commit (the agent's service keeps /media/usb writable).
+// lbuMu: one lbu commit at a time for the whole agent. Two at once write the same
+// temporary archive on the USB and one of them fails.
+var lbuMu sync.Mutex
+
+// LbuRun runs a command that saves the configuration (lbu commit); replaced in tests.
+var LbuRun = func(ctx context.Context) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "lbu", "commit")
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}
+	return cmd.CombinedOutput()
+}
+
+// LbuRetryDelay is the pause before trying lbu commit again.
+var LbuRetryDelay = 2 * time.Second
+
+// LbuCommit saves /etc to the boot USB (Alpine's lbu commit; the agent's service keeps
+// /media/usb writable). Every part of the agent saves through here, one at a time. lbu
+// lists the files first and archives them after: a temporary file written and renamed in
+// /etc meanwhile (settings saved by another service) makes tar, and so lbu, fail. That is
+// transient, so a failed commit is tried twice more before giving up.
 func (m *Manager) LbuCommit(ctx context.Context) error {
-	return m.run(ctx, "", nil, "lbu", "commit")
+	lbuMu.Lock()
+	defer lbuMu.Unlock()
+	var out []byte
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		c, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		out, err = LbuRun(c)
+		cancel()
+		if err == nil {
+			if attempt > 1 {
+				log.Printf("lbu commit succeeded on attempt %d", attempt)
+			}
+			return nil
+		}
+		log.Printf("lbu commit attempt %d failed: %v: %s", attempt, err, strings.TrimSpace(string(out)))
+		if ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(LbuRetryDelay):
+		}
+	}
+	detail := strings.TrimSpace(string(out))
+	if detail == "" {
+		detail = err.Error()
+	}
+	return fmt.Errorf("lbu failed: %s", detail)
 }
 
 // Smart returns smartctl's JSON report for a disk (nil if smartctl is missing).

@@ -84,6 +84,7 @@ type Manager struct {
 	Roots     []string
 	Run       func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
 	LookPath  func(string) (string, error)
+	Lbu       func(context.Context) error // set by the agent: one lbu commit at a time
 
 	mu           sync.Mutex
 	networkDirty bool
@@ -483,6 +484,12 @@ func (m *Manager) apply(ctx context.Context, list []Share) error {
 
 func (m *Manager) persist(ctx context.Context) error {
 	if _, err := m.LookPath("lbu"); err != nil {
+		return nil
+	}
+	if m.Lbu != nil { // the agent's shared, serialized lbu commit
+		if err := m.Lbu(ctx); err != nil {
+			return fmt.Errorf("saved, but lbu commit failed (run doas lbu commit): %v", err)
+		}
 		return nil
 	}
 	if _, err := m.Run(ctx, nil, "lbu", "commit"); err != nil {
