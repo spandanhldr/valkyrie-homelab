@@ -158,7 +158,7 @@ def https_status(addr, host=HOST):
             raw.connect(info[4])
             ctx = ssl.create_default_context()
             ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
-            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+            with ctx.wrap_socket(raw, server_hostname=HOST) as tls:
                 tls.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
                 head = tls.recv(64).decode(errors="replace")
         return int(head.split()[1]) if head.startswith("HTTP/") else None
@@ -222,7 +222,7 @@ def check_ipv6(d):
     dev = json.loads(dev)[0]["dev"] if dev.strip().startswith("[{") else "eth0"
     check(https_status(v6[0]) == 200, f"dashboard sign-in page over IPv6 at [{v6[0]}]")
     check(https_status(f"{ll[0]}%{dev}") == 200, f"dashboard over IPv6 link-local [{ll[0]}%{dev}]")
-    check(https_status(v6[0], host=v6[0]) == 302, "opened by IPv6 address: sent to the name")
+    check(https_status(v6[0], host=f"[{v6[0]}]") == 302, "opened by IPv6 address: sent to the name")
     check(https_status("::1") is None, "not answered on an address of another interface (::1)")
     conf = open("/etc/avahi/avahi-daemon.conf").read().splitlines()
     check(all(k in conf for k in ("use-ipv6=yes", "publish-aaaa-on-ipv4=yes", "publish-a-on-ipv6=yes")),
