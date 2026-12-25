@@ -40,13 +40,13 @@ var reservedPorts = map[int]bool{22: true, 80: true, 443: true, 445: true, 5353:
 
 // Paths groups every host location the manager touches (overridable in tests).
 type Paths struct {
-	Run       string         // /run/valkyrie-vms
-	Disks     storage.Finder // data disks mounted under /mnt
-	NoVNC     string
-	Mounts    string
-	SWTPM     string // libvirt's TPM state folder (per-VM links into the VM folders)
-	USB       string // the boot USB (/media/usb): ISOs only
-	Owner     uint32
+	Run    string         // /run/valkyrie-vms
+	Disks  storage.Finder // data disks mounted under /mnt
+	NoVNC  string
+	Mounts string
+	SWTPM  string // libvirt's TPM state folder (per-VM links into the VM folders)
+	USB    string // the boot USB (/media/usb): ISOs only
+	Owner  uint32
 }
 
 func DefaultPaths() Paths {
@@ -465,26 +465,26 @@ func validStore(kind string) bool {
 func validISOStore(kind string) bool { return kind == "usb" || validStore(kind) }
 
 type Caps struct {
-	CreateOptions    bool            `json:"create_options"` // unified VM creation form supported
-	CreateAutostart  bool            `json:"create_autostart"` // Autostart option supported when creating a VM
-	KVM              bool            `json:"kvm"`
-	CPUVirt          bool            `json:"cpu_virt"`
-	IOMMU            bool            `json:"iommu"`
-	CPUs             int             `json:"cpus"`
-	Memory           int64           `json:"memory"`
-	MemAvailable     int64           `json:"mem_available"`
-	Stores           map[string]bool `json:"stores"`
-	StoreList        []StoreOption   `json:"store_list"`
-	Bridge           bool            `json:"bridge"`
-	UEFI             bool            `json:"uefi"`
-	Console          bool            `json:"console"`
-	SecureBoot       bool            `json:"secure_boot"`
-	TPM              bool            `json:"tpm"`
-	QEMU             bool            `json:"qemu"`
-	Libvirt          bool            `json:"libvirt"`
-	Nested           bool            `json:"nested"` // kvm module allows nested virtualization
-	LibvirtError     string          `json:"libvirt_error,omitempty"`
-	Net              NetInfo         `json:"net"`
+	CreateOptions   bool            `json:"create_options"`   // unified VM creation form supported
+	CreateAutostart bool            `json:"create_autostart"` // Autostart option supported when creating a VM
+	KVM             bool            `json:"kvm"`
+	CPUVirt         bool            `json:"cpu_virt"`
+	IOMMU           bool            `json:"iommu"`
+	CPUs            int             `json:"cpus"`
+	Memory          int64           `json:"memory"`
+	MemAvailable    int64           `json:"mem_available"`
+	Stores          map[string]bool `json:"stores"`
+	StoreList       []StoreOption   `json:"store_list"`
+	Bridge          bool            `json:"bridge"`
+	UEFI            bool            `json:"uefi"`
+	Console         bool            `json:"console"`
+	SecureBoot      bool            `json:"secure_boot"`
+	TPM             bool            `json:"tpm"`
+	QEMU            bool            `json:"qemu"`
+	Libvirt         bool            `json:"libvirt"`
+	Nested          bool            `json:"nested"` // kvm module allows nested virtualization
+	LibvirtError    string          `json:"libvirt_error,omitempty"`
+	Net             NetInfo         `json:"net"`
 }
 
 type NetInfo struct {
@@ -703,4 +703,3 @@ func (m *Manager) isoRef(path string) string {
 	}
 	return "file:" + path
 }
-

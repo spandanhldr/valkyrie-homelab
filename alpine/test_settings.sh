@@ -28,4 +28,3 @@ run >/dev/null || true
 rm -f "$tmp/conf"
 run | grep -q 'VALKYRIE_HOSTNAME is missing' || fail 'no settings file'
 echo 'settings.sh: all tests passed'
-

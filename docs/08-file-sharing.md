@@ -130,4 +130,3 @@ Do not edit `/etc/samba/smb.conf` by hand: the agent rewrites it on every change
 | A device outside your LAN subnet cannot connect | By design. Connect it to the home network (or a VPN that gives it a LAN address). |
 | Samba state | `doas rc-service samba status`, `doas smbstatus`, `doas testparm -s` (shows the generated config), log `/var/log/samba/`. |
 | Shares are gone after a reboot | The agent saves with `lbu commit`. Check `doas lbu status` is empty and that `/etc/valkyrie-shares` and `/var/lib/samba/private` are in `doas lbu include -l` or under `/etc`. |
-

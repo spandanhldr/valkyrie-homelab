@@ -664,4 +664,3 @@ func systemStopping() bool {
 	level := strings.TrimSpace(string(b))
 	return level == "shutdown" || level == "reboot" || level == "single"
 }
-

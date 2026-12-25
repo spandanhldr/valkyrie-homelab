@@ -1538,4 +1538,3 @@ func fixLocalCA() {
 	})
 	os.Chmod(ca, 0o750)
 }
-

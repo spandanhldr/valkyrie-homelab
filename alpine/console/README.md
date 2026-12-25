@@ -578,4 +578,3 @@ doas rc-service valkyrie-api status
 ```
 
 Both should be *started*. Then open Overview, click the **CPU** card and check that the per-core bars and the *Updated* time at the bottom change every 2 seconds. If the window says *Details need the latest core update on the server*, run the installer again with **core** ticked.
-

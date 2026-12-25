@@ -179,4 +179,3 @@ Wait for the server to boot from the USB, reconnect via SSH, and confirm hostnam
 
 - **Recommended:** run the [Valkyrie installer](../alpine/README.md). It sets up Avahi and SSH, Docker, the core services, the homepage, the secure console, virtual machines and file sharing in one guided run using the hostname and user you chose here (the active LAN IPv4 is detected automatically).
 - **Manual alternative:** continue with [02 · Docker](02-docker.md), then guides 03 and 04.
-

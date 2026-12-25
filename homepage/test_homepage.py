@@ -439,4 +439,3 @@ class GpuCardTests(unittest.TestCase):
     def test_gpu_card_hidden_until_data(self):
         page=Client(HTTP_HOST='valkyrie.local').get('/').content
         self.assertIn(b'id="gpuCard" hidden',page)
-

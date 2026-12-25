@@ -236,4 +236,3 @@ try:
     _drm_gpus()
 except Exception:
     pass
-

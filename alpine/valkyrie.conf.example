@@ -27,5 +27,3 @@ VALKYRIE_COMPONENTS="base docker core homepage console vm shares"
 # vm component: add IOMMU kernel options to the boot USB (needed later for PCI passthrough).
 # ask = prompt in a terminal (unattended installs treat it as no), yes, or no.
 VALKYRIE_IOMMU=ask
-
-

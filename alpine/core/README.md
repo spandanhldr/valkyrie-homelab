@@ -103,4 +103,3 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 ## For developers
 
 The installer never builds or runs anything from the homepage release branch: the agent and API come only from the folders you copy and install over SSH. [source-layout.sh](source-layout.sh) checks and stages the source files (no caches, tests or credentials); [test-source-layout.sh](test-source-layout.sh) tests it. Application tests live in [backend/](../../backend/README.md) and [system-agent/](../../system-agent/README.md).
-

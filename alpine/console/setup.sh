@@ -88,4 +88,3 @@ for f in etc/valkyrie-portal/portal.py etc/valkyrie-https/nginx.conf.template et
 done
 say "Check this fingerprint in the browser before signing in at https://$FQDN/:"
 openssl x509 -in "$cert" -noout -fingerprint -sha256
-

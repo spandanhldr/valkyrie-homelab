@@ -18,6 +18,8 @@ echo "--- system agent: build and test exactly as alpine/core/setup.sh does"
 (
     cd system-agent
     export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=mod
+    unformatted=$(gofmt -l .)
+    [ -z "$unformatted" ] || { echo "Not gofmt-formatted (run: cd system-agent && gofmt -w .):"; echo "$unformatted"; exit 1; }
     go vet ./...
     go test ./...
     go build -trimpath -ldflags='-s -w' -o /tmp/agent ./cmd/valkyrie-agent
@@ -40,4 +42,3 @@ sh alpine/test_settings.sh
 python3 -B alpine/console/test_https_run.py
 sh alpine/core/test-source-layout.sh
 echo "All tests passed on Alpine $(cat /etc/alpine-release)."
-

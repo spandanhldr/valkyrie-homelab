@@ -367,4 +367,3 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or select SATA directly in **New VM**. For VirtIO, attach the compatible driver ISO and load its storage driver during Windows setup. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |
-

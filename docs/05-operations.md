@@ -223,6 +223,3 @@ doas poweroff
 ```
 
 Wait for power-off before removing the boot USB or SSD. Never unplug the boot drive during an active service or package write.
-
-
-

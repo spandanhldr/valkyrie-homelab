@@ -223,4 +223,3 @@ Nothing in this repository is specific to one server. This server's hostname and
 | A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-agent.log`, `/var/log/valkyrie-api.log`, `/var/log/valkyrie-home.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
 
 More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-operations.md).
-

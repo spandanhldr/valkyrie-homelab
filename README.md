@@ -138,6 +138,3 @@ A failed run shows the serial console in the job log; the full console is kept a
 After completing the guides, test SSH, the dashboard, files, the browser terminal and a small Compose project. Check power-control password prompts without confirming a shutdown unless intended. Reboot once and verify all enabled services and persistent data. A successful GitHub workflow means the release was published, while the server's health check and log confirm installation.
 
 The four-layer stack was tested end to end in a simulated environment (real agent, API, Django, gateway and nginx; fake Docker; QEMU without KVM). A real Alpine install, reboot, the move from the old services, KVM/Windows/TPM, bridge networking and the live GitHub download still need a practical test on the server or a spare USB before treating this as a disaster-recovery rehearsal.
-
-
-

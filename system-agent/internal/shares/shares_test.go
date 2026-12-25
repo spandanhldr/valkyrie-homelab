@@ -249,8 +249,6 @@ func TestNotInstalled(t *testing.T) {
 	}
 }
 
-
-
 func TestRefreshNetwork(t *testing.T) {
 	m, f, _ := setup(t)
 	ctx := context.Background()

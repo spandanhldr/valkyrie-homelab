@@ -39,4 +39,3 @@ need_settings() {
     # shellcheck disable=SC2034
     ARCHIVE=/media/usb/$HOST.apkovl.tar.gz
 }
-

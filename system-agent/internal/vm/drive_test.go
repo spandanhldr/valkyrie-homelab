@@ -22,7 +22,7 @@ func TestDriveAddressesAfterLayoutChange(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, bus, oldTarget string
-		first, add          bool
+		first, add           bool
 	}{
 		{"append after sdb", "sata", "sdb", false, true},
 		{"insert before sdb", "sata", "sdb", true, true},

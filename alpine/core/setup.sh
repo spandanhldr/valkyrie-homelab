@@ -216,4 +216,3 @@ for svc in $retired; do
     echo "$saved" | grep -Fxq "etc/runlevels/default/$svc" && die "Boot archive still starts $svc. Check lbu."
 done
 say '  ✓ Valkyrie core installed and saved'
-

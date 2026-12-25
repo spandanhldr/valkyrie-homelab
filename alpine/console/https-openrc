@@ -16,4 +16,3 @@ start_pre() {
     checkpath --file --mode 0600 --owner root:root "$error_log" || return 1
     rm -f /run/valkyrie-https/active
 }
-

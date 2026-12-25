@@ -77,15 +77,15 @@ func refuse(format string, a ...any) error {
 
 type Manager struct {
 	Admin     string
-	StateFile string // /etc/valkyrie-shares/shares.json
-	Conf      string // /etc/samba/smb.conf
-	GroupFile string // /etc/group
+	StateFile string                      // /etc/valkyrie-shares/shares.json
+	Conf      string                      // /etc/samba/smb.conf
+	GroupFile string                      // /etc/group
 	LAN       func() (*lan.Uplink, error) // live LAN address (overridable in tests)
 	Roots     []string
 	Run       func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
 	LookPath  func(string) (string, error)
 
-	mu sync.Mutex
+	mu           sync.Mutex
 	networkDirty bool
 }
 
@@ -721,4 +721,3 @@ func parseStatus(out []byte, st *Status) {
 	})
 	st.OpenFiles = len(raw.OpenFiles)
 }
-
