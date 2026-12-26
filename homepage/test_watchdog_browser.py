@@ -64,7 +64,7 @@ class WatchdogBrowserTests(unittest.TestCase):
                 self.skipTest('Chromium unavailable')
             browser = p.chromium.launch(headless=True, executable_path=str(executable), args=['--no-sandbox'])
             try:
-                page = browser.new_page(viewport={'width': 1400, 'height': 900})
+                page = browser.new_page(viewport={'width': 1600, 'height': 900})
                 errors, dialogs = [], []
                 page.on('pageerror', lambda e: errors.append(str(e)))
                 page.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
@@ -191,9 +191,24 @@ class WatchdogBrowserTests(unittest.TestCase):
                 self.assertEqual(sent()[-1]['body'], {'id': 'nextcloud-web', 'branch': 'down', 'password': 'admin'})
                 self.assertTrue(any('failure branch' in d for d in dialogs))
 
-                # Back on the list: tags describe the workflow; pausing keeps the secrets.
+                # Same name again and a name without Latin letters: unique IDs are made up.
                 page.locator('#wfBack').click()
                 page.locator('.wd-row').wait_for()
+                for name, want in (('Nextcloud web', 'nextcloud-web-2'), ('নাস শেয়ার', 'monitor')):
+                    page.locator('#wdNew').click()
+                    page.locator('#wfEditor[open]').wait_for()
+                    page.locator('.wf-type', has_text='Ping').click()
+                    page.locator('#wfPBody input').first.fill('192.168.1.10')
+                    page.locator('#wfName').fill(name)
+                    page.locator('#wfSave').click()
+                    page.locator('#wfPw[open]').wait_for()  # each editor session asks once
+                    page.locator('#wfPwInput').fill('admin')
+                    page.locator('#wfPwForm button.primary').click()
+                    page.get_by_text('Saved ✓').wait_for()
+                    self.assertEqual(sent()[-1]['body']['monitor']['id'], want)
+                    page.locator('#wfBack').click()
+                # Back on the list: tags describe the workflow; pausing keeps the secrets.
+                page.locator('.wd-row').first.wait_for()
                 row = page.locator('.wd-row').first.inner_text()
                 self.assertIn('keeps 1 stopped', row)
                 self.assertIn('✗ bell, restart, message', row)
@@ -272,6 +287,18 @@ class WatchdogTabletTests(unittest.TestCase):
                 panel = page.locator('#wfPanel').bounding_box()
                 self.assertGreaterEqual(panel['width'], 360)  # never squeezed by the dashboard's own sidebar styles
                 self.assertIn('Pinch to zoom', page.locator('.wf-hint').inner_text())
+                # The whole settings panel is on screen, its buttons included (not under the
+                # browser's address bar), and the ID is out of the way under Advanced.
+                foot = page.locator('#wfPFoot').bounding_box()
+                self.assertLessEqual(foot['y'] + foot['height'], 720)
+                page.locator('#wfPBody details summary', has_text='Advanced: monitor ID').wait_for(state='attached')
+                self.assertTrue(page.locator('#wfPBody details input').is_hidden())
+                # Saving without a name points at the name box.
+                page.locator('#wfSave').tap()
+                self.assertIn('bad', page.locator('#wfName').get_attribute('class'))
+                page.get_by_text('Give the monitor a name', exact=False).wait_for()
+                page.locator('.wf-type', has_text='Ping').tap()
+                self.assertEqual(page.locator('#wfPBody input[type=number]').first.input_value(), '0')  # never an empty number box
                 page.locator('.wf-type', has_text='TCP port').tap()
                 page.locator('#wfPClose').tap()
 

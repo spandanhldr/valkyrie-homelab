@@ -140,7 +140,7 @@ function drawHistory(h){
 function openDetail(id){detailID=id;range='24h';for(const b of document.querySelectorAll('#wdDetail .wd-seg button'))b.classList.toggle('on',b.dataset.range===range);$('wdDErr').textContent='';$('wdDStats').replaceChildren();$('wdChart').replaceChildren();$('wdChartMax').textContent='';$('wdDEvents').replaceChildren();renderDetailHead();if(!$('wdDetail').open)$('wdDetail').showModal();loadHistory();clearInterval(detailTimer);detailTimer=setInterval(()=>{if(!document.hidden)loadHistory();},60000);}
 for(const b of document.querySelectorAll('#wdDetail .wd-seg button'))b.onclick=()=>{range=b.dataset.range;for(const x of document.querySelectorAll('#wdDetail .wd-seg button'))x.classList.toggle('on',x===b);loadHistory();};
 $('wdDClose').onclick=()=>$('wdDetail').close();$('wdDetail').onclose=()=>{detailID='';clearInterval(detailTimer);};
-function openEditor(m,dup){window.wdFlow.open(m,{duplicate:!!dup,groups:(snap?.monitors||[]).map(x=>x.group),onSaved:refresh});}
+function openEditor(m,dup){window.wdFlow.open(m,{duplicate:!!dup,groups:(snap?.monitors||[]).map(x=>x.group),ids:(snap?.monitors||[]).map(x=>x.id),onSaved:refresh});}
 window.WD=window.WD||{};window.WD.live=id=>find(id);
 // ------------------------------------------------------------ actions ---
 let pending=null;

@@ -1,12 +1,12 @@
 {% verbatim %}
 <style>
-#wfEditor{width:100vw;height:100vh;max-width:100vw;max-height:100vh;margin:0;padding:0;border:0;background:#0b121c;color:#e7edf7;overflow:hidden}
+#wfEditor{width:100vw;height:100vh;height:100dvh;max-width:100vw;max-height:100vh;max-height:100dvh;margin:0;padding:0;border:0;background:#0b121c;color:#e7edf7;overflow:hidden}
 #wfEditor::backdrop{background:#000}
 #wfEditor[open]{display:flex;flex-direction:column}
 .wf-top{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:#101924;flex-wrap:wrap;min-height:52px;box-sizing:border-box}
 .wf-top .wf-title{display:flex;align-items:center;gap:8px;flex:1;min-width:200px}
 .wf-top input.wf-name{font-size:16px;font-weight:650;background:transparent;border:1px solid transparent;border-radius:7px;padding:5px 8px;color:inherit;min-width:120px;flex:1;max-width:380px}
-.wf-top input.wf-name:hover,.wf-top input.wf-name:focus{border-color:var(--line);background:#0e1620}
+.wf-top input.wf-name:hover,.wf-top input.wf-name:focus,.wf-top input.wf-name:placeholder-shown{border-color:var(--line);background:#0e1620}.wf-top input.wf-name.bad{border-color:#d9614f;box-shadow:0 0 0 3px #d9614f33}
 .wf-top input.wf-group{width:130px;min-width:0;flex:none;font-size:12px;background:#0e1620;border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:inherit}
 .wf-btn{border:1px solid var(--line);background:#172231;color:#d6e2f0;border-radius:7px;min-height:32px;padding:5px 12px;font-size:13px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;width:auto}
 .wf-btn:hover{background:#1d2d41}.wf-btn.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}.wf-btn.primary:hover{background:#245c8d}.wf-btn.danger{border-color:#7a3a33;color:#ffb3a5}.wf-btn:disabled{opacity:.4;cursor:default;background:#172231}#wfUndo,#wfRedo{font-size:17px;min-width:38px;justify-content:center}.wf-btn.small{min-height:26px;padding:2px 9px;font-size:12px}.wf-btn.icon{padding:4px 8px}
@@ -81,7 +81,7 @@
 .wf-body.panel-open .wf-hint{display:none}
 /* Tablets and small laptops: the step list and the settings float over the canvas
    instead of squeezing it. */
-@media(max-width:1300px){
+@media(max-width:1440px){
  .wf-palette{position:absolute;left:0;top:0;bottom:0;z-index:25;box-shadow:8px 0 24px #000a}
  .wf-panel{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-10px 0 28px #000a}
 }
@@ -170,6 +170,7 @@ const NODES={
 const PORTS={trigger:['up','down'],notify:['next'],webhook:['next'],http:['next'],email:['next'],command:['next'],start:['next'],stop:['next'],restart:['next'],guard:[],wait:['next'],if:['true','false'],limit:['ok','limited'],repeat:['each']};
 const PORT_LABEL={up:'On success',down:'On failure',true:'True',false:'False',ok:'Allowed',limited:'Over the limit',each:'Each time',next:''};
 const PORT_COLOR={up:'#3fbf85',down:'#ef6a55',true:'#3fbf85',false:'#d99a3b',ok:'#3fbf85',limited:'#d99a3b',each:'#5fa8e0',next:'#7f95ad'};
+const CHECK_DEFAULTS={http:{method:'GET',status:'200-399',max_ms:0},tcp:{max_ms:0},ping:{max_ms:0},dns:{record:''},disk_space:{free_pct:10},smb:{mount:false}};
 const VARS=['name','state','STATE','detail','check','host','time','since','duration','group','id'];
 const SERVICES={ntfy:'ntfy (phone push)',discord:'Discord',slack:'Slack',telegram:'Telegram',gotify:'Gotify',json:'Other (JSON)'};
 const HOOK_HELP={ntfy:'Topic address like https://ntfy.sh/your-secret-topic. Subscribe to the same topic in the ntfy app.',discord:'Channel settings → Integrations → Webhooks → Copy webhook URL.',slack:'Slack app → Incoming Webhooks → the https://hooks.slack.com/… address.',telegram:'https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT ID>. Create the bot with @BotFather.',gotify:'https://gotify.example/message?token=<application token>',json:'Valkyrie POSTs {"title","message","down","server","time"} as JSON.'};
@@ -197,11 +198,16 @@ const touch=()=>record(false);
 function restore(i){
  if(i<0||i>=undo.length)return;undoAt=i;const st=JSON.parse(undo[i]);mon=st.mon;nodes=st.nodes;edges=st.edges;
  dirty=undo[i]!==savedSnap;msg(dirty?'Unsaved changes':'');$('wfUndo').disabled=undoAt<=0;$('wfRedo').disabled=undoAt>=undo.length-1;
- $('wfName').value=mon.name;$('wfGroup').value=mon.group;$('wfActive').checked=mon.enabled;selEdge=null;
+ $('wfName').classList.remove('bad');$('wfName').value=mon.name;$('wfGroup').value=mon.group;$('wfActive').checked=mon.enabled;selEdge=null;
  if(sel&&!nodeById(sel)){sel=null;closePanel();}render();if(sel&&!$('wfPanel').hidden)openPanel(nodeById(sel));
 }
 $('wfUndo').onclick=()=>restore(undoAt-1);$('wfRedo').onclick=()=>restore(undoAt+1);
 const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
+let takenIds=new Set();
+// autoId: from the name, unique among saved monitors; names without Latin letters (or
+// none) get "monitor", "monitor-2"…
+const curId=()=>isNew?(mon.id||autoId()):mon.id;
+function autoId(){let base=slug(mon?.name||'').slice(0,40).replace(/-+$/,'')||'monitor';let id=base,i=2;while(takenIds.has(id))id=base+'-'+i++;return id;}
 const nodeById=id=>nodes.find(n=>n.id===id);
 const newId=()=>{let i=nodes.length;while(nodeById('n'+i))i++;return 'n'+i;};
 const human=s=>s%86400===0&&s>=86400?s/86400+' d':s%3600===0&&s>=3600?s/3600+' h':s%60===0&&s>=60?s/60+' min':s+' s';
@@ -335,10 +341,14 @@ canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointer
 canvas.addEventListener('wheel',ev=>{ev.preventDefault();if(ev.ctrlKey||ev.metaKey){const r=canvas.getBoundingClientRect();zoomAt(ev.clientX-r.left,ev.clientY-r.top,Math.exp(-ev.deltaY*.0025));}else{view.x-=ev.deltaX;view.y-=ev.deltaY;applyView();}},{passive:false});
 function zoomAt(cx,cy,f){const z=Math.min(1.6,Math.max(.3,view.z*f));view.x=cx-(cx-view.x)*z/view.z;view.y=cy-(cy-view.y)*z/view.z;view.z=z;applyView();}
 $('wfZoomIn').onclick=()=>{const r=canvas.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1.2);};$('wfZoomOut').onclick=()=>{const r=canvas.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1/1.2);};
-function fit(){if(!nodes.length)return;const r=canvas.getBoundingClientRect();if(!r.width)return;let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const n of nodes){const [w,h]=size(n);x1=Math.min(x1,n.x);y1=Math.min(y1,n.y);x2=Math.max(x2,n.x+w+110);y2=Math.max(y2,n.y+h);}const pad=40;let z=Math.min(1.1,(r.width-pad*2)/(x2-x1),(r.height-pad*2)/(y2-y1));
+// insets: canvas width covered by the floating step list (left) and settings (right).
+function insets(){const r=canvas.getBoundingClientRect(),pal=$('wfPalette'),panel=$('wfPanel');
+ const left=pal.classList.contains('open')&&getComputedStyle(pal).position==='absolute'?pal.offsetWidth:0;
+ const right=!panel.hidden&&getComputedStyle(panel).position==='absolute'&&panel.offsetWidth<r.width-40?panel.offsetWidth:0;return [left,right];}
+function fit(){if(!nodes.length)return;const r0=canvas.getBoundingClientRect();if(!r0.width)return;const [li,ri]=insets(),r={width:r0.width-li-ri,height:r0.height};let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const n of nodes){const [w,h]=size(n);x1=Math.min(x1,n.x);y1=Math.min(y1,n.y);x2=Math.max(x2,n.x+w+110);y2=Math.max(y2,n.y+h);}const pad=40;let z=Math.min(1.1,(r.width-pad*2)/(x2-x1),(r.height-pad*2)/(y2-y1));
  // Never so small that steps cannot be read: a long workflow starts at the trigger and is panned.
  const minZ=matchMedia('(pointer:coarse)').matches?.7:.55;view.z=Math.max(minZ,z);
- view.x=z>=minZ?(r.width-(x2-x1)*view.z)/2-x1*view.z:pad-x1*view.z;view.y=Math.max(pad-y1*view.z,(r.height-(y2-y1)*view.z)/2-y1*view.z);applyView();}
+ view.x=z>=minZ?(r.width-(x2-x1)*view.z)/2-x1*view.z:pad-x1*view.z;view.x+=li;view.y=Math.max(pad-y1*view.z,(r.height-(y2-y1)*view.z)/2-y1*view.z);applyView();}
 $('wfFit').onclick=fit;
 $('wfTidy').onclick=()=>{ // left to right by depth, branches top to bottom
  const depth={trigger:0},order=[];const q=['trigger'];while(q.length){const id=q.shift();order.push(id);const ports=PORTS[nodeById(id).type];for(const p of ports)for(const e of edges.filter(e=>e.from===id&&e.port===p)){if(depth[e.to]===undefined||depth[e.to]<depth[id]+1){depth[e.to]=depth[id]+1;q.push(e.to);}}}
@@ -401,7 +411,7 @@ canvas.addEventListener('drop',ev=>{const type=ev.dataTransfer.getData('text/x-v
  const over=document.elementFromPoint(ev.clientX,ev.clientY)?.closest?.('.wf-node');let link=null;
  if(over){const a=nodeById(over.dataset.id),free=PORTS[a.type].find(p=>!edges.some(e=>e.from===a.id&&e.port===p));if(free)link={from:a.id,port:free};}
  addNode(type,x-W/2,y-H/2,link);});
-const wide=()=>matchMedia('(min-width:1301px)').matches;
+const wide=()=>matchMedia('(min-width:1441px)').matches;
 function setPalette(open){$('wfPalette').classList.toggle('open',open);$('wfAddMobile').classList.toggle('on',open);$('wfAddMobile').setAttribute('aria-expanded',open);try{if(wide())localStorage.setItem('wfPalette',open?'1':'0');}catch(e){}}
 $('wfAddMobile').onclick=()=>setPalette(!$('wfPalette').classList.contains('open'));
 let quick=null;
@@ -432,7 +442,7 @@ function inp(n,key,opts={}){
  const t=opts.type||'text';let i;
  if(t==='textarea'){i=el('textarea');i.spellcheck=false;}else if(t==='select'){i=el('select');for(const [v,l] of opts.options)i.append(new Option(l,v));}else{i=el('input');i.type=t;}
  if(opts.placeholder)i.placeholder=opts.placeholder;if(opts.max)i.maxLength=opts.max;if(t==='number'){i.min=opts.min??0;if(opts.maxn)i.max=opts.maxn;}
- const v=n[key];if(t==='checkbox')i.checked=!!v;else i.value=v??'';
+ const v=n[key];if(t==='checkbox')i.checked=!!v;else i.value=v??(t==='number'&&opts.min===0?'0':''); // the agent leaves out zeros
  const set=()=>{n[key]=t==='checkbox'?i.checked:t==='number'?(i.value===''?0:Number(i.value)):i.value;touch();opts.change?.();refreshNode(n);};
  i.addEventListener(t==='checkbox'||t==='select'?'change':'input',set);
  if(t!=='checkbox'&&t!=='select')i.addEventListener('focus',()=>{lastFocus=i;});
@@ -496,7 +506,7 @@ function openPanel(n){
 }
 function triggerPanel(body,foot){
  const c=mon.check,add=(...x)=>body.append(...x);
- const types=el('div','wf-types');for(const [k,[g,t,d]] of Object.entries(KINDS)){const b=el('button','wf-type'+(c.kind===k?' on':''));b.type='button';b.append(document.createTextNode(t),el('small','',g+' · '+d));b.onclick=()=>{if(c.kind===k)return;mon.check={kind:k};touch();openPanel(nodeById('trigger'));refreshNode(nodeById('trigger'));};types.append(b);}
+ const types=el('div','wf-types');for(const [k,[g,t,d]] of Object.entries(KINDS)){const b=el('button','wf-type'+(c.kind===k?' on':''));b.type='button';b.append(document.createTextNode(t),el('small','',g+' · '+d));b.onclick=()=>{if(c.kind===k)return;mon.check={kind:k,...structuredClone(CHECK_DEFAULTS[k]||{})};touch();openPanel(nodeById('trigger'));refreshNode(nodeById('trigger'));};types.append(b);}
  add(el('h5','','What to check'),types);
  const ck=(key,opts)=>inp(c,key,{...opts,change:()=>{opts?.change?.();refreshNode(nodeById('trigger'));}});
  const sel=(key,label,list,empty)=>{const s=ck(key,{type:'select',options:[['',empty],...list]});if(c[key]&&![...s.options].some(o=>o.value===c[key]))s.append(new Option(c[key]+' (not found now)',c[key]));s.value=c[key]||'';return field(label,s);};
@@ -516,7 +526,7 @@ function triggerPanel(body,foot){
   case 'smb':{const r=el('div','wf-row');r.append(field('Server (name or IPv4)',ck('host',{placeholder:'windows-pc.local',max:253})),field('Share',ck('share',{placeholder:'Media',max:80})));const r2=el('div','wf-row');r2.append(field('User name',ck('username',{max:128})),field('Domain (optional)',ck('domain',{max:128})));add(r,r2);
    const sp=ck('secret',{type:'password',max:512,placeholder:mon._hasSmbSecret?'Saved — leave blank to keep':''});sp.autocomplete='new-password';add(field('Share password',sp));
    const lb=el('label','wf-c');lb.append(ck('mount',{type:'checkbox',change:()=>openPanel(nodeById('trigger'))}),document.createTextNode('Mount it so containers and VMs can use it'));add(lb);
-   if(c.mount){if(!c.uid)c.uid=1000;if(!c.gid)c.gid=1000;if(c.read_only===undefined)c.read_only=true;const r3=el('div','wf-row');r3.append(field('Owner user ID',ck('uid',{type:'number',min:1,maxn:65535})),field('Group ID',ck('gid',{type:'number',min:1,maxn:65535})));const ro=el('label','wf-c');ro.append(ck('read_only',{type:'checkbox'}),document.createTextNode('Read-only'));add(r3,ro,el('div','wf-help','Mounted at /mnt/valkyrie-network/'+(mon.id||slug(mon.name)||'<ID>')+'. Use that folder in container or VM settings.'));}break;}
+   if(c.mount){if(!c.uid)c.uid=1000;if(!c.gid)c.gid=1000;if(c.read_only===undefined)c.read_only=true;const r3=el('div','wf-row');r3.append(field('Owner user ID',ck('uid',{type:'number',min:1,maxn:65535})),field('Group ID',ck('gid',{type:'number',min:1,maxn:65535})));const ro=el('label','wf-c');ro.append(ck('read_only',{type:'checkbox'}),document.createTextNode('Read-only'));add(r3,ro,el('div','wf-help','Mounted at /mnt/valkyrie-network/'+curId()+'. Use that folder in container or VM settings.'));}break;}
   case 'command':add(field('Command',ck('command',{type:'textarea',placeholder:'curl -fsS http://127.0.0.1:8080/ping',max:1000}),'Runs with /bin/sh as the '+(targets.admin||'administrator')+' account (never root). Exit code 0 = up; the last line of output is shown.'));break;
   default:add(el('div','wf-help','Choose what this monitor checks. Then connect steps to “On success” (it came back up) and “On failure” (it went down).'));
  }
@@ -525,7 +535,8 @@ function triggerPanel(body,foot){
  const r=el('div','wf-row');const iv=inp(mon,'interval',{type:'number',min:10,maxn:3600,change:()=>{if(mon.timeout>=mon.interval){mon.timeout=Math.max(1,Math.min(60,mon.interval-1));to.value=mon.timeout;}}}),to=inp(mon,'timeout',{type:'number',min:1,maxn:60});
  r.append(field('Check every (s)',iv),field('Time limit (s)',to));const r2=el('div','wf-row');r2.append(field('Failure after … failed checks',inp(mon,'fail_after',{type:'number',min:1,maxn:20})),field('Success after … good checks',inp(mon,'recover_after',{type:'number',min:1,maxn:20})));
  add(r,r2,el('div','wf-help','Two failures in a row avoid an alarm for one lost packet. “On failure” runs when it goes down; “On success” when it comes back up (not for the first check).'));
- if(isNew){add(el('h5','','ID'),field('Monitor ID (cannot change later)',inp(mon,'id',{placeholder:'from the name',max:48,change:()=>{idTouched=true;}})));}
+ if(isNew){const d=el('details');d.style.marginTop='12px';const sm=el('summary','','Advanced: monitor ID');sm.style.cssText='cursor:pointer;color:var(--muted);font-size:12px';
+  const i=inp(mon,'id',{placeholder:autoId(),max:48,change:()=>{idTouched=!!mon.id;}});d.append(sm,field('Monitor ID',i,'Made from the name automatically. Used in file paths such as the SMB mount folder; it cannot change after saving. Lower-case letters, digits, - and _.'));add(d);}
  const ts=el('div','wf-res');ts.hidden=true;body.prepend(ts);
  const t=el('button','wf-btn','▶ Test the check');t.type='button';t.onclick=()=>testCheck(t,ts);foot.append(t);
  if(!isNew&&mon.check.kind==='smb'&&orig?.mounted){foot.append(el('span','wf-help','Mounted now: pause and unmount it on the list before changing the connection.'));}
@@ -537,7 +548,7 @@ function askPw(text){return new Promise(res=>{if(pw){res(pw);return;}$('wfPwText
  const done=v=>{d.close();$('wfPwForm').onsubmit=null;$('wfPwCancel').onclick=null;res(v);};$('wfPwForm').onsubmit=ev=>{ev.preventDefault();pw=$('wfPwInput').value;$('wfPwInput').value='';done(pw);};$('wfPwCancel').onclick=()=>done('');});}
 async function withPw(fn){const p=await askPw();if(!p)return null;try{return await fn(p);}catch(e){if(e.status===403||/password/i.test(e.message)){pw='';}throw e;}}
 function monitorBody(){
- const m={id:mon.id||slug(mon.name),name:mon.name.trim(),group:mon.group.trim(),enabled:mon.enabled,interval:Number(mon.interval),timeout:Number(mon.timeout),fail_after:Number(mon.fail_after),recover_after:Number(mon.recover_after),check:{...mon.check},flow:{nodes:[],edges:edges.map(e=>({...e}))}};
+ const m={id:curId(),name:mon.name.trim(),group:mon.group.trim(),enabled:mon.enabled,interval:Number(mon.interval),timeout:Number(mon.timeout),fail_after:Number(mon.fail_after),recover_after:Number(mon.recover_after),check:{...mon.check},flow:{nodes:[],edges:edges.map(e=>({...e}))}};
  for(const n of nodes){const c={};for(const [k,v] of Object.entries(n))if(!k.startsWith('_')&&v!==''&&v!==undefined&&v!==null&&!(Array.isArray(v)&&!v.length&&k!=='targets'))c[k]=v;
   if(c.type==='trigger')for(const k of Object.keys(c))if(!['id','type','x','y'].includes(k))delete c[k];
   if(c.headers)c.headers=c.headers.filter(h=>h.name.trim());delete c.host;
@@ -548,30 +559,31 @@ function monitorBody(){
 async function testCheck(btn,box){
  if(!mon.check.kind){box.hidden=false;box.className='wf-res bad';box.textContent='Choose what to check first.';return;}
  btn.disabled=true;box.hidden=false;box.className='wf-res';box.textContent='Checking…';
- try{const r=await withPw(p=>api('watchdog/test',{monitor:{...monitorBody(),id:mon.id||slug(mon.name)||'test'},password:p}));if(!r){box.hidden=true;return;}box.className='wf-res '+(r.ok?'ok':'bad');box.textContent=(r.ok?'✓ Up':'✗ Down')+(r.ms?' · '+(r.ms<10?r.ms.toFixed(1):Math.round(r.ms))+' ms':'')+(r.detail?' · '+r.detail:'');}
+ try{const r=await withPw(p=>api('watchdog/test',{monitor:{...monitorBody(),id:curId()},password:p}));if(!r){box.hidden=true;return;}box.className='wf-res '+(r.ok?'ok':'bad');box.textContent=(r.ok?'✓ Up':'✗ Down')+(r.ms?' · '+(r.ms<10?r.ms.toFixed(1):Math.round(r.ms))+' ms':'')+(r.detail?' · '+r.detail:'');}
  catch(e){box.className='wf-res bad';box.textContent='✗ '+e.message;}finally{btn.disabled=false;}
 }
 async function testNode(n,btn,box){
  const pr=problem(n);if(pr){box.hidden=false;box.className='wf-res bad';box.textContent='✗ '+pr;return;}
  if(['start','stop','restart'].includes(n.type)&&!confirm('This really '+n.type+'s '+n.targets.map(tLabel).join(', ')+' now. Continue?'))return;
  btn.disabled=true;box.hidden=false;box.className='wf-res';box.textContent='Running…';
- try{const r=await withPw(p=>api('watchdog/test',{monitor:{...monitorBody(),id:mon.id||slug(mon.name)||'test'},node:n.id,password:p}));if(!r){box.hidden=true;return;}box.className='wf-res '+(r.ok?'ok':'bad');box.textContent=(r.ok?'✓ ':'✗ ')+r.detail;}
+ try{const r=await withPw(p=>api('watchdog/test',{monitor:{...monitorBody(),id:curId()},node:n.id,password:p}));if(!r){box.hidden=true;return;}box.className='wf-res '+(r.ok?'ok':'bad');box.textContent=(r.ok?'✓ ':'✗ ')+r.detail;}
  catch(e){box.className='wf-res bad';box.textContent='✗ '+e.message;}finally{btn.disabled=false;}
 }
 function localProblem(){
- if(!mon.name.trim())return ['Give the monitor a name (top left).',null];
+ if(!mon.name.trim())return ['Give the monitor a name (top left).','name'];
  if(!mon.check.kind)return ['Choose what the trigger checks.','trigger'];
- const id=mon.id||slug(mon.name);if(!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id))return ['Use an ID of lower-case letters, digits, _ or -.','trigger'];
+ const id=curId();if(!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id))return ['The monitor ID (Advanced, in the trigger) may only have lower-case letters, digits, _ or -.','trigger'];
+ if(isNew&&takenIds.has(id))return ['Another monitor already has the ID “'+id+'”: change it under Advanced in the trigger.','trigger'];
  if(Number(mon.timeout)>=Number(mon.interval))return ['The time limit must be shorter than the interval.','trigger'];
  for(const n of nodes){if(n.disabled&&n.type!=='guard')continue;const p=problem(n);if(p)return [title(n)+': '+p,n.id];}
  for(const n of nodes)if(n.type==='guard'&&!n.disabled&&!edges.some(e=>e.to===n.id))return ['Connect “'+title(n)+'” to “On failure”, or turn it off.',n.id];
  return null;
 }
 async function save(){
- const lp=localProblem();if(lp){msg(lp[0],'bad');if(lp[1])selectNode(lp[1]);return false;}
+ const lp=localProblem();if(lp){msg(lp[0],'bad');if(lp[1]==='name'){$('wfName').classList.add('bad');$('wfName').focus();}else if(lp[1])selectNode(lp[1]);return false;}
  const body=monitorBody();$('wfSave').disabled=true;msg('Saving…');
  try{const r=await withPw(p=>api('watchdog/save',{monitor:body,old:isNew?'':mon.id,password:p}));if(!r){msg('Not saved.');return false;}
-  isNew=false;mon.id=body.id;onSaved?.();
+  isNew=false;mon.id=body.id;takenIds.add(body.id);onSaved?.();
   for(const n of nodes){if((n.type==='webhook'&&n.url)||n.secret){n.has_secret=true;if(n.type==='webhook')n.url='';n.secret='';}delete n._had;}
   if(mon.check.secret){mon._hasSmbSecret=true;mon.check.secret='';}
   record(true);msg('Saved ✓','good');
@@ -581,7 +593,7 @@ async function save(){
 }
 $('wfSave').onclick=save;
 $('wfActive').onchange=()=>{mon.enabled=$('wfActive').checked;touch();};
-$('wfName').oninput=()=>{mon.name=$('wfName').value;if(isNew&&!idTouched)mon.id=slug(mon.name);touch();};
+$('wfName').oninput=()=>{mon.name=$('wfName').value;$('wfName').classList.remove('bad');const a=document.querySelector('#wfPBody details input');if(a)a.placeholder=autoId();touch();};
 $('wfGroup').oninput=()=>{mon.group=$('wfGroup').value;touch();};
 $('wfRunBtn').onclick=ev=>{ev.stopPropagation();$('wfRunMenu').hidden=!$('wfRunMenu').hidden;};
 document.addEventListener('click',()=>{$('wfRunMenu').hidden=true;});
@@ -616,9 +628,10 @@ function close(){
 }
 $('wfBack').onclick=close;
 async function open(m,opts={}){
- orig=m||null;onSaved=opts.onSaved||null;isNew=!m||!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
+ orig=m||null;onSaved=opts.onSaved||null;takenIds=new Set(opts.ids||[]);isNew=!m||!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
  mon={id:isNew?'':m.id,name:m?(opts.duplicate?m.name+' (copy)':m.name):'',group:m?.group||'',enabled:m?m.enabled:true,interval:m?.interval||60,timeout:m?.timeout||10,fail_after:m?.fail_after||2,recover_after:m?.recover_after||1,check:structuredClone(m?.check||{kind:''}),_hasSmbSecret:!!m?.has_secret&&!opts.duplicate};
- if(opts.duplicate){mon.id=slug(m.id+'-copy');}
+ if(opts.duplicate){mon.id='';}
+ for(const [k,v] of Object.entries(CHECK_DEFAULTS[mon.check.kind]||{}))if(mon.check[k]===undefined)mon.check[k]=structuredClone(v);
  const f=m?.flow?.nodes?.length?structuredClone(m.flow):{nodes:[{id:'trigger',type:'trigger',x:80,y:200},{id:'n1',type:'notify',x:440,y:90,level:'auto'},{id:'n2',type:'notify',x:440,y:330,level:'auto'}],edges:[{from:'trigger',port:'up',to:'n1'},{from:'trigger',port:'down',to:'n2'}]};
  nodes=f.nodes.map(n=>{const c={...n};for(const k of ['targets','headers','days'])c[k]=c[k]||(k==='targets'?[]:k==='headers'?[]:undefined);if(c.days===undefined)delete c.days;if(opts.duplicate&&c.has_secret){c.has_secret=false;}return c;});
  edges=(f.edges||[]).map(e=>({...e}));
@@ -630,7 +643,7 @@ async function open(m,opts={}){
  if(!$('wfEditor').open)$('wfEditor').showModal();
  render();requestAnimationFrame(fit);
  try{targets=await api('watchdog/targets');}catch(e){targets={};msg('Could not list apps: '+e.message,'bad');}
- render();if(isNew&&!mon.check.kind)selectNode('trigger');
+ render();if(isNew&&!mon.check.kind){selectNode('trigger');requestAnimationFrame(fit);}
 }
 window.wdFlow={open,isOpen:()=>$('wfEditor').open};
 })();
