@@ -3,6 +3,7 @@ package watchdog
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net"
@@ -456,5 +457,204 @@ func TestHTTPNodeErrors(t *testing.T) {
 	n.URL = "http://no-such-host.invalid/"
 	if _, err := httpAction(context.Background(), n, nil); err == nil || !strings.Contains(err.Error(), "cannot find the host") {
 		t.Fatal(err)
+	}
+}
+
+// fakeSecureSMTP speaks STARTTLS (or TLS from the start) with a self-signed certificate
+// and accepts AUTH PLAIN; it returns what it received after TLS.
+func fakeSecureSMTP(t *testing.T, implicit bool) (string, chan string) {
+	srv := httptest.NewUnstartedServer(nil)
+	srv.StartTLS()
+	cert := srv.TLS.Certificates[0]
+	srv.Close()
+	cfg := &tls.Config{Certificates: []tls.Certificate{cert}}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	out := make(chan string, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		secure := implicit
+		if implicit {
+			c = tls.Server(c, cfg)
+		}
+		rd := bufio.NewReader(c)
+		var all strings.Builder
+		io.WriteString(c, "220 fake ESMTP\r\n")
+		data := false
+		for {
+			line, err := rd.ReadString('\n')
+			if err != nil {
+				out <- all.String()
+				return
+			}
+			if secure {
+				all.WriteString(line)
+			}
+			if data {
+				if line == ".\r\n" {
+					data = false
+					io.WriteString(c, "250 queued\r\n")
+				}
+				continue
+			}
+			switch cmd := strings.ToUpper(strings.TrimSpace(line)); {
+			case strings.HasPrefix(cmd, "EHLO"):
+				if secure {
+					io.WriteString(c, "250-fake\r\n250 AUTH PLAIN\r\n")
+				} else {
+					io.WriteString(c, "250-fake\r\n250 STARTTLS\r\n")
+				}
+			case cmd == "STARTTLS":
+				io.WriteString(c, "220 go ahead\r\n")
+				tc := tls.Server(c, cfg)
+				if tc.Handshake() != nil {
+					out <- "handshake failed"
+					return
+				}
+				c, rd, secure = tc, bufio.NewReader(tc), true
+			case strings.HasPrefix(cmd, "AUTH PLAIN"):
+				io.WriteString(c, "235 ok\r\n")
+			case cmd == "DATA":
+				data = true
+				io.WriteString(c, "354 go\r\n")
+			case cmd == "QUIT":
+				io.WriteString(c, "221 bye\r\n")
+				out <- all.String()
+				return
+			default:
+				io.WriteString(c, "250 ok\r\n")
+			}
+		}
+	}()
+	return ln.Addr().String(), out
+}
+
+func TestEmailOverTLS(t *testing.T) {
+	m, _ := setup(t)
+	for _, implicit := range []bool{false, true} {
+		security := map[bool]string{false: "starttls", true: "tls"}[implicit]
+		// A self-signed certificate is refused unless accepted on purpose; no password is sent.
+		addr, got := fakeSecureSMTP(t, implicit)
+		host, port, _ := net.SplitHostPort(addr)
+		n := Node{ID: "e", Type: "email", SMTPHost: host, SMTPPort: atoi(port), Security: security, Username: "me@example.com", Secret: "app-pass",
+			From: "me@example.com", To: "you@example.com", Title: "t", Message: "b"}
+		if ok, text := m.action(context.Background(), Monitor{ID: "x"}, n, map[string]string{}, "down"); ok || !strings.Contains(text, "certificate is not trusted") {
+			t.Fatal(security, ok, text)
+		}
+		select {
+		case msg := <-got:
+			if strings.Contains(msg, "AUTH") {
+				t.Fatal("password sent over an untrusted connection")
+			}
+		case <-time.After(3 * time.Second):
+		}
+		addr, got = fakeSecureSMTP(t, implicit)
+		host, port, _ = net.SplitHostPort(addr)
+		n.SMTPHost, n.SMTPPort, n.Insecure = host, atoi(port), true
+		if ok, text := m.action(context.Background(), Monitor{ID: "x"}, n, map[string]string{}, "down"); !ok {
+			t.Fatal(security, text)
+		}
+		msg := <-got
+		if !strings.Contains(msg, "AUTH PLAIN") || !strings.Contains(msg, "RCPT TO:<you@example.com>") {
+			t.Fatal(security, msg)
+		}
+	}
+}
+
+func TestChatPayloads(t *testing.T) {
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		json.NewDecoder(r.Body).Decode(&b)
+		bodies = append(bodies, b)
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	if err := send(ctx, Webhook{Kind: "telegram", URL: srv.URL + "/bot123:abc/sendMessage?chat_id=-1001"}, "NAS is DOWN", "gone", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := send(ctx, Webhook{Kind: "slack", URL: srv.URL + "/services/T/B/x"}, "NAS is DOWN", "gone", true); err != nil {
+		t.Fatal(err)
+	}
+	if bodies[0]["chat_id"] != "-1001" || !strings.HasPrefix(bodies[0]["text"].(string), "NAS is DOWN") || !strings.Contains(bodies[1]["text"].(string), "*NAS is DOWN*") {
+		t.Fatal(bodies)
+	}
+}
+
+// A monitor still down after an agent restart or reboot does not run its failure branch
+// again; one that changed meanwhile does. Editing the workflow keeps the state too.
+func TestRestartAndEditsDoNotRepeat(t *testing.T) {
+	m, _ := setup(t)
+	rec := &recorder{}
+	m.Notify = rec.notify
+	probeSeq(m)
+	mon := tcpMon("nas")
+	mon.Flow = flow([]Node{{ID: "bell", Type: "notify"}, {ID: "g", Type: "guard", Targets: []Target{{Kind: "vm", Name: "win11"}}}},
+		Edge{TriggerID, "down", "bell"}, Edge{TriggerID, "down", "g"})
+	if err := m.Save(context.Background(), mon, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(t, m, "nas")
+	if c := strings.Count(rec.all(), "is DOWN"); c != 1 {
+		t.Fatal(rec.all())
+	}
+	// Rename and move a step: no new run.
+	edit := mon
+	edit.Name = "NAS share"
+	edit.Flow = flow([]Node{{ID: "bell", Type: "notify", X: 500, Label: "Bell"}, {ID: "g", Type: "guard", Targets: []Target{{Kind: "vm", Name: "win11"}}}},
+		Edge{TriggerID, "down", "bell"}, Edge{TriggerID, "down", "g"})
+	if err := m.Save(context.Background(), edit, "nas"); err != nil {
+		t.Fatal(err)
+	}
+	if it := check(t, m, "nas"); it.State != "down" || strings.Count(rec.all(), "is DOWN") != 1 {
+		t.Fatal(it.State, rec.all())
+	}
+	// Restart of the agent: still down, not reported again; guards wait for a fresh check.
+	m.saveHistory(m.HistoryFile)
+	m2, _ := setup(t)
+	m2.File, m2.HistoryFile, m2.HistoryUSB = m.File, m.HistoryFile, m.HistoryUSB
+	rec2 := &recorder{}
+	m2.Notify = rec2.notify
+	if err := m2.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if m2.VMReady("win11") == nil {
+		t.Fatal("guard trusted the state from before the restart")
+	}
+	probeSeq(m2)
+	if it := check(t, m2, "nas"); it.State != "down" || rec2.all() != "" {
+		t.Fatal(it.State, rec2.all())
+	}
+	// It came back while the agent was stopped: the success branch would run; here the
+	// failure branch does run after a restart if it was up before.
+	m2.mu.Lock()
+	m2.status["nas"].State = "up"
+	m2.mu.Unlock()
+	m2.saveHistory(m2.HistoryFile)
+	m3, _ := setup(t)
+	m3.File, m3.HistoryFile, m3.HistoryUSB = m.File, m.HistoryFile, m.HistoryUSB
+	rec3 := &recorder{}
+	m3.Notify = rec3.notify
+	m3.Load()
+	probeSeq(m3)
+	check(t, m3, "nas")
+	if !strings.Contains(rec3.all(), "NAS share is DOWN") {
+		t.Fatal("a new outage after a restart was not reported:", rec3.all())
+	}
+	// A new check (other host) starts over and reports again.
+	edit.Check.Host = "192.168.1.51"
+	if err := m3.Save(context.Background(), edit, "nas"); err != nil {
+		t.Fatal(err)
+	}
+	check(t, m3, "nas")
+	if strings.Count(rec3.all(), "is DOWN") != 2 {
+		t.Fatal(rec3.all())
 	}
 }

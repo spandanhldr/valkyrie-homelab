@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -42,19 +43,20 @@ type Manager struct {
 	Notify      func(level, key, title, body string)
 	Send        func(context.Context, Webhook, string, string, bool) error // webhook sender
 
-	mu       sync.Mutex
-	op       sync.Mutex // configuration edits, mounts and actions, one at a time
-	monitors []Monitor
-	status   map[string]*state
-	hist     *history
-	dirty    bool
-	wake     chan struct{}
-	inflight map[string]bool
-	runs     map[string]*activeRun // the running workflow of each monitor
-	limits   map[string][]int64    // limit nodes: when they let a run pass
-	runSeq   int64
-	root     context.Context
-	wg       sync.WaitGroup // workflow runs (tests wait for them)
+	mu           sync.Mutex
+	op           sync.Mutex // configuration edits, mounts and actions, one at a time
+	monitors     []Monitor
+	status       map[string]*state
+	hist         *history
+	dirty        bool
+	wake         chan struct{}
+	inflight     map[string]bool
+	runs         map[string]*activeRun // the running workflow of each monitor
+	limits       map[string][]int64    // limit nodes: when they let a run pass
+	runSeq       int64
+	stateChanged bool // a monitor changed state: save the history to the USB soon
+	root         context.Context
+	wg           sync.WaitGroup // workflow runs (tests wait for them)
 }
 
 type state struct {
@@ -97,6 +99,14 @@ func (m *Manager) Load() error {
 	m.monitors = list
 	if h != nil {
 		m.hist = h
+	}
+	// The state each monitor had before the restart: a monitor still down is not
+	// reported again, one that changed meanwhile is. Guards still wait for a fresh
+	// check (Checked stays 0).
+	for _, mon := range list {
+		if l, ok := m.hist.Last[mon.ID]; ok && mon.Enabled && (l.State == "up" || l.State == "down") {
+			m.status[mon.ID] = &state{State: l.State, Since: l.Since, Detail: "Before the restart: " + l.State + "; checking again"}
+		}
 	}
 	m.mu.Unlock()
 	return nil
@@ -438,16 +448,27 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 	if err := m.persist(list); err != nil {
 		return err
 	}
+	// Renaming, moving steps around or editing the workflow keeps the monitor's state, so a
+	// monitor that is down does not run its failure branch again after each edit. A new
+	// check, timing or pause starts over.
+	sameCheck := idx >= 0 && reflect.DeepEqual(prev.Check, mon.Check) && prev.Enabled == mon.Enabled && prev.Interval == mon.Interval &&
+		prev.Timeout == mon.Timeout && prev.FailAfter == mon.FailAfter && prev.RecoverAfter == mon.RecoverAfter
 	m.mu.Lock()
 	m.monitors = list
-	delete(m.status, mon.ID)
-	for k := range m.limits {
-		if strings.HasPrefix(k, mon.ID+"/") {
-			delete(m.limits, k)
+	if !sameCheck {
+		delete(m.status, mon.ID)
+	}
+	if !sameCheck || !sameSteps(prev.Flow, mon.Flow) {
+		for k := range m.limits {
+			if strings.HasPrefix(k, mon.ID+"/") {
+				delete(m.limits, k)
+			}
 		}
 	}
 	m.mu.Unlock()
-	m.cancelRuns(mon.ID) // a run of the old workflow stops
+	if !sameCheck || !sameSteps(prev.Flow, mon.Flow) {
+		m.cancelRuns(mon.ID) // a run of the old workflow stops
+	}
 	m.signal()
 	return m.commit(ctx)
 }
@@ -581,7 +602,13 @@ func (m *Manager) Run(ctx context.Context) {
 			m.saveHistory(m.HistoryFile)
 			lastRAM = time.Now()
 		}
-		if time.Since(lastUSB) >= 30*time.Minute {
+		m.mu.Lock()
+		changed := m.stateChanged
+		m.mu.Unlock()
+		if time.Since(lastUSB) >= 30*time.Minute || (changed && time.Since(lastUSB) >= 15*time.Second) {
+			m.mu.Lock()
+			m.stateChanged = false
+			m.mu.Unlock()
 			m.saveHistory(m.HistoryUSB)
 			lastUSB = time.Now()
 		}
@@ -603,6 +630,12 @@ func (m *Manager) saveHistory(path string) {
 		ids[mon.ID] = true
 	}
 	m.hist.prune(time.Now().Unix(), ids)
+	m.hist.Last = map[string]Last{}
+	for id, st := range m.status {
+		if ids[id] && (st.State == "up" || st.State == "down") {
+			m.hist.Last[id] = Last{State: st.State, Since: st.Since}
+		}
+	}
 	b, _ := json.Marshal(m.hist)
 	m.mu.Unlock()
 	h := newHistory()
@@ -685,11 +718,12 @@ func (m *Manager) reconcile(ctx context.Context, mon Monitor) {
 		st.Oks = 0
 		st.MS = ms
 		st.Detail = err.Error()
-		if st.Fails >= mon.FailAfter {
+		switch {
+		case st.Fails >= mon.FailAfter, st.State == "down": // still down (e.g. known from before a restart)
 			st.State = "down"
-		} else if st.State == "up" {
+		case st.State == "up":
 			st.Detail = fmt.Sprintf("Check failed (%d of %d before down): %s", st.Fails, mon.FailAfter, err)
-		} else {
+		default:
 			st.State = "pending"
 		}
 	default:
@@ -713,6 +747,9 @@ func (m *Manager) reconcile(ctx context.Context, mon Monitor) {
 		st.Since = now
 	}
 	cur := *st
+	if changed {
+		m.stateChanged = true
+	}
 	m.mu.Unlock()
 	if changed && (cur.State == "down" || cur.State == "up" || cur.State == "paused") && !(prev == "pending" && cur.State == "up") {
 		m.changed(mon, prev, cur, prevSince)
@@ -815,7 +852,13 @@ func send(ctx context.Context, w Webhook, title, body string, bad bool) error {
 	case "slack":
 		payload, _ = json.Marshal(map[string]string{"text": "*" + title + "* (" + host + ")\n" + body})
 	case "telegram":
-		payload, _ = json.Marshal(map[string]string{"text": title + " (" + host + ")\n" + body})
+		// https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>: the chat goes in the
+		// body too, which Telegram reads in any case.
+		msg := map[string]string{"text": title + " (" + host + ")\n" + body}
+		if u, err := url.Parse(w.URL); err == nil && u.Query().Get("chat_id") != "" {
+			msg["chat_id"] = u.Query().Get("chat_id")
+		}
+		payload, _ = json.Marshal(msg)
 	default:
 		payload, _ = json.Marshal(map[string]any{"title": title, "message": body, "down": bad, "server": host, "time": time.Now().UTC().Format(time.RFC3339)})
 	}
@@ -836,4 +879,17 @@ func send(ctx context.Context, w Webhook, title, body string, bad bool) error {
 		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
 	}
 	return nil
+}
+
+// sameSteps reports whether two workflows do the same (only positions or names differ).
+func sameSteps(a, b Flow) bool {
+	strip := func(f Flow) Flow {
+		c := Flow{Edges: f.Edges, Nodes: make([]Node, len(f.Nodes))}
+		for i, n := range f.Nodes {
+			n.X, n.Y, n.Label = 0, 0, ""
+			c.Nodes[i] = n
+		}
+		return c
+	}
+	return reflect.DeepEqual(strip(a), strip(b))
 }

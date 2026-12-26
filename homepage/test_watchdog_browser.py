@@ -48,7 +48,7 @@ def fixture():
     view = view.replace('{% include "views/watchdog_flow.html" %}', flow)
     view = re.sub(r'\{%\s*(end)?verbatim\s*%\}', '', view)
     assert '{%' not in view
-    return '<!doctype html><meta charset="utf-8"><style>'+css+'body{display:block;padding:18px}</style>'+STUB+view+'<script>watchdogView.open()</script>'
+    return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'body{display:block;padding:18px}</style>'+STUB+view+'<script>watchdogView.open()</script>'
 
 
 @unittest.skipUnless(os.environ.get('VALKYRIE_TEST_BROWSER') == '1', 'opt-in Chromium test')
@@ -167,8 +167,11 @@ class WatchdogBrowserTests(unittest.TestCase):
                 node('Send a message').click()
                 page.get_by_text('Saved — hidden', exact=False).wait_for()
                 page.locator('#wfPClose').click()
+                page.locator('#wfFit').click()
                 page.locator('#wfWires path.hit').first.dispatch_event('pointerdown')
-                page.locator('.wf-delwire').click()
+                page.locator('.wf-delwire').wait_for(state='attached')
+                page.locator('#wfCanvas').focus()
+                page.keyboard.press('Delete')
                 self.assertEqual(page.locator('#wfWires path.hit').count(), 4)
                 page.locator('#wfSave').click()
                 page.get_by_text('Saved ✓').wait_for()
@@ -217,6 +220,113 @@ class WatchdogBrowserTests(unittest.TestCase):
                 self.assertTrue(page.evaluate('document.getElementById("wfEditor").scrollWidth <= innerWidth+1'))
                 if os.environ.get('VALKYRIE_WD_SCREENSHOT'):
                     page.screenshot(path=os.environ['VALKYRIE_WD_SCREENSHOT'])
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
+
+@unittest.skipUnless(os.environ.get('VALKYRIE_TEST_BROWSER') == '1', 'opt-in Chromium test')
+class WatchdogTabletTests(unittest.TestCase):
+    """Chrome on an Android tablet in landscape: touch only, the sidebar collapsed."""
+
+    def test_tablet_touch(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest('Playwright not installed')
+        with sync_playwright() as p:
+            executable = Path(os.environ.get('VALKYRIE_TEST_CHROMIUM', p.chromium.executable_path))
+            if not executable.is_file():
+                self.skipTest('Chromium unavailable')
+            browser = p.chromium.launch(headless=True, executable_path=str(executable), args=['--no-sandbox'])
+            try:
+                ctx = browser.new_context(viewport={'width': 1175, 'height': 720}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                          user_agent='Mozilla/5.0 (Linux; Android 14; Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36')
+                page = ctx.new_page()
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.on('dialog', lambda d: d.accept())
+                page.set_content(fixture().replace('<script>watchdogView.open()</script>',
+                                                   '<script>document.documentElement.classList.add("sidebar-collapsed");watchdogView.open()</script>'))
+                cdp = ctx.new_cdp_session(page)
+
+                touch_id = [100]
+
+                def drag(x1, y1, x2, y2, steps=10):
+                    touch_id[0] += 1  # every finger gets its own ID, as on a real tablet
+                    tid = touch_id[0]
+                    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x1, 'y': y1, 'id': tid}]})
+                    for i in range(1, steps + 1):
+                        cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x1 + (x2 - x1) * i / steps, 'y': y1 + (y2 - y1) * i / steps, 'id': tid}]})
+                    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                    page.wait_for_timeout(100)
+
+                node = lambda title: page.locator('.wf-node', has=page.locator('.wf-ntitle', has_text=title))
+                wires = lambda: page.locator('#wfWires path.hit').count()
+                page.locator('#wdNew').tap()
+                page.locator('#wfEditor[open]').wait_for()
+                # The canvas keeps the whole width: the settings float over it, the step list is closed.
+                canvas = page.locator('#wfCanvas').bounding_box()
+                self.assertGreater(canvas['width'], 1100)
+                self.assertTrue(page.locator('#wfPalette').is_hidden())
+                panel = page.locator('#wfPanel').bounding_box()
+                self.assertGreaterEqual(panel['width'], 360)  # never squeezed by the dashboard's own sidebar styles
+                self.assertIn('Pinch to zoom', page.locator('.wf-hint').inner_text())
+                page.locator('.wf-type', has_text='TCP port').tap()
+                page.locator('#wfPClose').tap()
+
+                # "+ Steps" opens the list; picking a step closes it and shows the new step.
+                page.locator('#wfAddMobile').tap()
+                pal = page.locator('#wfPalette').bounding_box()
+                self.assertGreaterEqual(pal['width'], 220)
+                page.locator('#wfPList .wf-pitem[data-type=wait]').tap()
+                self.assertTrue(page.locator('#wfPalette').is_hidden())
+                w = node('Wait').bounding_box()
+                panel = page.locator('#wfPanel').bounding_box()
+                self.assertLess(w['x'] + w['width'], panel['x'], 'new step hidden under the settings')
+                self.assertGreater(w['x'], 0)
+                page.locator('#wfPClose').tap()
+
+                # Finger drag: move a step, connect from a dot (a large target), quick menu
+                # without popping up the keyboard.
+                t = node('When checked').bounding_box()
+                drag(t['x'] + 60, t['y'] + 30, t['x'] + 60, t['y'] + 110)
+                self.assertGreater(node('When checked').bounding_box()['y'], t['y'] + 60)
+                before = wires()
+                port = node('When checked').locator('.wf-port.out').nth(1).bounding_box()
+                drag(port['x'] + port['width'] / 2 + 8, port['y'] + port['height'] / 2 + 8, port['x'] + 150, port['y'] + 180)  # 8 px off the dot
+                page.locator('#wfQuick').wait_for()
+                self.assertFalse(page.evaluate("document.activeElement && document.activeElement.closest('#wfQuick') !== null"))
+                page.locator('#wfQuick input').fill('resta')
+                page.locator('#wfQuick .wf-pitem[data-type=restart]').tap()
+                self.assertEqual(wires(), before + 1)
+                page.locator('#wfPClose').tap()
+
+                # Tap a wire, tap × to remove it; undo brings it back, redo removes it again.
+                page.locator('#wfFit').tap()
+                n = wires()
+                hit = page.locator('#wfWires path.hit').first
+                mid = page.evaluate("""() => { for (const p of document.querySelectorAll('#wfWires path.hit')) { const l = p.getTotalLength();
+                    for (const f of [.5, .4, .6, .3, .7]) { const pt = p.getPointAtLength(l*f), m = p.getScreenCTM(), x = pt.x*m.a+m.e, y = pt.y*m.d+m.f;
+                      if (document.elementFromPoint(x, y) === p) return [x, y]; } } return null; }""")
+                self.assertIsNotNone(mid, 'no wire can be tapped')
+                page.touchscreen.tap(mid[0], mid[1])
+                page.wait_for_timeout(400)
+                self.assertEqual(wires(), n)  # selecting never deletes
+                page.locator('.wf-delwire').tap()
+                self.assertEqual(wires(), n - 1)
+                page.locator('#wfUndo').tap()
+                self.assertEqual(wires(), n)
+                page.locator('#wfRedo').tap()
+                self.assertEqual(wires(), n - 1)
+                for _ in range(10):
+                    if page.locator('#wfUndo').is_disabled():
+                        break
+                    page.locator('#wfUndo').tap()
+                self.assertEqual(page.locator('.wf-node').count(), 3)
+                self.assertEqual(page.locator('#wfMsg').inner_text(), '')  # back to the start: nothing unsaved
+                if os.environ.get('VALKYRIE_WD_SCREENSHOT'):
+                    page.screenshot(path=os.environ['VALKYRIE_WD_SCREENSHOT'].replace('.png', '-tablet.png'))
                 self.assertEqual(errors, [])
             finally:
                 browser.close()

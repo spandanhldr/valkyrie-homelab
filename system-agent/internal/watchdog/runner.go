@@ -535,7 +535,14 @@ func sendMail(ctx context.Context, n Node, subject, body string) error {
 		deadline = time.Now().Add(45 * time.Second)
 	}
 	d := &net.Dialer{Deadline: deadline}
-	cfg := &tls.Config{ServerName: n.SMTPHost}
+	cfg := &tls.Config{ServerName: n.SMTPHost, InsecureSkipVerify: n.Insecure}
+	certErr := func(prefix string, err error) error {
+		var cert *tls.CertificateVerificationError
+		if errors.As(err, &cert) {
+			return errors.New("the server's certificate is not trusted (tick “Accept any certificate” for a self-signed one)")
+		}
+		return errors.New(prefix)
+	}
 	var conn net.Conn
 	var err error
 	if n.Security == "tls" {
@@ -544,7 +551,7 @@ func sendMail(ctx context.Context, n Node, subject, body string) error {
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
-		return errors.New("cannot reach " + addr)
+		return certErr("cannot reach "+addr, err)
 	}
 	conn.SetDeadline(deadline)
 	c, err := smtp.NewClient(conn, n.SMTPHost)
@@ -558,7 +565,7 @@ func sendMail(ctx context.Context, n Node, subject, body string) error {
 			return errors.New("the server does not offer STARTTLS")
 		}
 		if err := c.StartTLS(cfg); err != nil {
-			return errors.New("STARTTLS failed: " + err.Error())
+			return certErr("STARTTLS failed: "+oneLine(err.Error()), err)
 		}
 	}
 	if n.Username != "" {

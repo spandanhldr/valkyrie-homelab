@@ -645,7 +645,8 @@ func main() {
 	a.Docker.GuardReady = a.Watchdog.ContainerReady
 	a.VMs.GuardReady = a.Watchdog.VMReady
 	close(watchdogReady)
-	go func() { a.Compose.RestoreAll(); a.Watchdog.Run(ctx) }()
+	wdDone := make(chan struct{})
+	go func() { defer close(wdDone); a.Compose.RestoreAll(); a.Watchdog.Run(ctx) }()
 	go a.Docker.Run(ctx, 10*time.Second)
 	saved := make(chan struct{})
 	go func() { store.Run(ctx.Done(), 10*time.Second); close(saved) }()
@@ -679,6 +680,13 @@ func main() {
 		log.Fatal(err)
 	}
 	<-saved
+	// The Watchdog saves its history and each monitor's state (RAM and boot USB) when it
+	// stops, so a reboot neither loses the week of history nor repeats handled outages.
+	select {
+	case <-wdDone:
+	case <-time.After(10 * time.Second):
+		log.Print("watchdog: history not saved in time")
+	}
 }
 
 // systemStopping reports whether OpenRC is switching to the shutdown or reboot runlevel

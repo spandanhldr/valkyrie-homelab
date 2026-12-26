@@ -39,10 +39,18 @@ type history struct {
 	Buckets map[string][]bucket  `json:"buckets"`
 	Events  []Event              `json:"events"` // newest first
 	Runs    map[string][]*RunLog `json:"runs"`   // workflow runs per monitor, newest first
+	// Last is each monitor's state when saved: after a restart a monitor that is still
+	// down does not run its failure branch again (it was handled before).
+	Last map[string]Last `json:"last"`
+}
+
+type Last struct {
+	State string `json:"state"` // up or down
+	Since int64  `json:"since"`
 }
 
 func newHistory() *history {
-	return &history{Buckets: map[string][]bucket{}, Events: []Event{}, Runs: map[string][]*RunLog{}}
+	return &history{Buckets: map[string][]bucket{}, Events: []Event{}, Runs: map[string][]*RunLog{}, Last: map[string]Last{}}
 }
 
 func (h *history) add(id string, at int64, ok bool, ms float64) {
@@ -224,6 +232,9 @@ func loadHistory(path string) *history {
 	}
 	if h.Runs == nil {
 		h.Runs = map[string][]*RunLog{}
+	}
+	if h.Last == nil {
+		h.Last = map[string]Last{}
 	}
 	for _, list := range h.Runs {
 		for _, r := range list {

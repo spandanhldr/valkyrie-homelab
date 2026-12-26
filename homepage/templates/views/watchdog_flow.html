@@ -9,7 +9,7 @@
 .wf-top input.wf-name:hover,.wf-top input.wf-name:focus{border-color:var(--line);background:#0e1620}
 .wf-top input.wf-group{width:130px;min-width:0;flex:none;font-size:12px;background:#0e1620;border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:inherit}
 .wf-btn{border:1px solid var(--line);background:#172231;color:#d6e2f0;border-radius:7px;min-height:32px;padding:5px 12px;font-size:13px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;width:auto}
-.wf-btn:hover{background:#1d2d41}.wf-btn.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}.wf-btn.primary:hover{background:#245c8d}.wf-btn.danger{border-color:#7a3a33;color:#ffb3a5}.wf-btn:disabled{opacity:.45;cursor:default}.wf-btn.small{min-height:26px;padding:2px 9px;font-size:12px}.wf-btn.icon{padding:4px 8px}
+.wf-btn:hover{background:#1d2d41}.wf-btn.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}.wf-btn.primary:hover{background:#245c8d}.wf-btn.danger{border-color:#7a3a33;color:#ffb3a5}.wf-btn:disabled{opacity:.4;cursor:default;background:#172231}#wfUndo,#wfRedo{font-size:17px;min-width:38px;justify-content:center}.wf-btn.small{min-height:26px;padding:2px 9px;font-size:12px}.wf-btn.icon{padding:4px 8px}
 .wf-toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#b7c8da;cursor:pointer;user-select:none}.wf-toggle input{appearance:none;-webkit-appearance:none;width:34px!important;min-width:0!important;max-width:34px;flex:none!important;padding:0;height:20px;border-radius:20px;background:#2a3a50;position:relative;cursor:pointer;margin:0;flex:none;min-height:0;border:0}.wf-toggle input::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#cfe0f1;top:2px;left:2px;transition:left .15s}.wf-toggle input:checked{background:#2f8f62}.wf-toggle input:checked::after{left:16px}
 .wf-msg{font-size:12.5px;color:var(--muted);max-width:420px;overflow-wrap:anywhere}.wf-msg.bad{color:#ffb28b}.wf-msg.good{color:#8fe0b5}
 .wf-menu{position:relative}.wf-menu>div{position:absolute;right:0;top:calc(100% + 4px);background:#142131;border:1px solid var(--line);border-radius:10px;padding:5px;z-index:30;min-width:220px;box-shadow:0 10px 30px #0008}.wf-menu>div button{display:block;width:100%;text-align:left;border:0;background:transparent;color:#d6e2f0;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px}.wf-menu>div button:hover{background:#1d2d41}.wf-menu>div small{display:block;color:var(--muted);font-size:11.5px}
@@ -35,7 +35,7 @@
 .wf-node .wf-state{display:inline-flex;align-items:center;gap:5px;font-size:11px;margin-top:4px;color:#b8c9db}
 .wf-port{position:absolute;width:14px;height:14px;border-radius:50%;background:#0b121c;border:2.5px solid #6d86a3;box-sizing:border-box;z-index:2}
 .wf-port.in{left:-8px;top:calc(50% - 7px)}.wf-port.out{right:-8px;cursor:crosshair}.wf-port.out:hover{transform:scale(1.3)}
-.wf-plabel{position:absolute;left:calc(100% + 14px);font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;transform:translateY(-125%);text-shadow:0 1px 3px #0b121c}
+.wf-plabel{position:absolute;left:calc(100% + 14px);font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;transform:translateY(-135%);background:#0b121ce6;border-radius:5px;padding:1px 6px;z-index:3}
 .wf-plus{position:absolute;left:calc(100% + 12px);transform:translateY(-50%);width:22px;height:22px;border-radius:6px;border:1px dashed #4a6380;background:#101924;color:#9fb3c8;font-size:15px;line-height:1;cursor:pointer;padding:0;display:grid;place-items:center;min-height:0}
 .wf-plus:hover{border-style:solid;color:#fff;border-color:var(--accent)}
 .wf-badge{position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;border:2px solid #0b121c}
@@ -43,7 +43,7 @@
 .wf-delwire{position:absolute;width:24px;height:24px;border-radius:50%;border:1px solid #7a3a33;background:#2a1714;color:#ffb3a5;cursor:pointer;transform:translate(-50%,-50%);padding:0;min-height:0;font-size:14px;line-height:1;z-index:5}
 .wf-zoom{position:absolute;left:12px;bottom:12px;display:flex;gap:4px;z-index:6}.wf-zoom .wf-btn{background:#142131}
 .wf-hint{position:absolute;right:12px;bottom:12px;font-size:11.5px;color:#7d90a6;z-index:6;pointer-events:none;text-align:right}
-.wf-quick{position:absolute;z-index:40;width:250px;max-height:360px;overflow:auto;background:#142131;border:1px solid var(--line);border-radius:11px;box-shadow:0 12px 32px #000a;padding:6px}
+.wf-quick{position:absolute;z-index:40;width:250px;max-height:min(460px,calc(100% - 70px));overflow:auto;overscroll-behavior:contain;background:#142131;border:1px solid var(--line);border-radius:11px;box-shadow:0 12px 32px #000a;padding:6px}
 .wf-quick input{width:100%;box-sizing:border-box;margin-bottom:6px;background:#0b121c;border:1px solid var(--line);border-radius:7px;padding:6px 9px;color:inherit;min-width:0}
 .wf-quick .wf-pitem{cursor:pointer}
 .wf-panel{width:380px;flex:none;border-left:1px solid var(--line);background:#101924;display:flex;flex-direction:column;min-height:0}
@@ -66,7 +66,7 @@
 .wf-secret{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#bdf0d4;background:#0e1a16;border:1px solid #24503d;border-radius:7px;padding:5px 8px}.wf-secret span{flex:1}
 .wf-days{display:flex;gap:4px;flex-wrap:wrap}.wf-days label{display:flex!important;align-items:center;gap:4px;margin:0!important;font-size:12px!important;border:1px solid var(--line);border-radius:7px;padding:4px 7px}
 .wf-runs{position:absolute;left:0;right:0;bottom:0;max-height:42%;background:#101924;border-top:1px solid var(--line);z-index:20;display:flex;flex-direction:column}
-.wf-runs header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:650}
+.wf-runs .wf-rhead{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:650}
 .wf-runs .wf-rlist{overflow:auto;padding:6px}
 .wf-run{display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:inherit;border-radius:8px;padding:6px 9px;cursor:pointer;font-size:12.5px}
 .wf-run:hover{background:#172434}.wf-run.on{border-color:var(--accent);background:#14304a}.wf-run small{color:var(--muted)}
@@ -75,15 +75,37 @@
 .wf-steps{font-size:12px;margin:4px 0 8px 102px;display:grid;gap:3px}.wf-steps div{display:flex;gap:6px}.wf-steps b{flex:none;width:14px}
 #wfPw{width:min(400px,94vw);background:#111a26;color:#e7edf7;border:1px solid var(--line);border-radius:14px;padding:18px}#wfPw::backdrop{background:#000a}#wfPw h3{margin:0 0 8px;font-size:16px}#wfPw p{font-size:12.5px;color:var(--muted);margin:0 0 10px}#wfPw input{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 9px;color:inherit;margin-bottom:10px}
 #wfEditor [hidden],#wfPw [hidden]{display:none!important}
-.wf-mobile-only{display:none!important}
-@media(max-width:860px){
+.wf-palette:not(.open){display:none}
+.wf-btn.on{background:#14304a;border-color:var(--accent)}
+.wf-hint .touch{display:none}
+.wf-body.panel-open .wf-hint{display:none}
+/* Tablets and small laptops: the step list and the settings float over the canvas
+   instead of squeezing it. */
+@media(max-width:1300px){
  .wf-palette{position:absolute;left:0;top:0;bottom:0;z-index:25;box-shadow:8px 0 24px #000a}
- .wf-palette:not(.open){display:none}
- .wf-panel{position:absolute;top:0;bottom:0;left:0;right:0;width:100%;z-index:30}
- .wf-mobile-only{display:inline-flex!important}
+ .wf-panel{position:absolute;right:0;top:0;bottom:0;z-index:30;box-shadow:-10px 0 28px #000a}
+}
+@media(max-width:1000px){
+ .wf-top{gap:6px;padding:8px}.wf-top .wf-title{min-width:110px}.wf-top input.wf-group{display:none}
+ .wf-btn{padding:5px 9px}.wf-toggle{gap:5px}
+ .wf-top .wf-msg{order:10;flex-basis:100%;max-width:none}.wf-top .wf-msg:empty{display:none}
+}
+@media(max-width:860px){
+ .wf-panel{left:0;width:100%}
  .wf-top input.wf-group{display:none}
  .wf-hint{display:none}
 }
+/* Fingers: bigger targets for dots, + buttons and wires. */
+@media(hover:none),(pointer:coarse){
+ .wf-port.out::after{content:"";position:absolute;inset:-13px;border-radius:50%}
+ .wf-port.out{width:18px;height:18px;right:-10px}
+ .wf-plus{width:32px;height:32px;font-size:18px}
+ .wf-wires path.hit{stroke-width:26}
+ .wf-delwire{width:34px;height:34px;font-size:18px}
+ .wf-hint .mouse{display:none}.wf-hint .touch{display:inline}
+ .wf-pitem{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){.wf-toggle input::after{transition:none}}
 </style>
 <dialog id="wfEditor" aria-labelledby="wfName">
  <div class="wf-top">
@@ -91,7 +113,8 @@
   <div class="wf-title"><input id="wfName" class="wf-name" maxlength="100" placeholder="Name this monitor" aria-label="Monitor name"><input id="wfGroup" class="wf-group" maxlength="40" list="wfGroups" placeholder="Group (optional)" aria-label="Group"><datalist id="wfGroups"></datalist></div>
   <span class="wf-msg" id="wfMsg" role="status"></span>
   <label class="wf-toggle" title="When off, nothing is checked and nothing runs"><input type="checkbox" id="wfActive" checked>Active</label>
-  <button type="button" class="wf-btn wf-mobile-only" id="wfAddMobile">+ Add step</button>
+  <button type="button" class="wf-btn" id="wfAddMobile" aria-controls="wfPalette" aria-expanded="false">+ Steps</button>
+  <button type="button" class="wf-btn icon" id="wfUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button><button type="button" class="wf-btn icon" id="wfRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
   <button type="button" class="wf-btn" id="wfRunsBtn">Runs</button>
   <div class="wf-menu"><button type="button" class="wf-btn" id="wfRunBtn" aria-haspopup="true">Run now ▾</button><div id="wfRunMenu" hidden>
    <button type="button" data-branch="down">Run the failure branch<small>As if it just went down</small></button>
@@ -100,18 +123,18 @@
   <button type="button" class="wf-btn primary" id="wfSave">Save</button>
  </div>
  <div class="wf-body">
-  <aside class="wf-palette" id="wfPalette" aria-label="Steps you can add"><input id="wfPSearch" type="search" placeholder="Search steps" aria-label="Search steps"><div id="wfPList"></div></aside>
+  <div class="wf-palette" id="wfPalette" role="complementary" aria-label="Steps you can add"><input id="wfPSearch" type="search" placeholder="Search steps" aria-label="Search steps"><div id="wfPList"></div></div>
   <div class="wf-canvas" id="wfCanvas" tabindex="0" aria-label="Workflow canvas">
    <div class="wf-world" id="wfWorld"><svg class="wf-wires" id="wfWires"></svg></div>
    <div class="wf-zoom"><button type="button" class="wf-btn icon" id="wfZoomOut" aria-label="Zoom out">−</button><button type="button" class="wf-btn icon" id="wfZoomIn" aria-label="Zoom in">+</button><button type="button" class="wf-btn" id="wfFit">Fit</button><button type="button" class="wf-btn" id="wfTidy">Tidy up</button></div>
-   <div class="wf-hint">Drag from a dot to connect · Drag the background to move · Ctrl + wheel to zoom · Delete removes the selection</div>
+   <div class="wf-hint"><span class="mouse">Drag from a dot to connect · Drag the background to move · Ctrl + wheel to zoom · Delete removes the selection</span><span class="touch">Drag from a dot to connect · Drag the background to move · Pinch to zoom · Tap a wire to remove it</span></div>
   </div>
-  <aside class="wf-panel" id="wfPanel" hidden aria-label="Step settings">
+  <div class="wf-panel" id="wfPanel" hidden role="complementary" aria-label="Step settings">
    <div class="wf-phead"><span class="wf-ico" id="wfPIco"></span><h3 id="wfPTitle"></h3><button type="button" class="wf-btn icon" id="wfPClose" aria-label="Close settings">✕</button></div>
    <div class="wf-pbody" id="wfPBody"></div>
    <div class="wf-pfoot" id="wfPFoot"></div>
-  </aside>
-  <section class="wf-runs" id="wfRuns" hidden aria-label="Workflow runs"><header><span style="flex:1">Runs <small style="color:var(--muted);font-weight:400">— the last 20; click one to see it on the canvas</small></span><button type="button" class="wf-btn small" id="wfRunsRefresh">Refresh</button><button type="button" class="wf-btn small" id="wfRunsClose">Close</button></header><div class="wf-rlist" id="wfRList"></div></section>
+  </div>
+  <div class="wf-runs" id="wfRuns" hidden role="region" aria-label="Workflow runs"><div class="wf-rhead"><span style="flex:1">Runs <small style="color:var(--muted);font-weight:400">— the last 20; click one to see it on the canvas</small></span><button type="button" class="wf-btn small" id="wfRunsRefresh">Refresh</button><button type="button" class="wf-btn small" id="wfRunsClose">Close</button></div><div class="wf-rlist" id="wfRList"></div></div>
  </div>
 </dialog>
 <dialog id="wfPw" aria-labelledby="wfPwTitle"><form id="wfPwForm">
@@ -155,10 +178,29 @@ const W=220,H=68,TW=260,TH=96;
 const size=n=>n.type==='trigger'?[TW,TH]:[W,H];
 
 // --------------------------------------------------------------- state ---
-let mon=null,orig=null,isNew=true,nodes=[],edges=[],sel=null,selEdge=null,targets={},pw='',dirty=false,view={x:60,y:40,z:1},overlay=null,idTouched=false,onSaved=null,lastFocus=null,savedSnap=null;
+let mon=null,orig=null,isNew=true,nodes=[],edges=[],sel=null,selEdge=null,targets={},pw='',dirty=false,view={x:60,y:40,z:1},overlay=null,idTouched=false,onSaved=null,lastFocus=null,savedSnap=null,undo=[],undoAt=-1,lastRec=0,recEl=null,pointerKind='mouse';
 const api=async(path,body)=>{const opt=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};const res=await authFetch('api/v1/'+path,opt);const data=await res.json().catch(()=>({}));if(!res.ok){const e=Error(data.error||(res.status===404?'Install the latest Valkyrie core update.':'Server answered '+res.status));e.status=res.status;throw e;}return data;};
 const msg=(text,kind)=>{const m=$('wfMsg');m.textContent=text||'';m.className='wf-msg'+(kind?' '+kind:'');};
-const touch=()=>{dirty=true;msg('Unsaved changes');};
+// Undo/redo: every change records the whole editor state; typing in one field within a
+// moment counts as one change. "Unsaved" is a difference from what was last saved.
+const state=()=>JSON.stringify({mon,nodes,edges});
+function record(reset){
+ const st=state();if(reset){undo=[st];undoAt=0;savedSnap=st;}
+ else if(st!==undo[undoAt]){const now=Date.now(),el2=document.activeElement;
+  if(now-lastRec<800&&el2&&el2===recEl&&/^(INPUT|TEXTAREA)$/.test(el2.tagName)&&undoAt>0)undo[undoAt]=st;
+  else{undo=undo.slice(0,undoAt+1);undo.push(st);if(undo.length>200)undo.shift();undoAt=undo.length-1;}
+  lastRec=now;recEl=el2;}
+ dirty=st!==savedSnap;$('wfUndo').disabled=undoAt<=0;$('wfRedo').disabled=undoAt>=undo.length-1;
+ if(!reset&&!$('wfMsg').classList.contains('bad'))msg(dirty?'Unsaved changes':'');
+}
+const touch=()=>record(false);
+function restore(i){
+ if(i<0||i>=undo.length)return;undoAt=i;const st=JSON.parse(undo[i]);mon=st.mon;nodes=st.nodes;edges=st.edges;
+ dirty=undo[i]!==savedSnap;msg(dirty?'Unsaved changes':'');$('wfUndo').disabled=undoAt<=0;$('wfRedo').disabled=undoAt>=undo.length-1;
+ $('wfName').value=mon.name;$('wfGroup').value=mon.group;$('wfActive').checked=mon.enabled;selEdge=null;
+ if(sel&&!nodeById(sel)){sel=null;closePanel();}render();if(sel&&!$('wfPanel').hidden)openPanel(nodeById(sel));
+}
+$('wfUndo').onclick=()=>restore(undoAt-1);$('wfRedo').onclick=()=>restore(undoAt+1);
 const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
 const nodeById=id=>nodes.find(n=>n.id===id);
 const newId=()=>{let i=nodes.length;while(nodeById('n'+i))i++;return 'n'+i;};
@@ -222,7 +264,9 @@ function render(){
   const hit=document.createElementNS('http://www.w3.org/2000/svg','path');hit.setAttribute('d',d);hit.classList.add('hit');
   hit.addEventListener('pointerdown',ev=>{ev.stopPropagation();selEdge=e;sel=null;closePanel();render();});
   wires.append(p,hit);
-  if(isSel){const b2=el('button','wf-delwire','×');b2.type='button';b2.title='Remove this connection';b2.setAttribute('aria-label','Remove connection');b2.style.left=(x1+x2)/2+'px';b2.style.top=(y1+y2)/2+'px';b2.onpointerdown=ev=>ev.stopPropagation();b2.onclick=()=>{removeEdge(e);};world.append(b2);}
+  if(isSel){const b2=el('button','wf-delwire','×');b2.type='button';b2.title='Remove this connection';b2.setAttribute('aria-label','Remove connection');b2.style.left=(x1+x2)/2+'px';b2.style.top=((y1+y2)/2-30/view.z)+'px';const born=Date.now();b2.onpointerdown=ev=>ev.stopPropagation();
+   // Beside the wire, not under the finger that selected it, and never the same tap.
+   b2.onclick=()=>{if(Date.now()-born>350)removeEdge(e);};world.append(b2);}
  }
  for(const n of nodes){
   const [w,h]=size(n),d=el('div','wf-node'+(n.type==='trigger'?' trigger':'')+(sel===n.id?' sel':'')+(n.disabled?' off':''));
@@ -252,7 +296,7 @@ const toWorld=(cx,cy)=>{const r=canvas.getBoundingClientRect();return [(cx-r.lef
 let drag=null;const pointers=new Map();
 canvas.addEventListener('pointerdown',ev=>{
  if(ev.button===2)return;
- closeQuick();pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+ pointerKind=ev.pointerType||'mouse';closeQuick();pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
  if(pointers.size===2){const [a,b]=[...pointers.values()];drag={type:'pinch',d:Math.hypot(a.x-b.x,a.y-b.y),z:view.z,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,vx:view.x,vy:view.y};return;}
  const port=ev.target.closest('.wf-port.out'),nd=ev.target.closest('.wf-node');
  canvas.setPointerCapture(ev.pointerId);
@@ -291,7 +335,10 @@ canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointer
 canvas.addEventListener('wheel',ev=>{ev.preventDefault();if(ev.ctrlKey||ev.metaKey){const r=canvas.getBoundingClientRect();zoomAt(ev.clientX-r.left,ev.clientY-r.top,Math.exp(-ev.deltaY*.0025));}else{view.x-=ev.deltaX;view.y-=ev.deltaY;applyView();}},{passive:false});
 function zoomAt(cx,cy,f){const z=Math.min(1.6,Math.max(.3,view.z*f));view.x=cx-(cx-view.x)*z/view.z;view.y=cy-(cy-view.y)*z/view.z;view.z=z;applyView();}
 $('wfZoomIn').onclick=()=>{const r=canvas.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1.2);};$('wfZoomOut').onclick=()=>{const r=canvas.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1/1.2);};
-function fit(){if(!nodes.length)return;const r=canvas.getBoundingClientRect();if(!r.width)return;let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const n of nodes){const [w,h]=size(n);x1=Math.min(x1,n.x);y1=Math.min(y1,n.y);x2=Math.max(x2,n.x+w+110);y2=Math.max(y2,n.y+h);}const pad=40,z=Math.min(1.1,Math.max(.3,Math.min((r.width-pad*2)/(x2-x1),(r.height-pad*2)/(y2-y1))));view.z=z;view.x=(r.width-(x2-x1)*z)/2-x1*z;view.y=(r.height-(y2-y1)*z)/2-y1*z;applyView();}
+function fit(){if(!nodes.length)return;const r=canvas.getBoundingClientRect();if(!r.width)return;let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;for(const n of nodes){const [w,h]=size(n);x1=Math.min(x1,n.x);y1=Math.min(y1,n.y);x2=Math.max(x2,n.x+w+110);y2=Math.max(y2,n.y+h);}const pad=40;let z=Math.min(1.1,(r.width-pad*2)/(x2-x1),(r.height-pad*2)/(y2-y1));
+ // Never so small that steps cannot be read: a long workflow starts at the trigger and is panned.
+ const minZ=matchMedia('(pointer:coarse)').matches?.7:.55;view.z=Math.max(minZ,z);
+ view.x=z>=minZ?(r.width-(x2-x1)*view.z)/2-x1*view.z:pad-x1*view.z;view.y=Math.max(pad-y1*view.z,(r.height-(y2-y1)*view.z)/2-y1*view.z);applyView();}
 $('wfFit').onclick=fit;
 $('wfTidy').onclick=()=>{ // left to right by depth, branches top to bottom
  const depth={trigger:0},order=[];const q=['trigger'];while(q.length){const id=q.shift();order.push(id);const ports=PORTS[nodeById(id).type];for(const p of ports)for(const e of edges.filter(e=>e.from===id&&e.port===p)){if(depth[e.to]===undefined||depth[e.to]<depth[id]+1){depth[e.to]=depth[id]+1;q.push(e.to);}}}
@@ -304,7 +351,10 @@ document.addEventListener('keydown',ev=>{
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='s'){ev.preventDefault();save();return;}
  if(ev.key==='Escape'&&!$('wfQuick')?.hidden&&$('wfQuick')){ev.preventDefault();closeQuick();return;}
  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
- if(typing)return;
+ if(typing)return; // fields keep their own undo
+ if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'){ev.preventDefault();restore(ev.shiftKey?undoAt+1:undoAt-1);return;}
+ if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='y'){ev.preventDefault();restore(undoAt+1);return;}
+ if(ev.key==='Escape'&&$('wfPalette').classList.contains('open')&&!wide()){ev.preventDefault();setPalette(false);return;}
  if(ev.key==='Escape'&&!$('wfPanel').hidden){ev.preventDefault();sel=null;closePanel();render();return;}
  if((ev.key==='Delete'||ev.key==='Backspace')&&(sel||selEdge)){ev.preventDefault();if(selEdge)removeEdge(selEdge);else if(sel&&sel!=='trigger')removeNode(sel);}
 });
@@ -328,7 +378,7 @@ function defaults(type){
 function addNode(type,x,y,link){
  if(type==='guard'&&link&&!(link.from==='trigger'&&link.port==='down')){msg('“Keep stopped while down” goes straight after “On failure”.','bad');link={from:'trigger',port:'down'};}
  const n={id:newId(),type,x:Math.round(x/10)*10,y:Math.round(y/10)*10,...structuredClone(defaults(type))};
- nodes.push(n);if(link)connect(link.from,link.port,n.id);touch();sel=n.id;render();openPanel(n);return n;
+ nodes.push(n);if(link)connect(link.from,link.port,n.id);touch();sel=n.id;render();openPanel(n);reveal(n);return n;
 }
 function freeSpot(){ // next to the selected node, else the middle of the view
  const s=sel&&nodeById(sel);if(s){const ps=PORTS[s.type];const free=ps.find(p=>!edges.some(e=>e.from===s.id&&e.port===p))||ps[0];if(free){const [px,py]=portPos(s,free,true);return {x:px+90,y:py-H/2,link:{from:s.id,port:free}};}}
@@ -343,7 +393,7 @@ function paletteItem(type,onPick){
 function buildPalette(){
  const q=$('wfPSearch').value.trim().toLowerCase(),list=$('wfPList');list.replaceChildren();let group='';
  for(const [type,[g,t,d]] of Object.entries(NODES)){if(q&&!(t+' '+d+' '+type).toLowerCase().includes(q))continue;if(g!==group){list.append(el('h4','',g));group=g;}
-  const b=paletteItem(type,tp=>{const s=freeSpot();addNode(tp,s.x,s.y,s.link);$('wfPalette').classList.remove('open');});b.draggable=true;b.ondragstart=ev=>{ev.dataTransfer.setData('text/x-valkyrie-node',type);ev.dataTransfer.effectAllowed='copy';};list.append(b);}
+  const b=paletteItem(type,tp=>{const s=freeSpot();if(!wide())setPalette(false);addNode(tp,s.x,s.y,s.link);});b.draggable=true;b.ondragstart=ev=>{ev.dataTransfer.setData('text/x-valkyrie-node',type);ev.dataTransfer.effectAllowed='copy';};list.append(b);}
 }
 $('wfPSearch').oninput=buildPalette;
 canvas.addEventListener('dragover',ev=>{if([...ev.dataTransfer.types].includes('text/x-valkyrie-node')){ev.preventDefault();ev.dataTransfer.dropEffect='copy';}});
@@ -351,7 +401,9 @@ canvas.addEventListener('drop',ev=>{const type=ev.dataTransfer.getData('text/x-v
  const over=document.elementFromPoint(ev.clientX,ev.clientY)?.closest?.('.wf-node');let link=null;
  if(over){const a=nodeById(over.dataset.id),free=PORTS[a.type].find(p=>!edges.some(e=>e.from===a.id&&e.port===p));if(free)link={from:a.id,port:free};}
  addNode(type,x-W/2,y-H/2,link);});
-$('wfAddMobile').onclick=()=>$('wfPalette').classList.toggle('open');
+const wide=()=>matchMedia('(min-width:1301px)').matches;
+function setPalette(open){$('wfPalette').classList.toggle('open',open);$('wfAddMobile').classList.toggle('on',open);$('wfAddMobile').setAttribute('aria-expanded',open);try{if(wide())localStorage.setItem('wfPalette',open?'1':'0');}catch(e){}}
+$('wfAddMobile').onclick=()=>setPalette(!$('wfPalette').classList.contains('open'));
 let quick=null;
 function closeQuick(){if(quick){quick.remove();quick=null;}}
 function quickAdd(cx,cy,link){
@@ -359,13 +411,22 @@ function quickAdd(cx,cy,link){
  const s=el('input');s.type='search';s.placeholder='Add a step…';s.setAttribute('aria-label','Search steps');const list=el('div');
  const fill=()=>{list.replaceChildren();const q=s.value.trim().toLowerCase();for(const type of Object.keys(NODES)){if(type==='guard'&&!(link.from==='trigger'&&link.port==='down'))continue;if(q&&!(NODES[type][1]+' '+NODES[type][2]).toLowerCase().includes(q))continue;list.append(paletteItem(type,tp=>{closeQuick();addNode(tp,link.x,link.y,{from:link.from,port:link.port});}));}};
  s.oninput=fill;s.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();list.querySelector('button')?.click();}};fill();quick.append(s,list);
- quick.style.left=Math.min(cx-r.left,r.width-260)+'px';quick.style.top=Math.min(cy-r.top,r.height-370)+'px';quick.onpointerdown=ev=>ev.stopPropagation();
- $('wfEditor').append(quick);s.focus();
+ quick.style.left=Math.max(8,Math.min(cx-r.left,r.width-260))+'px';quick.style.top=Math.max(60,Math.min(cy-r.top,r.height-Math.min(470,r.height-70)))+'px';quick.onpointerdown=ev=>ev.stopPropagation();
+ $('wfEditor').append(quick);if(pointerKind==='mouse')s.focus(); // no on-screen keyboard on touch
 }
 
 // --------------------------------------------------------------- panel ---
-function closePanel(){$('wfPanel').hidden=true;}
-function selectNode(id){sel=id;selEdge=null;render();openPanel(nodeById(id));}
+function closePanel(){$('wfPanel').hidden=true;$('wfPanel').parentElement.classList.remove('panel-open');}
+function selectNode(id){sel=id;selEdge=null;render();openPanel(nodeById(id));reveal(nodeById(id));}
+// reveal pans so a node is not hidden under the settings or the step list.
+function reveal(n){
+ if(!n)return;const r=canvas.getBoundingClientRect(),[w,h]=size(n);
+ const left=!wide()&&$('wfPalette').classList.contains('open')?$('wfPalette').offsetWidth:0,panel=$('wfPanel'),right=!panel.hidden&&getComputedStyle(panel).position==='absolute'?panel.offsetWidth:0;
+ if(right>=r.width-40)return; // phone: the settings cover everything anyway
+ const x1=view.x+n.x*view.z,x2=view.x+(n.x+w+30)*view.z,y1=view.y+n.y*view.z,y2=view.y+(n.y+h)*view.z,minX=left+20,maxX=r.width-right-20;
+ let dx=0,dy=0;if(x2>maxX)dx=maxX-x2;if(x1+dx<minX)dx=minX-x1;if(y1<20)dy=20-y1;if(y2>r.height-60)dy=r.height-60-y2;
+ if(dx||dy){view.x+=dx;view.y+=dy;applyView();}
+}
 function field(label,input,help){const l=el('label');l.append(document.createTextNode(label),input);const box=document.createDocumentFragment();box.append(l);if(help)box.append(el('div','wf-help',help));return box;}
 function inp(n,key,opts={}){
  const t=opts.type||'text';let i;
@@ -402,7 +463,7 @@ function durationField(n,key,label,min){
  const set=()=>{n[key]=Math.round(Number(num.value||0)*Number(unit.value));touch();refreshNode(n);};num.oninput=set;unit.onchange=set;row.append(num,unit);box.append(row);if(min)box.append(el('div','wf-help',min));return box;
 }
 function openPanel(n){
- const body=$('wfPBody'),foot=$('wfPFoot');body.replaceChildren();foot.replaceChildren();$('wfPanel').hidden=false;
+ const body=$('wfPBody'),foot=$('wfPFoot');body.replaceChildren();foot.replaceChildren();$('wfPanel').hidden=false;$('wfPanel').parentElement.classList.add('panel-open');
  $('wfPIco').replaceWith(Object.assign(icon(n.type),{id:'wfPIco'}));
  const h=$('wfPTitle');h.replaceChildren(document.createTextNode(title(n)),el('small','',n.type==='trigger'?'The check, and how often it runs':NODES[n.type][2]));
  if(n.type==='trigger'){triggerPanel(body,foot);return;}
@@ -415,7 +476,7 @@ function openPanel(n){
    const row=el('div','wf-row');row.append(field('Method',inp(n,'method',{type:'select',options:['GET','POST','PUT','PATCH','DELETE','HEAD'].map(x=>[x,x])})),field('Time limit (s)',inp(n,'timeout',{type:'number',min:1,maxn:60})));
    add(row,field('Address',inp(n,'url',{type:'url',placeholder:'https://example.com/api/alert?who={{name}}',max:1024})),hb,secretField(n,'secret','Authorization header (optional, kept secret)','Bearer …'),field('Body',inp(n,'body',{type:'textarea',max:8000}),'A body starting with { is sent as JSON; values filled in are escaped for JSON.'),varChips(),field('Success when the status is',inp(n,'status',{placeholder:'200-299',max:80})));{const lb=el('label','wf-c');lb.append(inp(n,'insecure',{type:'checkbox'}),document.createTextNode('Accept any certificate (self-signed)'));add(lb);}break;}
   case 'email':{const row=el('div','wf-row');row.append(field('SMTP port',inp(n,'smtp_port',{type:'number',min:1,maxn:65535})),field('Security',inp(n,'security',{type:'select',options:[['starttls','STARTTLS (587)'],['tls','TLS (465)'],['none','None (25, no password)']],change:()=>{const p={starttls:587,tls:465,none:25}[n.security];n.smtp_port=p;openPanel(n);}})));
-   add(field('SMTP server',inp(n,'smtp_host',{placeholder:'smtp.gmail.com',max:253})),row,field('User name (optional)',inp(n,'username',{placeholder:'you@gmail.com',max:200})),secretField(n,'secret','Password (an app password for Gmail/Outlook)',''),field('From',inp(n,'from',{placeholder:'Valkyrie <you@gmail.com>',max:200})),field('To',inp(n,'to',{placeholder:'you@example.com, partner@example.com',max:1000})),field('Subject',inp(n,'title',{max:200})),field('Message',inp(n,'message',{type:'textarea',max:2000})),varChips());break;}
+   add(field('SMTP server',inp(n,'smtp_host',{placeholder:'smtp.gmail.com',max:253})),row,field('User name (optional)',inp(n,'username',{placeholder:'you@gmail.com',max:200})),secretField(n,'secret','Password (an app password for Gmail/Outlook)',''),(()=>{const lb=el('label','wf-c');lb.append(inp(n,'insecure',{type:'checkbox'}),document.createTextNode('Accept any certificate (a self-signed mail server)'));return lb;})(),field('From',inp(n,'from',{placeholder:'Valkyrie <you@gmail.com>',max:200})),field('To',inp(n,'to',{placeholder:'you@example.com, partner@example.com',max:1000})),field('Subject',inp(n,'title',{max:200})),field('Message',inp(n,'message',{type:'textarea',max:2000})),varChips());break;}
   case 'command':add(field('Command',inp(n,'command',{type:'textarea',placeholder:'curl -fsS -X POST http://127.0.0.1:8123/api/webhook/nas-down',max:2000}),'Runs with /bin/sh as the '+(targets.admin||'administrator')+' account, never root. Values are in environment variables: $WATCHDOG_NAME, $WATCHDOG_STATE, $WATCHDOG_DETAIL, $WATCHDOG_CHECK, $WATCHDOG_HOST, $WATCHDOG_DURATION.'),field('Time limit (seconds)',inp(n,'timeout',{type:'number',min:1,maxn:600})));break;
   case 'start':case 'stop':case 'restart':add(targetsField(n,true),el('div','wf-help',{start:'Starts each app that is not running.',stop:'Stops them gracefully (nothing is removed).',restart:'Restarts them; starts those that are not running.'}[n.type]));break;
   case 'guard':add(targetsField(n,false),el('div','wf-help','While this monitor is down (or paused) these stay stopped, and they start once it is up. Docker\'s own restart policy is turned off for them and only the Watchdog starts them — also after a reboot, and Start on the Containers or VMs page is refused meanwhile. Use it for apps that need what this monitor checks, like a container whose media is on a Windows share.'));break;
@@ -510,9 +571,10 @@ async function save(){
  const lp=localProblem();if(lp){msg(lp[0],'bad');if(lp[1])selectNode(lp[1]);return false;}
  const body=monitorBody();$('wfSave').disabled=true;msg('Saving…');
  try{const r=await withPw(p=>api('watchdog/save',{monitor:body,old:isNew?'':mon.id,password:p}));if(!r){msg('Not saved.');return false;}
-  isNew=false;mon.id=body.id;dirty=false;savedSnap=JSON.stringify(body);msg('Saved ✓','good');onSaved?.();
-  for(const n of nodes){if((n.type==='webhook'&&n.url)||n.secret){n.has_secret=true;if(n.type==='webhook')n.url='';n.secret='';}}
+  isNew=false;mon.id=body.id;onSaved?.();
+  for(const n of nodes){if((n.type==='webhook'&&n.url)||n.secret){n.has_secret=true;if(n.type==='webhook')n.url='';n.secret='';}delete n._had;}
   if(mon.check.secret){mon._hasSmbSecret=true;mon.check.secret='';}
+  record(true);msg('Saved ✓','good');
   if(sel)openPanel(nodeById(sel));render();return true;}
  catch(e){msg(e.message,'bad');const hit=nodes.find(n=>e.message.startsWith((n.label||n.id)+':')||e.message.startsWith(title(n)+':'));if(hit)selectNode(hit.id);return false;}
  finally{$('wfSave').disabled=false;}
@@ -547,13 +609,14 @@ function showRuns(open){$('wfRuns').hidden=!open;if(!open){overlay=null;render()
 $('wfRunsBtn').onclick=()=>showRuns($('wfRuns').hidden);$('wfRunsClose').onclick=()=>showRuns(false);$('wfRunsRefresh').onclick=()=>loadRuns();
 
 // ---------------------------------------------------------- open/close ---
+addEventListener('beforeunload',ev=>{if($('wfEditor').open&&dirty){ev.preventDefault();ev.returnValue='';}});
 function close(){
  if(dirty&&!confirm('Close without saving your changes?'))return;
  pw='';$('wfEditor').close();closeQuick();
 }
 $('wfBack').onclick=close;
 async function open(m,opts={}){
- orig=m||null;onSaved=opts.onSaved||null;isNew=!m||!!opts.duplicate;dirty=!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
+ orig=m||null;onSaved=opts.onSaved||null;isNew=!m||!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
  mon={id:isNew?'':m.id,name:m?(opts.duplicate?m.name+' (copy)':m.name):'',group:m?.group||'',enabled:m?m.enabled:true,interval:m?.interval||60,timeout:m?.timeout||10,fail_after:m?.fail_after||2,recover_after:m?.recover_after||1,check:structuredClone(m?.check||{kind:''}),_hasSmbSecret:!!m?.has_secret&&!opts.duplicate};
  if(opts.duplicate){mon.id=slug(m.id+'-copy');}
  const f=m?.flow?.nodes?.length?structuredClone(m.flow):{nodes:[{id:'trigger',type:'trigger',x:80,y:200},{id:'n1',type:'notify',x:440,y:90,level:'auto'},{id:'n2',type:'notify',x:440,y:330,level:'auto'}],edges:[{from:'trigger',port:'up',to:'n1'},{from:'trigger',port:'down',to:'n2'}]};
@@ -561,7 +624,9 @@ async function open(m,opts={}){
  edges=(f.edges||[]).map(e=>({...e}));
  $('wfName').value=mon.name;$('wfGroup').value=mon.group;$('wfActive').checked=mon.enabled;msg(opts.duplicate?'Copy: re-enter passwords and webhook addresses, then save.':isNew?'New monitor: choose what to check in the trigger, then add steps.':'');
  $('wfGroups').replaceChildren(...[...new Set((opts.groups||[]).filter(Boolean))].map(g=>new Option(g)));
- $('wfPanel').hidden=true;$('wfRuns').hidden=true;$('wfPalette').classList.remove('open');$('wfPSearch').value='';buildPalette();
+ $('wfPanel').hidden=true;$('wfRuns').hidden=true;$('wfPSearch').value='';buildPalette();
+ let pal=wide();try{const v=localStorage.getItem('wfPalette');if(wide()&&v)pal=v==='1';}catch(e){}setPalette(pal);
+ record(true);if(opts.duplicate){dirty=true;}
  if(!$('wfEditor').open)$('wfEditor').showModal();
  render();requestAnimationFrame(fit);
  try{targets=await api('watchdog/targets');}catch(e){targets={};msg('Could not list apps: '+e.message,'bad');}
