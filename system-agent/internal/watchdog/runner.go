@@ -307,6 +307,14 @@ func (m *Manager) walk(ctx context.Context, r *flowRun, n Node, prevOK bool) {
 		r.limited[n.ID] = true // the "limited" output runs once per run
 		m.step(r, n, true, "limited", fmt.Sprintf("Limit reached: %d times in %s", n.Count, human(int64(n.Per)*60)))
 		m.follow(ctx, r, n, "limited", prevOK)
+	case "check":
+		passed, _, text := m.runCheck(ctx, r.mon, n)
+		if ctx.Err() != nil {
+			return
+		}
+		port := map[bool]string{true: "passed", false: "failed"}[passed]
+		m.step(r, n, true, port, text) // a failed check is an answer, not an error
+		m.follow(ctx, r, n, port, passed)
 	case "repeat":
 		for i := 0; n.Times == 0 || i < n.Times; i++ {
 			if i > 0 && !sleep(ctx, time.Duration(n.Seconds)*unit) {
@@ -619,9 +627,9 @@ func (m *Manager) TestNode(ctx context.Context, mon Monitor, nodeID string) Test
 		return TestResult{Detail: "Unknown node."}
 	}
 	switch n.Type {
-	case "notify", "webhook", "http", "email", "command", "start", "stop", "restart":
+	case "notify", "webhook", "http", "email", "command", "start", "stop", "restart", "check":
 	default:
-		return TestResult{Detail: "Only action nodes can be tested."}
+		return TestResult{Detail: "Only action and check steps can be tested."}
 	}
 	m.mu.Lock()
 	if prev, i := m.find(mon.ID); i >= 0 {
@@ -644,6 +652,10 @@ func (m *Manager) TestNode(ctx context.Context, mon Monitor, nodeID string) Test
 		v["name"] = "Test monitor"
 	}
 	v["detail"] = testDetail
+	if n.Type == "check" {
+		passed, ms, text := m.runCheck(ctx, mon, n)
+		return TestResult{OK: passed, Detail: text, MS: ms}
+	}
 	start := time.Now()
 	ok, text := m.action(ctx, mon, n, v, branch)
 	return TestResult{OK: ok, Detail: text, MS: float64(time.Since(start).Milliseconds())}
@@ -704,4 +716,32 @@ func keepSecrets(n *Node, prev Node) {
 	if (n.Type == "email" || n.Type == "http") && n.Secret == "" && n.HasSecret {
 		n.Secret = prev.Secret
 	}
+	if n.Type == "check" && n.Check != nil && prev.Check != nil && n.Check.Kind == "smb" && prev.Check.Kind == "smb" && n.Check.Secret == "" && n.HasSecret {
+		c := *n.Check
+		c.Secret = prev.Check.Secret
+		n.Check = &c
+	}
+}
+
+// runCheck runs a check step: any check, like the trigger's, but never mounting.
+func (m *Manager) runCheck(ctx context.Context, mon Monitor, n Node) (bool, float64, string) {
+	c, cancel := context.WithTimeout(ctx, time.Duration(n.Timeout)*time.Second)
+	defer cancel()
+	sub := Monitor{ID: mon.ID, Name: mon.Name, Timeout: n.Timeout, Check: *n.Check}
+	sub.Check.Mount = false
+	ms, detail, err := m.Probe(c, sub)
+	if err != nil {
+		if c.Err() != nil && ctx.Err() == nil {
+			return false, ms, fmt.Sprintf("Failed: no answer within %d s (%s)", n.Timeout, n.Check.Summary())
+		}
+		return false, ms, "Failed: " + err.Error() + " (" + n.Check.Summary() + ")"
+	}
+	text := "Passed: " + n.Check.Summary()
+	if detail != "" {
+		text = "Passed: " + detail + " (" + n.Check.Summary() + ")"
+	}
+	if ms > 0 {
+		text += fmt.Sprintf(" · %.0f ms", ms)
+	}
+	return true, ms, text
 }

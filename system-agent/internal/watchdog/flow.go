@@ -31,6 +31,7 @@ var (
 // NodeTypes lists the nodes the page offers, with their output ports.
 var NodeTypes = map[string][]string{
 	"trigger": {"up", "down"},
+	"check":   {"passed", "failed"},
 	"notify":  {"next"}, "webhook": {"next"}, "http": {"next"}, "email": {"next"}, "command": {"next"},
 	"start": {"next"}, "stop": {"next"}, "restart": {"next"}, "guard": {},
 	"wait": {"next"}, "if": {"true", "false"}, "limit": {"ok", "limited"}, "repeat": {"each"},
@@ -74,6 +75,8 @@ type Node struct {
 	Secret    string `json:"secret,omitempty"`
 	HasSecret bool   `json:"has_secret,omitempty"` // output only: a secret is saved
 	Host      string `json:"host,omitempty"`       // output only: the webhook's host
+	// check: any check, run as a step; continues on "passed" or "failed"
+	Check *Check `json:"check,omitempty"`
 	// command
 	Command string `json:"command,omitempty"`
 	Timeout int    `json:"timeout,omitempty"` // seconds (command, http)
@@ -173,6 +176,16 @@ func (n *Node) defaults() {
 		if n.Timeout == 0 {
 			n.Timeout = 30
 		}
+	case "check":
+		if n.Timeout == 0 {
+			n.Timeout = 10
+		}
+		if n.Check != nil {
+			c := *n.Check
+			mon := Monitor{Check: c}
+			mon.Defaults() // the check's own defaults (HTTP method, status codes…)
+			n.Check = &mon.Check
+		}
 	case "limit":
 		if n.Per == 0 {
 			n.Per = 60
@@ -199,6 +212,19 @@ func (n Node) validate() error {
 	}
 	switch n.Type {
 	case "trigger":
+	case "check":
+		if n.Check == nil || n.Check.Kind == "" {
+			return bad("choose what to check")
+		}
+		if n.Check.Mount {
+			return bad("a check step never mounts a share (only the trigger can)")
+		}
+		if n.Timeout < 1 || n.Timeout > 60 {
+			return bad("the time limit is 1-60 seconds")
+		}
+		if err := n.Check.validate(); err != nil {
+			return bad(err.Error())
+		}
 	case "notify":
 		if !map[string]bool{"auto": true, "info": true, "ok": true, "warn": true, "error": true}[n.Level] {
 			return bad("unknown level")

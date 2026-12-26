@@ -239,6 +239,79 @@ class WatchdogBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_check_step_and_rail(self):
+        """A Check step anywhere in the flow (Passed / Failed), and the step list collapsing to icons."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest('Playwright not installed')
+        with sync_playwright() as p:
+            executable = Path(os.environ.get('VALKYRIE_TEST_CHROMIUM', p.chromium.executable_path))
+            if not executable.is_file():
+                self.skipTest('Chromium unavailable')
+            browser = p.chromium.launch(headless=True, executable_path=str(executable), args=['--no-sandbox'])
+            try:
+                page = browser.new_page(viewport={'width': 1600, 'height': 900})
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.set_content(fixture())
+                sent = lambda: page.evaluate('sent')
+                node = lambda title: page.locator('.wf-node', has=page.locator('.wf-ntitle', has_text=title))
+                page.locator('#wdNew').click()
+                page.locator('#wfEditor[open]').wait_for()
+                page.locator('.wf-type', has_text='TCP port').click()
+                page.locator('#wfPBody .wf-row input').first.fill('192.168.1.50')
+                page.locator('#wfPBody .wf-row input').nth(1).fill('445')
+                page.locator('#wfName').fill('NAS share')
+                # Checks come first in the step list.
+                self.assertEqual(page.locator('#wfPList h4').first.inner_text().lower(), 'checks')
+                # After the failure notification: check the router, then branch.
+                page.locator('.wf-node', has=page.locator('.wf-ntitle', has_text='Notification')).nth(1).click()
+                page.locator('#wfPList .wf-pitem[data-type=check]').click()
+                chk = node('Check something')
+                self.assertEqual(chk.locator('.wf-plabel').all_inner_texts(), ['Passed', 'Failed'])
+                self.assertEqual(page.locator('#wfPBody .wf-type').count(), 12)  # every check type
+                page.locator('#wfPBody .wf-type', has_text='Ping').click()
+                page.locator('#wfPBody input').nth(1).fill('192.168.1.1')
+                self.assertNotIn('Mount it', page.locator('#wfPBody').inner_text())
+                page.locator('#wfPFoot button', has_text='Test this step').click()
+                page.locator('#wfPwInput').fill('admin')
+                page.locator('#wfPwForm button.primary').click()
+                page.locator('#wfPBody .wf-res.ok').wait_for()
+                self.assertEqual(sent()[-1]['body']['node'], 'n3')
+                # On "Failed": a notification that the whole network is down.
+                plus = chk.locator('.wf-plus').nth(1)
+                plus.click()
+                page.locator('#wfQuick .wf-pitem[data-type=notify]').click()
+                page.locator('#wfPBody label', has_text='Title').locator('input').fill('Network down: {{name}}')
+                page.locator('#wfSave').click()
+                page.get_by_text('Saved ✓').wait_for()
+                m = sent()[-1]['body']['monitor']
+                c = next(n for n in m['flow']['nodes'] if n['type'] == 'check')
+                self.assertEqual((c['check']['kind'], c['check']['host'], c['timeout']), ('ping', '192.168.1.1', 10))
+                self.assertIn({'from': 'n2', 'port': 'next', 'to': c['id']}, m['flow']['edges'])
+                self.assertTrue(any(e['from'] == c['id'] and e['port'] == 'failed' for e in m['flow']['edges']))
+
+                # The step list collapses to a rail of icons that still adds steps, and stays so.
+                page.locator('#wfPClose').click()
+                page.locator('#wfPCollapse').click()
+                self.assertLess(page.locator('#wfPalette').bounding_box()['width'], 80)
+                self.assertTrue(page.locator('#wfPSearch').is_hidden())
+                self.assertEqual(page.locator('#wfPCollapse').inner_text(), '»')
+                before = page.locator('.wf-node').count()
+                page.locator('#wfPList .wf-pitem[data-type=wait]').click()
+                self.assertEqual(page.locator('.wf-node').count(), before + 1)
+                page.on('dialog', lambda d: d.accept())  # close without saving the extra Wait
+                page.locator('#wfBack').click()
+                page.locator('#wdNew').click()
+                page.locator('#wfEditor[open]').wait_for()
+                self.assertIn('rail', page.locator('#wfPalette').get_attribute('class'))  # remembered
+                page.locator('#wfPCollapse').click()
+                self.assertGreater(page.locator('#wfPalette').bounding_box()['width'], 200)
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
 
 @unittest.skipUnless(os.environ.get('VALKYRIE_TEST_BROWSER') == '1', 'opt-in Chromium test')
 class WatchdogTabletTests(unittest.TestCase):
@@ -282,8 +355,10 @@ class WatchdogTabletTests(unittest.TestCase):
                 page.locator('#wfEditor[open]').wait_for()
                 # The canvas keeps the whole width: the settings float over it, the step list is closed.
                 canvas = page.locator('#wfCanvas').bounding_box()
-                self.assertGreater(canvas['width'], 1100)
-                self.assertTrue(page.locator('#wfPalette').is_hidden())
+                self.assertGreater(canvas['width'], 1050)
+                rail = page.locator('#wfPalette').bounding_box()  # the step list starts as a rail of icons
+                self.assertLess(rail['width'], 80)
+                self.assertIn('rail', page.locator('#wfPalette').get_attribute('class'))
                 panel = page.locator('#wfPanel').bounding_box()
                 self.assertGreaterEqual(panel['width'], 360)  # never squeezed by the dashboard's own sidebar styles
                 self.assertIn('Pinch to zoom', page.locator('.wf-hint').inner_text())
@@ -302,12 +377,12 @@ class WatchdogTabletTests(unittest.TestCase):
                 page.locator('.wf-type', has_text='TCP port').tap()
                 page.locator('#wfPClose').tap()
 
-                # "+ Steps" opens the list; picking a step closes it and shows the new step.
-                page.locator('#wfAddMobile').tap()
+                # » (or "+ Steps") opens the list over the canvas; picking a step goes back to the rail.
+                page.locator('#wfPCollapse').tap()
                 pal = page.locator('#wfPalette').bounding_box()
                 self.assertGreaterEqual(pal['width'], 220)
                 page.locator('#wfPList .wf-pitem[data-type=wait]').tap()
-                self.assertTrue(page.locator('#wfPalette').is_hidden())
+                self.assertLess(page.locator('#wfPalette').bounding_box()['width'], 80)
                 w = node('Wait').bounding_box()
                 panel = page.locator('#wfPanel').bounding_box()
                 self.assertLess(w['x'] + w['width'], panel['x'], 'new step hidden under the settings')

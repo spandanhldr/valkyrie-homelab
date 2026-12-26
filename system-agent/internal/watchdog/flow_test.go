@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -336,7 +337,7 @@ func TestTestNodeRunNowAndHistory(t *testing.T) {
 	if !res.OK || len(sent) != 1 || sent[0] != "ntfy https://ntfy.sh/topic-secret Media nas is DOWN" {
 		t.Fatal(res, sent)
 	}
-	if res := m.TestNode(context.Background(), page, "w"); res.OK || !strings.Contains(res.Detail, "Only action nodes") {
+	if res := m.TestNode(context.Background(), page, "w"); res.OK || !strings.Contains(res.Detail, "Only action and check steps") {
 		t.Fatal(res)
 	}
 	if _, err := m.RunNow("nas", "sideways"); err == nil {
@@ -656,5 +657,98 @@ func TestRestartAndEditsDoNotRepeat(t *testing.T) {
 	check(t, m3, "nas")
 	if strings.Count(rec3.all(), "is DOWN") != 2 {
 		t.Fatal(rec3.all())
+	}
+}
+
+// A check step runs any check in the middle of a workflow and continues on "passed" or
+// "failed": e.g. when the NAS is down, is the router down too?
+func TestCheckStep(t *testing.T) {
+	m, _ := setup(t)
+	rec := &recorder{}
+	m.Notify = rec.notify
+	routerUp := true
+	m.Probe = func(_ context.Context, mon Monitor) (float64, string, error) {
+		switch mon.Check.Host {
+		case "192.168.1.1":
+			if mon.Check.Mount {
+				t.Error("a check step mounted a share")
+			}
+			if routerUp {
+				return 3, "Answered", nil
+			}
+			return 0, "", errors.New("No answer")
+		}
+		return 0, "", errors.New("Port 445 does not answer")
+	}
+	mon := tcpMon("nas")
+	mon.Flow = flow([]Node{
+		{ID: "router", Type: "check", Check: &Check{Kind: "ping", Host: "192.168.1.1"}},
+		{ID: "nas", Type: "notify", Title: "only the NAS is down"},
+		{ID: "net", Type: "notify", Title: "the whole network is down"}},
+		Edge{TriggerID, "down", "router"}, Edge{"router", "passed", "nas"}, Edge{"router", "failed", "net"})
+	if err := m.Save(context.Background(), mon, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(t, m, "nas")
+	run := lastRun(t, m, "nas")
+	if !strings.Contains(rec.all(), "only the NAS is down") || strings.Contains(rec.all(), "whole network") ||
+		run.Steps[0].Port != "passed" || !run.Steps[0].OK || !strings.Contains(run.Steps[0].Text, "Passed: Answered") {
+		t.Fatalf("%s %+v", rec.all(), run.Steps)
+	}
+	routerUp = false
+	m.startRun(mon, "down", true, 0)
+	m.wg.Wait()
+	run = lastRun(t, m, "nas")
+	if !strings.Contains(rec.all(), "the whole network is down") || run.Steps[0].Port != "failed" || !run.Steps[0].OK || run.Status != "done" {
+		t.Fatalf("%s %+v", rec.all(), run)
+	}
+	// Test from the editor.
+	res := m.TestNode(context.Background(), mon, "router")
+	if res.OK || !strings.Contains(res.Detail, "Failed: No answer") {
+		t.Fatal(res)
+	}
+	// Never mounting; a kind is needed; the time limit is bounded.
+	for name, n := range map[string]Node{
+		"mount":    {ID: "c", Type: "check", Timeout: 10, Check: &Check{Kind: "smb", Host: "nas", Share: "m", Username: "u", Secret: "p", Mount: true}},
+		"no kind":  {ID: "c", Type: "check", Timeout: 10, Check: &Check{}},
+		"no check": {ID: "c", Type: "check", Timeout: 10},
+		"timeout":  {ID: "c", Type: "check", Timeout: 120, Check: &Check{Kind: "ping", Host: "x"}},
+	} {
+		if n.validate() == nil {
+			t.Error(name, "accepted")
+		}
+	}
+}
+
+// An SMB check step's password stays inside, and is kept when the page leaves it blank.
+func TestCheckStepSecret(t *testing.T) {
+	m, _ := setup(t)
+	mon := tcpMon("x")
+	mon.Flow = flow([]Node{{ID: "share", Type: "check", Check: &Check{Kind: "smb", Host: "nas.local", Share: "Media", Username: "u", Secret: "share-pass-1"}}},
+		Edge{TriggerID, "down", "share"})
+	if err := m.Save(context.Background(), mon, ""); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(m.Snapshot())
+	if strings.Contains(string(b), "share-pass-1") || !strings.Contains(string(b), `"has_secret":true`) {
+		t.Fatal(string(b))
+	}
+	page := m.Snapshot().Monitors[0].Monitor
+	page.Name = "renamed"
+	if err := m.Save(context.Background(), page, "x"); err != nil {
+		t.Fatal(err)
+	}
+	saved, _, _ := readFile(m.File)
+	n, _ := saved[0].Flow.node("share")
+	if n.Check.Secret != "share-pass-1" || n.HasSecret {
+		t.Fatalf("%+v", n.Check)
+	}
+	// A password on a check that is not SMB is never kept.
+	mon.Flow.Nodes[1] = Node{ID: "share", Type: "check", Check: &Check{Kind: "ping", Host: "nas", Secret: "x"}}
+	m.Save(context.Background(), mon, "x")
+	saved, _, _ = readFile(m.File)
+	n, _ = saved[0].Flow.node("share")
+	if n.Check.Secret != "" {
+		t.Fatal("secret kept on a ping check")
 	}
 }

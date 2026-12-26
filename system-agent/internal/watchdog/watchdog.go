@@ -218,6 +218,13 @@ func public(mon Monitor) (Monitor, bool) {
 		if n.Secret != "" {
 			n.HasSecret, n.Secret = true, ""
 		}
+		if n.Check != nil {
+			c := *n.Check
+			if c.Secret != "" {
+				n.HasSecret, c.Secret = true, ""
+			}
+			n.Check = &c
+		}
 		nodes[i] = n
 	}
 	mon.Flow.Nodes = nodes
@@ -397,6 +404,13 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 		}
 		if n.Type != "webhook" && n.Type != "http" {
 			mon.Flow.Nodes[i].URL = ""
+		}
+		if n.Type != "check" {
+			mon.Flow.Nodes[i].Check = nil
+		} else if n.Check != nil && n.Check.Kind != "smb" {
+			c := *n.Check
+			c.Secret = ""
+			mon.Flow.Nodes[i].Check = &c
 		}
 	}
 	if err := mon.Validate(); err != nil {
