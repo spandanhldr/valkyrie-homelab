@@ -316,7 +316,7 @@ The editor highlights the syntax (tags, attributes, values, comments, the `valky
 | **Pause / Resume** | Freezes the VM in memory and continues it. |
 | **Force off** | Ends the VM immediately, like pulling the plug. |
 | **Delete** | Shut the VM down, then type its name. Everything the VM owns goes and its space is freed: the libvirt definition, UEFI variables, the VM folder (every disk image and snapshot overlay in it, saved snapshot memory, TPM state, the settings copy), its firewall filter, its fixed NAT addresses, its port forwards, routed-network taps, the TPM link of older libvirt and its QEMU logs. Shared ISOs stay. A disk you attached from outside the VM's folder (XML editor) is never deleted: the message after Delete names it. |
-| **Autostart** | VMs on a disk marked **Autostart** in New VM or *Start when the server boots* in Manage → Hardware start after the agent has mounted the disks. RAM VMs cannot use Autostart. It does not start the VM immediately on creation; use **Start** for that. |
+| **Autostart** | VMs on a disk marked **Autostart** in New VM or *Start when the server boots* in Manage → Hardware start after the agent has mounted the disks. RAM VMs cannot use Autostart. It does not start the VM immediately on creation; use **Start** for that. A VM with a **Routed LAN IP** needs the server's own LAN address: when Wi-Fi (or DHCP) is still connecting at boot, the card shows *Waiting for the network…* and the VM starts as soon as the address is there (it waits up to 3 minutes, then shows *Autostart failed* and sends a notification). |
 | **Agent restart or update** | VMs keep running: they belong to libvirt. |
 | **Server reboot / power-off** | Running VMs get an ACPI shutdown and up to 60 seconds before they are forced off. |
 
@@ -358,6 +358,7 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | VM is very slow / *Emulated* | VT-x/AMD-V is off; see [above](#cpu-virtualization-vt-x--amd-v-and-iommu). |
 | Port forward does not answer | `doas iptables -t nat -S VKVM-PRE` lists the rule; the service inside the VM must listen on the guest port; the VM's own firewall must allow it. |
 | NAT VM has no Internet | `doas virsh -c qemu:///system net-list` shows `valkyrie` active; `cat /proc/sys/net/ipv4/ip_forward` is `1`; `doas iptables -t nat -S VKVM-POST` has the MASQUERADE line. Restarting the agent rebuilds the rules. |
+| *Autostart failed: No active LAN IPv4 address … after waiting 3m0s* | The server had no LAN address for 3 minutes after boot. Check that Wi-Fi connects (`ip -4 addr show wlan0`, run on the server) and start the VM by hand. Update **Core** if the message has no *after waiting* part: older agents tried only once, before Wi-Fi was up. |
 | Routed VM unreachable | The IP must be free and outside the router's DHCP pool. Some routers' "client isolation" blocks proxy ARP; disable it for the server. |
 | Bridge option greyed out | `br0` does not exist; create it on Ethernet with `bridge.sh`. |
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |

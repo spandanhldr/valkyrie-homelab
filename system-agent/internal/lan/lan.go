@@ -88,8 +88,11 @@ func selectUplink(routes []route, interfaces []iface, physical func(string) bool
 			return &addrs[0], nil
 		}
 	}
-	return nil, errors.New("No active LAN IPv4 address")
+	return nil, ErrNoLAN
 }
+
+// ErrNoLAN: no adapter has an IPv4 address yet (for example Wi-Fi still connecting at boot).
+var ErrNoLAN = errors.New("No active LAN IPv4 address")
 
 func Detect() (*Uplink, error) {
 	var routes []route

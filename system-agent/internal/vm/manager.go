@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"valkyrie.local/system-agent/internal/lan"
 )
 
 type Manager struct {
@@ -1378,6 +1380,7 @@ func (m *Manager) watch() {
 }
 
 func (m *Manager) Autostart() {
+	var waiting []string
 	for _, f := range m.dirs() {
 		if f.kind == "ram" {
 			continue
@@ -1391,15 +1394,83 @@ func (m *Manager) Autostart() {
 			log.Printf("Autostart of %s: left to the Watchdog, which starts it when its dependency is up", name)
 			continue
 		}
-		if err := m.Start(name); err != nil {
+		err = m.Start(name)
+		if noLAN(err) {
+			// At boot Wi-Fi (or DHCP) is often still connecting: VMs on the LAN wait for it.
+			waiting = append(waiting, name)
 			m.mu.Lock()
-			m.errs[name] = "Autostart failed: " + err.Error()
+			m.errs[name] = "Waiting for the network (LAN IPv4 address) to start it…"
 			m.mu.Unlock()
-			log.Printf("Autostart of %s failed: %v", name, err)
-			if m.Notify != nil {
-				m.Notify("error", "vm-autostart-"+name, "VM "+name+" did not start after the reboot", err.Error())
+			log.Printf("Autostart of %s: waiting for the LAN to get an IPv4 address", name)
+			continue
+		}
+		m.autostartFailed(name, err)
+	}
+	if len(waiting) == 0 {
+		return
+	}
+	deadline := time.Now().Add(lanWait)
+	for len(waiting) > 0 {
+		time.Sleep(lanPoll)
+		m.mu.Lock()
+		stopping := m.stop
+		m.mu.Unlock()
+		if stopping {
+			return
+		}
+		if _, err := uplink(); err != nil && time.Now().Before(deadline) {
+			continue
+		}
+		left := waiting[:0]
+		for _, name := range waiting {
+			dom, _, err := m.load(name)
+			if err != nil || !readMeta(dom).Autostart || m.Running(name) {
+				m.mu.Lock() // started by hand, removed or autostart turned off meanwhile
+				if strings.HasPrefix(m.errs[name], "Waiting for the network") {
+					delete(m.errs, name)
+				}
+				m.mu.Unlock()
+				continue
+			}
+			err = m.Start(name)
+			if noLAN(err) && time.Now().Before(deadline) {
+				left = append(left, name)
+				continue
+			}
+			if noLAN(err) {
+				err = fmt.Errorf("%w after waiting %s for the network (check Wi-Fi or the cable, then start it)", err, lanWait.Round(time.Second))
+			}
+			m.autostartFailed(name, err)
+			if err == nil {
+				log.Printf("Autostart of %s: started once the LAN was up", name)
 			}
 		}
+		waiting = left
+	}
+}
+
+// How long autostart waits for the LAN at boot, and how often it looks.
+var lanWait, lanPoll = 3 * time.Minute, 3 * time.Second
+
+func noLAN(err error) bool {
+	return err != nil && (errors.Is(err, lan.ErrNoLAN) || strings.Contains(err.Error(), lan.ErrNoLAN.Error()))
+}
+
+// autostartFailed records the result of an autostart (nil clears the message).
+func (m *Manager) autostartFailed(name string, err error) {
+	m.mu.Lock()
+	if err == nil {
+		delete(m.errs, name)
+	} else {
+		m.errs[name] = "Autostart failed: " + err.Error()
+	}
+	m.mu.Unlock()
+	if err == nil {
+		return
+	}
+	log.Printf("Autostart of %s failed: %v", name, err)
+	if m.Notify != nil {
+		m.Notify("error", "vm-autostart-"+name, "VM "+name+" did not start after the reboot", err.Error())
 	}
 }
 
