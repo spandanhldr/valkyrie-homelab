@@ -2,8 +2,10 @@
 
 Runs inside the unprivileged API. Listening sockets come from /proc (psutil); container
 names and published ports come from the system agent's sanitized Docker inventory.
-VMs with their own LAN address (routed or bridged cards) are probed on common web-app
-ports; their addresses come from the agent's VM inventory, never from a request.
+VMs with their own LAN address (routed or bridged cards): the ports listening inside the
+guest come from the QEMU guest agent (through the system agent); without a guest agent the
+VM's address is swept slowly in the background. Each port is then asked whether it serves a
+web page. VM addresses come from the agent's VM inventory, never from a request.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -14,6 +16,7 @@ import re
 import socket
 import ssl
 import threading
+import time
 
 import psutil
 
@@ -22,11 +25,8 @@ from .address import local_ipv4s
 
 # The HTTPS dashboard and legacy service ports are never shown as apps.
 RESERVED = {80, 443, 9444, 9445, 9446, 9447}
-DEFAULTS = {'title': 'Valkyrie', 'scan_interval_seconds': 30, 'lan_ip': '', 'links': [], 'exclude_ports': [], 'vm_ports': []}
-# Ports web apps usually use, tried on VMs that have their own LAN address (config: vm_ports adds more).
-VM_WEB_PORTS = (80, 81, 443, 1880, 3000, 3001, 4040, 5000, 5001, 5055, 5080, 5678, 6767, 7878, 8000, 8001, 8008, 8080, 8081,
-                8082, 8083, 8088, 8090, 8096, 8112, 8123, 8181, 8191, 8200, 8443, 8686, 8787, 8888, 8920, 8989, 9000,
-                9080, 9090, 9091, 9117, 9443, 9696, 10000, 32400)
+DEFAULTS = {'title': 'Valkyrie', 'scan_interval_seconds': 30, 'lan_ip': '', 'links': [], 'exclude_ports': [], 'vm_sweep': True}
+SWEEP_EVERY = 30 * 60  # seconds between full sweeps of a VM without a guest agent
 LOCK = threading.Lock()
 STATE = {'services': [], 'scanned_at': None, 'error': None, 'title': DEFAULTS['title']}
 TLS = ssl._create_unverified_context()  # Only local discovery; the browser still validates TLS.
@@ -58,9 +58,10 @@ def validate(raw):
         raise ValueError('title and lan_ip must be strings.')
     config['title'] = config['title'][:80] or 'Valkyrie'
     config['scan_interval_seconds'] = max(10, int(config['scan_interval_seconds']))
-    if not all(isinstance(config[k], list) for k in ('links', 'exclude_ports', 'vm_ports')):
-        raise ValueError('links, exclude_ports and vm_ports must be lists.')
-    config['vm_ports'] = sorted({int(p) for p in config['vm_ports'][:50] if 1 <= int(p) <= 65535})
+    if not all(isinstance(config[k], list) for k in ('links', 'exclude_ports')):
+        raise ValueError('links and exclude_ports must be lists.')
+    if not isinstance(config['vm_sweep'], bool):
+        raise ValueError('vm_sweep must be true or false.')
     config['exclude_ports'] = sorted({int(p) for p in config['exclude_ports'] if 1 <= int(p) <= 65535} | RESERVED)
     links = []
     for item in config['links'][:100]:
@@ -123,6 +124,11 @@ def vm_ports(vms):
 def vm_lan_addresses(vms):
     """LAN IPv4 address -> VM name for running VMs reachable on the LAN by their own address:
     routed cards, and addresses the guest reports that are not behind NAT or internal-only."""
+    return {ip: name for ip, (name, _) in vm_lan_targets(vms).items()}
+
+
+def vm_lan_targets(vms):
+    """LAN IPv4 address -> (VM name, listening ports from the guest agent or None)."""
     found = {}
     for vm in (vms or {}).get('vms', []):
         if vm.get('state') != 'running' or not isinstance(vm.get('name'), str):
@@ -138,13 +144,48 @@ def vm_lan_addresses(vms):
             except ValueError:
                 continue
             if a.is_private and not (a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified):
-                found.setdefault(str(a), vm['name'])
+                # The guest agent's list of listening ports; while its first answer is pending: none yet.
+                ports = vm.get('listening')
+                if isinstance(ports, list):
+                    ports = sorted({p for p in ports if type(p) is int and 1 <= p <= 65535})
+                elif vm.get('listening_state') == 'pending':
+                    ports = []
+                else:
+                    ports = None
+                found.setdefault(str(a), (vm['name'], ports))
     return found
 
 
-def is_open(target, port):
+SWEEPS = {}  # ip -> {'started': time, 'done': time or None, 'open': set of ports}
+SWEEP_LOCK = threading.Lock()
+
+
+def sweep(ip):
+    """Find open TCP ports of a VM without a guest agent: all 65535, paced, in the background."""
+    found = set()
+    with ThreadPoolExecutor(max_workers=64) as pool:
+        for start in range(1, 65536, 4096):
+            batch = range(start, min(start + 4096, 65536))
+            found.update(p for p, ok in zip(batch, pool.map(lambda p: is_open(ip, p, 0.3), batch)) if ok)
+    with SWEEP_LOCK:
+        SWEEPS[ip].update(done=time.time(), open=found)
+
+
+def swept_ports(ip, enabled):
+    """Open ports from the last sweep of this address; starts a sweep when due."""
+    now = time.time()
+    with SWEEP_LOCK:
+        st = SWEEPS.get(ip)
+        due = enabled and (st is None or (st['done'] and now - st['done'] > SWEEP_EVERY))
+        if due:
+            SWEEPS[ip] = {'started': now, 'done': None, 'open': st['open'] if st else set()}
+            threading.Thread(target=sweep, args=(ip,), daemon=True).start()
+        return sorted(SWEEPS[ip]['open']) if ip in SWEEPS else []
+
+
+def is_open(target, port, timeout=0.5):
     try:
-        with socket.create_connection((target, port), timeout=0.5):
+        with socket.create_connection((target, port), timeout=timeout):
             return True
     except OSError:
         return False
@@ -153,33 +194,60 @@ def is_open(target, port):
 TITLE = re.compile(rb'<title[^>]*>([^<]{1,120})</title>', re.I)
 
 
-def page_title(target, port, scheme):
-    """The page's <title>, to name an app found inside a VM (first 32 KB, no redirects)."""
+def web_page(target, port, scheme):
+    """(is a web app, page title). GET / without following redirects: an answer below 400,
+    or 401/403 (a sign-in), is a web app; 404 and other errors are services that only
+    speak HTTP (Windows remote management, APIs), not something to open in a browser."""
     conn = None
     try:
         cls = http.client.HTTPSConnection if scheme == 'https' else http.client.HTTPConnection
         conn = cls(target, port, timeout=1.5, **({'context': TLS} if scheme == 'https' else {}))
         conn.request('GET', '/', headers={'User-Agent': 'Valkyrie-Discovery/2.0', 'Connection': 'close'})
         res = conn.getresponse()
+        if not (res.status < 400 or res.status in (401, 403)):
+            return False, ''
         if res.status != 200:  # "302 Found", "401 Unauthorized"…: not the app's name
-            return ''
+            return True, ''
         m = TITLE.search(res.read(32768))
         title = ' '.join(m.group(1).decode('utf-8', 'replace').split()) if m else ''
-        return ''.join(c for c in title if c.isprintable())[:40]
+        return True, ''.join(c for c in title if c.isprintable())[:40]
     except (OSError, http.client.HTTPException, ValueError):
-        return ''
+        return False, ''
     finally:
         if conn:
             conn.close()
 
 
-def scan_vms(addresses, ports, discovered, pool):
-    """Probe VM LAN addresses: {"ip:port": scheme} for the ports that answer HTTP(S)."""
-    pairs = [(ip, p) for ip in addresses for p in ports]
-    open_pairs = [pair for pair, ok in zip(pairs, pool.map(lambda x: is_open(*x), pairs)) if ok]
-    known = {k: v for k, v in discovered.items() if isinstance(k, str)}
-    schemes = pool.map(lambda x: detect(x[1], [x[0]], {x[1]: known.get(f'{x[0]}:{x[1]}', {})}), open_pairs)
-    return {f'{ip}:{port}': scheme for (ip, port), scheme in zip(open_pairs, schemes) if scheme}
+def vm_app(ip, port, known):
+    """(scheme, title) of a web app on this VM port, or None."""
+    preferred = known.get('scheme', 'http')
+    for scheme in (preferred, 'https' if preferred == 'http' else 'http'):
+        ok, title = web_page(ip, port, scheme)
+        if ok:
+            return scheme, title
+    return None
+
+
+def scan_vms(targets, discovered, excluded, pool, sweep_enabled=True):
+    """Ask each port open in a VM whether it serves a web app: {"ip:port": (scheme, title)}."""
+    pairs = []
+    for ip, (_, listening) in targets.items():
+        ports = listening if listening is not None else swept_ports(ip, sweep_enabled)
+        pairs += [(ip, p) for p in ports if p not in excluded]
+    now = time.time()
+    # A port that is not a web app (file sharing, remote desktop…) is asked again after 10 minutes.
+    pairs = [x for x in pairs if NOT_WEB.get(x, 0) < now]
+    found = pool.map(lambda x: vm_app(x[0], x[1], discovered.get(f'{x[0]}:{x[1]}', {})), pairs)
+    out = {}
+    for pair, r in zip(pairs, found):
+        if r:
+            out[f'{pair[0]}:{pair[1]}'] = r
+        elif f'{pair[0]}:{pair[1]}' not in discovered:  # a known app that stopped stays checked
+            NOT_WEB[pair] = now + 600
+    return out
+
+
+NOT_WEB = {}  # (ip, port) -> time until which it is not asked again
 
 
 def probe(target, port, scheme):
@@ -254,13 +322,13 @@ def scan_once(discovered, docker, vms):
     for p in names:
         if p not in excluded:
             ports.setdefault(p, set()).add(config.get('lan_ip') or '127.0.0.1')
-    vm_lan = vm_lan_addresses(vms)
+    targets = vm_lan_targets(vms)
+    vm_lan = {ip: name for ip, (name, _) in targets.items()}
     with ThreadPoolExecutor(max_workers=24) as pool:
         results = dict(zip(ports, pool.map(lambda p: detect(p, ports[p], known), ports)))
-        vm_results = scan_vms(vm_lan, sorted(set(VM_WEB_PORTS) | set(config['vm_ports'])), discovered, pool)
-        # Name new finds after their page title ("qBittorrent WebUI"), once.
-        new = [k for k in vm_results if not discovered.get(k, {}).get('title_checked')]
-        titles = dict(zip(new, pool.map(lambda k: page_title(k.rsplit(':', 1)[0], int(k.rsplit(':', 1)[1]), vm_results[k]), new)))
+        vm_found = scan_vms(targets, discovered, excluded - RESERVED, pool, config['vm_sweep'])  # the reserved ports are this server's own
+    vm_results = {k: scheme for k, (scheme, _) in vm_found.items()}
+    titles = {k: title for k, (_, title) in vm_found.items()}
     discovered = {p: item for p, item in discovered.items() if p not in excluded and p not in known}
     # Forget a found app once it is offline and nothing owns its port any more (its container
     # or VM port forward was removed). Without an answer from Docker or libvirt, keep them.
@@ -291,6 +359,7 @@ def scan_once(discovered, docker, vms):
     for key, scheme in vm_results.items():
         ip, port = key.rsplit(':', 1)
         previous = discovered.get(key, {})
+        # Named after the page title ("qBittorrent WebUI") when first found; kept after that.
         name = previous.get('name') if previous.get('title_checked') else (titles.get(key) or f'{vm_lan[ip]} · port {port}')
         discovered[key] = {'name': name, 'port': int(port), 'host': ip, 'vm': vm_lan[ip], 'scheme': scheme,
                            'category': 'Virtual machines', 'icon': 'VM', 'title_checked': True}

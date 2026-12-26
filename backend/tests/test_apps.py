@@ -1,6 +1,7 @@
 import base64
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -158,36 +159,42 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(set(found), {7000, 7001, 2300})
 
     def test_apps_inside_vms_on_the_lan(self):
-        """qBittorrent in a Windows VM with a routed LAN IP: found at the VM's address, named from its page."""
+        """qBittorrent in a Windows VM with a routed LAN IP: the guest agent says which ports listen;
+        each is asked for a web page; found at the VM's address and named from its page."""
         vms = {'vms': [
-            {'name': 'win-server', 'state': 'running', 'ips': ['192.168.1.100', '2401:4900::5'],
+            {'name': 'win-server', 'state': 'running', 'ips': ['192.168.1.100', '2401:4900::5'], 'listening': [135, 445, 3389, 5985, 8080],
              'nics': [{'mode': 'routed', 'ip': '192.168.1.100'}], 'network': {'forwards': []}},
-            {'name': 'natvm', 'state': 'running', 'ips': ['10.73.0.10'], 'nics': [{'mode': 'nat', 'ip': '10.73.0.10'}],
+            {'name': 'natvm', 'state': 'running', 'ips': ['10.73.0.10'], 'listening': [80], 'nics': [{'mode': 'nat', 'ip': '10.73.0.10'}],
              'network': {'forwards': []}},
             {'name': 'off', 'state': 'stopped', 'nics': [{'mode': 'routed', 'ip': '192.168.1.101'}]}]}
         self.assertEqual(discovery.vm_lan_addresses(vms), {'192.168.1.100': 'win-server'})
-        tried = []
+        pending = {'vms': [dict(vms['vms'][0], listening=None, listening_state='pending')]}
+        self.assertEqual(discovery.vm_lan_targets(pending), {'192.168.1.100': ('win-server', [])})  # no sweep while the guest is asked
+        asked = []
 
-        def is_open(ip, port):
-            tried.append((ip, port))
-            return (ip, port) == ('192.168.1.100', 8080)
+        def web_page(ip, port, scheme):
+            asked.append((ip, port))
+            return (True, 'qBittorrent WebUI') if (port, scheme) == (8080, 'http') else (False, '')
+        discovery.NOT_WEB.clear()
         with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
              patch.object(settings, 'CONFIG_FILES', []), \
              patch.object(discovery, 'listeners', return_value={}), \
-             patch.object(discovery, 'is_open', side_effect=is_open), \
-             patch.object(discovery, 'detect', side_effect=lambda p, targets, known: 'http' if targets == ['192.168.1.100'] else None), \
-             patch.object(discovery, 'page_title', return_value='qBittorrent WebUI') as title:
+             patch.object(discovery, 'swept_ports', side_effect=AssertionError('no sweep with a guest agent')), \
+             patch.object(discovery, 'web_page', side_effect=web_page):
             found, _ = discovery.scan_once({}, DOCKER, vms)
-            self.assertNotIn('10.73.0.10', {ip for ip, _ in tried})  # NAT addresses are not reachable from the LAN
+            self.assertEqual({ip for ip, _ in asked}, {'192.168.1.100'})  # NAT addresses are not reachable from the LAN
+            self.assertEqual({p for _, p in asked}, {135, 445, 3389, 5985, 8080})  # exactly the listening ports
             item = found['192.168.1.100:8080']
             self.assertEqual((item['name'], item['vm'], item['host']), ('qBittorrent WebUI', 'win-server', '192.168.1.100'))
+            self.assertEqual(set(k for k in found if isinstance(k, str)), {'192.168.1.100:8080'})
             svc = next(s for s in discovery.snapshot()['services'] if s.get('host'))
             self.assertEqual(svc['status'], 'online')
-            # Cached across restarts; the title is fetched once.
+            # Next scan: ports that are no web app are not asked again for a while; the cache survives a restart.
+            asked.clear()
             found, _ = discovery.scan_once(discovery.load_cache(), DOCKER, vms)
-            self.assertEqual(title.call_count, 1)
+            self.assertEqual(asked, [('192.168.1.100', 8080)])
             # Stopped: shown as not running, not forgotten while the VM still has that address.
-            stopped = {'vms': [dict(vms['vms'][0], state='stopped', ips=[])]}
+            stopped = {'vms': [dict(vms['vms'][0], state='stopped', ips=[], listening=None)]}
             found, _ = discovery.scan_once(found, DOCKER, stopped)
             self.assertIn('192.168.1.100:8080', found)
             self.assertEqual(next(s for s in discovery.snapshot()['services'] if s.get('host'))['status'], 'offline')
@@ -200,6 +207,27 @@ class DiscoveryTests(unittest.TestCase):
                          ('vm:win-server.8080', 'qBittorrent WebUI', '192.168.1.100', 'win-server', 8080))
         with patch.object(apps, '_cached_index', return_value={k: (v['base'], v['aliases']) for k, v in META.items()}):
             self.assertEqual(apps.guess_slug('', 'qbittorrent webui', apps._cached_index()), 'qbittorrent')
+
+    def test_vm_without_guest_agent_is_swept(self):
+        """No guest agent: the address is swept in the background; found ports are then asked."""
+        vms = {'vms': [{'name': 'nas', 'state': 'running', 'ips': [], 'listening': None,
+                        'nics': [{'mode': 'routed', 'ip': '192.168.1.120'}], 'network': {'forwards': []}}]}
+        discovery.SWEEPS.clear()
+        discovery.NOT_WEB.clear()
+        with patch.object(discovery, 'is_open', side_effect=lambda ip, p, timeout=0.5: p in (22, 5000)):
+            self.assertEqual(discovery.swept_ports('192.168.1.120', True), [])  # started, nothing yet
+            for _ in range(200):
+                if discovery.SWEEPS['192.168.1.120']['done']:
+                    break
+                time.sleep(0.05)
+            self.assertEqual(discovery.swept_ports('192.168.1.120', True), [22, 5000])
+        self.assertEqual(discovery.swept_ports('192.168.1.121', False), [])  # "vm_sweep": false
+        self.assertNotIn('192.168.1.121', discovery.SWEEPS)
+        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
+             patch.object(settings, 'CONFIG_FILES', []), patch.object(discovery, 'listeners', return_value={}), \
+             patch.object(discovery, 'web_page', side_effect=lambda ip, p, s: (p == 5000 and s == 'https', 'Synology')):
+            found, _ = discovery.scan_once({}, DOCKER, vms)
+        self.assertEqual(found['192.168.1.120:5000']['scheme'], 'https')
 
 
 if __name__ == '__main__':

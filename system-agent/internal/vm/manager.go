@@ -27,8 +27,9 @@ type Manager struct {
 	pending map[string]bool       // configuration changed while running: applies after a restart
 	cpu     map[string][3]float64 // last sample: time, cpu ns, percent (-1 = unknown)
 	stop    bool
-	busy    map[string]string    // long operation per VM (clone, snapshot…)
-	balloon map[string]time.Time // when memory statistics were last switched on per VM
+	busy    map[string]string       // long operation per VM (clone, snapshot…)
+	balloon map[string]time.Time    // when memory statistics were last switched on per VM
+	listen  map[string]*listenCache // listening TCP ports inside each guest (guest agent)
 	job     Job
 	moves   map[string]*isoMove // ISO id → move in progress
 
@@ -1118,7 +1119,10 @@ type VM struct {
 	CPU         *float64 `json:"cpu"`
 	RSS         *int64   `json:"rss"`       // host memory the VM process holds (Windows touches all of it at boot)
 	GuestMem    *int64   `json:"guest_mem"` // memory in use inside the guest (virtio balloon statistics), when the guest reports it
-	IPs         []string `json:"ips"`       // IPv4 first, then global IPv6`
+	IPs         []string `json:"ips"`
+	// TCP ports listening inside the guest (from the guest agent); nil when the guest did not say.
+	Listening      []int  `json:"listening"`
+	ListeningState string `json:"listening_state,omitempty"` // ok, pending, unavailable // IPv4 first, then global IPv6`
 }
 
 type NetView struct {
@@ -1273,6 +1277,14 @@ func (m *Manager) List() []VM {
 			}
 			v.CPU = m.cpuPercent(name, s.cpuNS, max(1, s.vcpus))
 			v.IPs = append(v.IPs, m.guestIPs(name, v.IPs)...)
+			v.ListeningState = "unavailable"
+			if hw.GuestAgent {
+				ports, state := m.Listening(name)
+				v.ListeningState = state
+				if state == "ok" {
+					v.Listening = ports
+				}
+			}
 		}
 		out = append(out, v)
 	}
