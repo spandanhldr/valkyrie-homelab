@@ -107,7 +107,7 @@ Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dash
 | [system-agent/](system-agent/README.md) | Privileged Go agent (independent Go module, standard library only) |
 | [alpine/](alpine/README.md) | **Start here for server setup**: installer and the `core`, `homepage`, `console` and `vm` component scripts |
 | [alpine/valkyrie.conf.example](alpine/valkyrie.conf.example) | Answers file for `install.sh --config` |
-| [homepage/config.json](homepage/config.json) | Optional defaults only: every setting is changed on the dashboard (**Apps → ⚙**), and apps are detected automatically ([how](docs/03-homepage.md#how-apps-are-found-no-port-lists)) |
+| Dashboard settings | Changed on the dashboard (**Apps → ⚙**); apps are detected automatically ([how](docs/03-homepage.md#how-apps-are-found-no-port-lists)) |
 | [.github/workflows/homepage.yml](.github/workflows/homepage.yml) | Homepage tests (no deployment) |
 | [.github/workflows/backend.yml](.github/workflows/backend.yml) | Backend API and gateway tests, installer syntax and Alpine package check (no deployment) |
 | [.github/workflows/system-agent.yml](.github/workflows/system-agent.yml) | Go agent build and tests (no deployment) |

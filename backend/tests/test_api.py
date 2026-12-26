@@ -47,7 +47,7 @@ class ApiTests(unittest.TestCase):
         from pathlib import Path
         from valkyrie_api import settings
         a, b = self.client({('GET', '/v1/health'): (200, {'ok': True})})
-        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), patch.object(settings, 'CONFIG_FILES', []), \
+        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
                 patch.object(discovery, 'wait_for_scan') as waited, a, b, TestClient(main.app) as c:
             self.assertEqual(c.get('/v1/settings/dashboard').json()['title'], 'Valkyrie')
             r = c.post('/v1/settings/dashboard', json={'settings': {'title': 'Lab', 'vm_sweep': False}})

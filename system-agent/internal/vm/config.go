@@ -432,14 +432,6 @@ func (m *Manager) storeKinds() []string {
 	return out
 }
 
-func (m *Manager) StoresAvailable() map[string]bool {
-	out := map[string]bool{}
-	for _, o := range m.StoreOptions() {
-		out[o.ID] = o.Available && !o.ISOOnly
-	}
-	return out
-}
-
 // storeName is how a store is named in messages.
 func storeName(kind string) string {
 	if d, ok := strings.CutPrefix(kind, "disk:"); ok {

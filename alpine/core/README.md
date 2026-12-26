@@ -50,7 +50,7 @@ Servers installed before this layout ran separate services. The core step replac
 | `valkyrie-vm` (`vmd.py`) | 9446 | VMs through the API and agent |
 | `valkyrie-files` (`fmd.py`) | 9447 | Files through the API and agent |
 
-Your data stays where it is and is used as before: VM disks and ISOs (`/mnt/ssd/valkyrie-vms`, `/run/valkyrie-vms`), Compose projects (`/media/usb/valkyrie-stacks`, `/mnt/ssd/valkyrie-stacks`), homepage releases (`/media/usb/valkyrie-home`), app card edits (moved from `/media/usb/valkyrie-home` to `/media/usb/valkyrie-api` on first save) and the certificate. The GitHub deploy key of older versions is removed by the homepage component. A `local.json` override in `/etc/valkyrie-host/` is copied to `/etc/valkyrie-api/local.json`. The installer updates the **console** in the same run, because the old sign-in page cannot talk to the new core.
+Your data stays where it is and is used as before: VM disks and ISOs (`/mnt/ssd/valkyrie-vms`, `/run/valkyrie-vms`), Compose projects (`/media/usb/valkyrie-stacks`, `/mnt/ssd/valkyrie-stacks`), homepage releases (`/media/usb/valkyrie-home`), app card edits (moved from `/media/usb/valkyrie-home` to `/media/usb/valkyrie-api` on first save) and the certificate. The GitHub deploy key of older versions is removed by the homepage component. The installer updates the **console** in the same run, because the old sign-in page cannot talk to the new core.
 
 ## Verify
 
@@ -118,7 +118,7 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 | Path | Purpose | On the boot USB |
 | --- | --- | --- |
 | `/etc/valkyrie-agent/agent` | Agent program (folder 0755: the file manager runs it as the admin user) | Yes |
-| `/etc/valkyrie-api/backend.py`, `valkyrie_api/`, `local.json` (optional) | Backend API | Yes |
+| `/etc/valkyrie-api/backend.py`, `valkyrie_api/` | Backend API (its settings, changed on the dashboard, are in `/media/usb/valkyrie-api/dashboard.json`) | Yes |
 | `/etc/init.d/valkyrie-agent`, `/etc/init.d/valkyrie-api` | Services ([agent.openrc](agent.openrc), [api.openrc](api.openrc)) | Yes |
 | `/etc/valkyrie-install/auth.py`, `ip`, `/etc/pam.d/valkyrie-install` | Password check and LAN address | Yes |
 | `/var/lib/valkyrie-api/` | API state (app cards, discovery); saved to `/media/usb/valkyrie-api/` every 10 s | USB copy |

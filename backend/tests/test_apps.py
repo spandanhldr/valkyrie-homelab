@@ -117,21 +117,17 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(discovery.container_ports(stopped), {8096: 'jellyfin', 9443: 'portainer', 8080: 'qbit', 6881: 'qbit'})
 
     def test_config_defaults_and_validation(self):
-        with tempfile.TemporaryDirectory() as t:
-            bad, good = Path(t) / 'bad.json', Path(t) / 'good.json'
-            bad.write_text('{"links": "nope"}')
-            good.write_text(json.dumps({'title': 'Odin', 'exclude_ports': [5000], 'links': [{'name': 'Router', 'port': 8081}]}))
-            with patch.object(settings, 'CONFIG_FILES', [Path(t) / 'missing.json', bad, good]):
-                cfg = discovery.read_config()
-            self.assertEqual(cfg['title'], 'Odin')
-            self.assertTrue({443, 5000, 9447}.issubset(cfg['exclude_ports']))
-            self.assertEqual(cfg['links'][0]['category'], 'Other')
-            with patch.object(settings, 'CONFIG_FILES', []):
-                self.assertEqual(discovery.read_config()['title'], 'Valkyrie')
+        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)):
+            cfg = discovery.read_config()
+            self.assertEqual((cfg['title'], cfg['scan_interval_seconds'], cfg['links']), ('Valkyrie', 30, []))
+            self.assertTrue({443, 9447}.issubset(cfg['exclude_ports']))
+            with self.assertRaises(ValueError):
+                discovery.validate({'links': 'nope'})
+            self.assertEqual(discovery.validate({'links': [{'name': 'Router', 'port': 8081}]})['links'][0]['category'], 'Other')
 
     def test_scan_names_containers_and_vms(self):
         with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
-             patch.object(settings, 'CONFIG_FILES', []), \
+             \
              patch.object(discovery, 'listeners', return_value={3000: {'127.0.0.1'}, 2222: {'127.0.0.1'}}), \
              patch.object(discovery, 'detect', side_effect=lambda p, targets, known: 'http'):
             found, interval = discovery.scan_once({}, DOCKER, VMS)
@@ -150,7 +146,7 @@ class DiscoveryTests(unittest.TestCase):
         docker = {'available': True, 'containers': DOCKER['containers'] + [
             {'name': 'stopped', 'state': 'exited', 'ports': [{'host': 7001, 'guest': 80, 'proto': 'tcp'}]}]}
         with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
-             patch.object(settings, 'CONFIG_FILES', []), \
+             \
              patch.object(discovery, 'listeners', return_value={}), \
              patch.object(discovery, 'detect', side_effect=lambda p, targets, known: None):
             found, _ = discovery.scan_once(dict(cached), docker, VMS)
@@ -168,7 +164,7 @@ class DiscoveryTests(unittest.TestCase):
             {'name': 'natvm', 'state': 'running', 'ips': ['10.73.0.10'], 'listening': [80], 'nics': [{'mode': 'nat', 'ip': '10.73.0.10'}],
              'network': {'forwards': []}},
             {'name': 'off', 'state': 'stopped', 'nics': [{'mode': 'routed', 'ip': '192.168.1.101'}]}]}
-        self.assertEqual(discovery.vm_lan_addresses(vms), {'192.168.1.100': 'win-server'})
+        self.assertEqual({ip: n for ip, (n, _) in discovery.vm_lan_targets(vms).items()}, {'192.168.1.100': 'win-server'})
         pending = {'vms': [dict(vms['vms'][0], listening=None, listening_state='pending')]}
         self.assertEqual(discovery.vm_lan_targets(pending), {'192.168.1.100': ('win-server', [])})  # no sweep while the guest is asked
         asked = []
@@ -180,7 +176,7 @@ class DiscoveryTests(unittest.TestCase):
             return (True, 'qBittorrent WebUI') if (port, scheme) == (8080, 'http') else (False, '')
         discovery.NOT_WEB.clear()
         with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
-             patch.object(settings, 'CONFIG_FILES', []), \
+             \
              patch.object(discovery, 'listeners', return_value={}), \
              patch.object(discovery, 'swept_ports', side_effect=AssertionError('no sweep with a guest agent')), \
              patch.object(discovery, 'web_page', side_effect=web_page):
@@ -227,7 +223,7 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(discovery.swept_ports('192.168.1.121', False), [])  # "vm_sweep": false
         self.assertNotIn('192.168.1.121', discovery.SWEEPS)
         with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
-             patch.object(settings, 'CONFIG_FILES', []), patch.object(discovery, 'listeners', return_value={}), \
+             patch.object(discovery, 'listeners', return_value={}), \
              patch.object(discovery, 'web_page', side_effect=lambda ip, p, s, timeout=1.5: (p == 5000 and s == 'https', 'Synology')):
             found, _ = discovery.scan_once({}, DOCKER, vms)
         self.assertEqual(found['192.168.1.120:5000']['scheme'], 'https')
@@ -278,11 +274,11 @@ def socket_port():
         return s.getsockname()[1]
 
 class DashboardSettingsTests(unittest.TestCase):
-    """Apps → Settings: everything config.json held, changed from the dashboard."""
+    """Apps → Settings: every setting is changed from the dashboard."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.patches = [patch.object(settings, 'STATE', Path(self.tmp.name)), patch.object(settings, 'CONFIG_FILES', []),
+        self.patches = [patch.object(settings, 'STATE', Path(self.tmp.name)), patch.object(settings, 'LEGACY_CONFIG', Path(self.tmp.name) / 'none.json'),
                         patch.object(discovery, 'local_ipv4s', return_value={'192.168.1.10', '10.0.0.5'})]
         for p in self.patches:
             p.start()
@@ -310,13 +306,27 @@ class DashboardSettingsTests(unittest.TestCase):
         self.assertEqual(json.loads(discovery.settings_path().read_text()), {'version': 1, 'settings': {}})  # replaces the USB copy
         self.assertEqual(discovery.read_config()['title'], 'Valkyrie')
 
-    def test_settings_win_over_config_file(self):
-        f = Path(self.tmp.name) / 'config.json'
-        f.write_text(json.dumps({'title': 'From file', 'scan_interval_seconds': 60}))
-        with patch.object(settings, 'CONFIG_FILES', [f]):
-            discovery.save_settings({'scan_interval_seconds': 15})
+    def test_older_settings_file_is_carried_over_once(self):
+        old = Path(self.tmp.name) / 'local.json'
+        old.write_text(json.dumps({'title': 'Odin', 'dashboard_port': 80, 'scan_interval_seconds': 30, 'exclude_ports': [22, 443, 5000],
+                                   'links': [{'name': 'Router', 'port': 8081}]}))
+        with patch.object(settings, 'LEGACY_CONFIG', old):
+            discovery.import_legacy()
             cfg = discovery.read_config()
-            self.assertEqual((cfg['title'], cfg['scan_interval_seconds']), ('From file', 15))
+            self.assertEqual((cfg['title'], cfg['links'][0]['name']), ('Odin', 'Router'))
+            self.assertEqual(discovery.public_settings()['exclude_ports'], [22, 5000])
+            self.assertNotIn('scan_interval_seconds', discovery.web_settings())  # defaults are not copied
+            discovery.save_settings({'title': 'Lab'})
+            old.write_text(json.dumps({'title': 'Changed in the file'}))
+            discovery.import_legacy()  # once only: the dashboard wins from then on
+            self.assertEqual(discovery.read_config()['title'], 'Lab')
+        broken = Path(self.tmp.name) / 'broken.json'
+        broken.write_text('{"links": "nope"}')
+        discovery.reset_settings()
+        discovery.settings_path().unlink()
+        with patch.object(settings, 'LEGACY_CONFIG', broken):
+            discovery.import_legacy()  # an invalid file is ignored
+        self.assertFalse(discovery.settings_path().exists())
 
     def test_refuses_bad_settings(self):
         bad = [{'nope': 1}, 'x', {'title': 'x' * 81}, {'title': 'a\nb'}, {'scan_interval_seconds': 5}, {'scan_interval_seconds': '30'},

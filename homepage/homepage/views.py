@@ -1,6 +1,5 @@
 """Django is the frontend only: it renders pages. All data comes from the Backend API
 through the signed-in HTTPS gateway (/__valkyrie/api/v1/...)."""
-import json
 import re
 import socket
 from pathlib import Path
@@ -10,12 +9,11 @@ from django.shortcuts import render
 from django.views.decorators.http import require_safe
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
 def title():
-    try:
-        value = json.loads((ROOT / 'config.json').read_text(encoding='utf-8-sig')).get('title', '')
-    except (OSError, ValueError, AttributeError):
-        value = ''
-    return value[:80] if isinstance(value, str) and value.strip() else 'Valkyrie'
+    """The first paint; the dashboard shows the title set in Apps → ⚙ once its data arrives."""
+    return 'Valkyrie'
 
 
 @require_safe

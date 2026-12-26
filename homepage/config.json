@@ -1,7 +1,0 @@
-{
-  "title": "Valkyrie",
-  "scan_interval_seconds": 30,
-  "lan_ip": "",
-  "exclude_ports": [],
-  "links": []
-}

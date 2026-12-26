@@ -36,17 +36,19 @@ def cache_file():
     return settings.STATE / 'discovered.json'
 
 
-def file_config():
-    """The first readable, valid config file (shipped with the homepage, or a server
-    override), as written; otherwise the defaults."""
-    for path in settings.CONFIG_FILES:
-        try:
-            raw = json.loads(path.read_text(encoding='utf-8-sig'))
-            validate(raw)
-            return raw
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return dict(DEFAULTS)
+def import_legacy():
+    """Carry the settings of an older settings file (/etc/valkyrie-api/local.json) over to the
+    dashboard settings once; after that the file is ignored."""
+    if settings_path().exists():
+        return
+    try:
+        raw = json.loads(settings.LEGACY_CONFIG.read_text(encoding='utf-8-sig'))
+        validate(raw)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return
+    values = {k: raw[k] for k in DEFAULTS if k in raw and raw[k] != DEFAULTS[k]}
+    values['exclude_ports'] = [p for p in values.get('exclude_ports', []) if p not in RESERVED]
+    write_settings({k: v for k, v in values.items() if v not in ([], '')})
 
 
 def settings_path():
@@ -63,11 +65,10 @@ def web_settings():
 
 
 def read_config():
-    base = file_config()
     try:
-        return validate({**base, **web_settings()})
+        return validate({**DEFAULTS, **web_settings()})
     except (ValueError, KeyError, TypeError):
-        return validate(base)  # a broken saved setting never stops discovery
+        return validate(dict(DEFAULTS))  # a broken saved setting never stops discovery
 
 
 RESCAN = threading.Event()  # set after a settings change: scan now instead of waiting
@@ -127,22 +128,23 @@ def save_settings(data):
             raise ValueError('Two links use the same port.')
     if 'vm_sweep' in clean and not isinstance(clean['vm_sweep'], bool):
         raise ValueError('Invalid VM setting.')
-    validate({**file_config(), **web_settings(), **clean})
-    merged = {**web_settings(), **clean}
-    text = json.dumps({'version': 1, 'settings': merged}, sort_keys=True)
+    validate({**DEFAULTS, **web_settings(), **clean})
+    write_settings({**web_settings(), **clean})
+    RESCAN.set()
+
+
+def write_settings(values):
+    text = json.dumps({'version': 1, 'settings': values}, sort_keys=True)
     if len(text) > 200 * 1024:
         raise ValueError('Too many settings.')
     tmp = settings_path().with_suffix('.tmp')
     tmp.write_text(text, encoding='utf-8')
     tmp.replace(settings_path())
-    RESCAN.set()
 
 
 def reset_settings():
     # Written empty, not deleted: the copy on the boot USB is replaced only by a newer file.
-    tmp = settings_path().with_suffix('.tmp')
-    tmp.write_text(json.dumps({'version': 1, 'settings': {}}), encoding='utf-8')
-    tmp.replace(settings_path())
+    write_settings({})
     RESCAN.set()
 
 
@@ -217,14 +219,10 @@ def vm_ports(vms):
     return names
 
 
-def vm_lan_addresses(vms):
-    """LAN IPv4 address -> VM name for running VMs reachable on the LAN by their own address:
-    routed cards, and addresses the guest reports that are not behind NAT or internal-only."""
-    return {ip: name for ip, (name, _) in vm_lan_targets(vms).items()}
-
-
 def vm_lan_targets(vms):
-    """LAN IPv4 address -> (VM name, listening ports from the guest agent or None)."""
+    """LAN IPv4 address -> (VM name, listening ports from the guest agent or None) for running
+    VMs reachable on the LAN by their own address: routed cards, and addresses the guest
+    reports that are not behind NAT or internal-only."""
     found = {}
     for vm in (vms or {}).get('vms', []):
         if vm.get('state') != 'running' or not isinstance(vm.get('name'), str):
@@ -466,6 +464,10 @@ def scan_once(discovered, docker, vms):
 
 def run(stop, inventory, vm_status):
     """Background loop. inventory() and vm_status() return the agent's latest data."""
+    try:
+        import_legacy()
+    except OSError:
+        pass
     discovered = load_cache()
     while not stop.is_set():
         interval = 30

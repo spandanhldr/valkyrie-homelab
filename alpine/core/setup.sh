@@ -138,10 +138,6 @@ install -m 0640 -o root -g valapi "$SRC/backend/backend.py" /etc/valkyrie-api/ba
 for f in "$SRC"/backend/valkyrie_api/*.py; do
     install -m 0640 -o root -g valapi "$f" "/etc/valkyrie-api/valkyrie_api/$(basename "$f")"
 done
-# Optional local overrides of the release config.json (discovery ports, title).
-if [ -f /etc/valkyrie-host/local.json ] && [ ! -e /etc/valkyrie-api/local.json ]; then
-    install -m 0640 -o root -g valapi /etc/valkyrie-host/local.json /etc/valkyrie-api/local.json
-fi
 install -m 0755 "$ROOT/agent.openrc" /etc/init.d/valkyrie-agent
 # The agent's administrator account comes from OpenRC's settings file for the service.
 printf '# Written by alpine/core/setup.sh from %s\nVALKYRIE_ADMIN=%s\n' "$VALKYRIE_CONF" "$ADMIN" > /etc/conf.d/valkyrie-agent

@@ -72,7 +72,7 @@ Expected: `Healthy homepage <fingerprint>` and `Saved on USB <fingerprint>`; `cu
 
 Apps are detected, not configured: start a container that publishes a web port and its card appears within about 30 seconds, with the Compose project as its category and a logo matched from the image name (for example `lscr.io/linuxserver/jellyfin` gets the Jellyfin logo). Logos come from the open-source [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) collection (Apache-2.0); the **server** downloads them from `cdn.jsdelivr.net` and caches them, so your browser never contacts the CDN. Without Internet access, cards show initials.
 
-A found app stays listed while it is stopped (it shows as stopped, under *All*) as long as its container or VM port forward still exists. Once the container is removed, or the project deleted, the card disappears at the next scan. While Docker is not answering, nothing is forgotten. Apps you added yourself in `config.json` (`links`) always stay.
+A found app stays listed while it is stopped (it shows as stopped, under *All*) as long as its container or VM port forward still exists. Once the container is removed, or the project deleted, the card disappears at the next scan. While Docker is not answering, nothing is forgotten. Extra links you added in **Dashboard settings** always stay.
 
 Hover a card (on a phone, tap the ✎ button) to edit:
 
@@ -115,7 +115,7 @@ Everything else is changed on the dashboard: the **⚙** button next to the sear
 
 **Save** checks every value (a port must be 1–65535, every link needs a name, two links cannot share a port) and shows what is wrong without saving anything; the dashboard shows the result of a fresh scan straight away. **Reset to defaults** removes all of these settings (your app card edits stay). The settings are kept by the Backend API in `/var/lib/valkyrie-api/dashboard.json`, copied to `/media/usb/valkyrie-api/` within about 10 seconds, so they survive reboots and homepage updates. Update **Core** and **Homepage** for this.
 
-For administrators only: the same keys can still come from a file (the release's `homepage/config.json`, or a server override `/etc/valkyrie-api/local.json`); a value changed on the dashboard wins over the file. You never need to edit a file for normal use.
+There is no settings file to edit. A settings file from older versions (`/etc/valkyrie-api/local.json`) is carried over into these settings once, the first time the updated API starts, and ignored after that; the homepage release no longer ships a `config.json`.
 
 ## 3. Change the dashboard
 

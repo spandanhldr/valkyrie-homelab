@@ -363,7 +363,7 @@ func TestUSBISOsAndMove(t *testing.T) {
 	if opt == nil || !opt.Available || !opt.ISOOnly || opt.MaxFile != fat32Max {
 		t.Fatalf("usb option: %+v", opt)
 	}
-	if m.StoresAvailable()["usb"] || m.Capabilities().Stores["usb"] {
+	if m.Capabilities().Stores["usb"] {
 		t.Fatal("VMs may not be created on the boot USB")
 	}
 	if _, err := m.ISOPrecheck("usb", "big.iso", 5*gib); err == nil || !strings.Contains(err.Error(), "FAT32") {
