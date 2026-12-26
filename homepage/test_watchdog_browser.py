@@ -30,7 +30,8 @@ window.authFetch=async (path,opts={})=>{
      runs:[{id:7,monitor:'nextcloud-web',branch:'down',started:now()-600,ended:now()-598,status:'failed',
        steps:[{node:'n2',type:'notify',ok:true,port:'next',text:'Notification: Nextcloud web is DOWN'},{node:'n3',type:'restart',ok:false,port:'next',text:'Restart failed: container nextcloud (no such container)'}]}]});}
   if(opts.body)sent.push({path,body:JSON.parse(opts.body)});
-  if(path.endsWith('watchdog/test')){const b=JSON.parse(opts.body);if(b.password!=='admin')return new Response('{"error":"Wrong password."}',{status:403});return ok(b.node?{ok:true,detail:'Notification: test sent'}:{ok:false,detail:'Connection refused',ms:0});}
+  if(path.endsWith('watchdog/test')){const b=JSON.parse(opts.body);if(b.password!=='admin')return new Response('{"error":"Wrong password."}',{status:403});if(b.flow){if(!b.monitor.flow.nodes.length)return new Response('{"error":"The workflow needs exactly one trigger."}',{status:400});const first=b.monitor.flow.edges.find(e=>e.from==='trigger'&&e.port==='down');return ok({ok:true,run:{id:1,monitor:b.monitor.id,branch:'down',manual:true,started:Math.floor(Date.now()/1000),ended:Math.floor(Date.now()/1000),status:'failed',steps:[{node:'trigger',type:'trigger',ok:true,port:'down',text:'Connection refused — the failure output runs'}].concat(first?[{node:first.to,type:'x',ok:false,port:'next',text:'Test step failed here'}]:[])}});}
+  return ok(b.node?{ok:true,detail:'Notification: test sent'}:{ok:false,detail:'Connection refused',ms:0});}
   if(path.endsWith('watchdog/run'))return ok({ok:true,run:9});
   if(path.endsWith('watchdog/save')){const b=JSON.parse(opts.body);if(b.password!=='admin')return new Response('{"error":"Wrong password."}',{status:403});
      const m=item(b.monitor);saved=saved.filter(x=>x.id!==m.id);saved.push(m);return ok({ok:true});}
@@ -190,6 +191,23 @@ class WatchdogBrowserTests(unittest.TestCase):
                 page.get_by_text('Running the failure branch', exact=False).wait_for()
                 self.assertEqual(sent()[-1]['body'], {'id': 'nextcloud-web', 'branch': 'down', 'password': 'admin'})
                 self.assertTrue(any('failure branch' in d for d in dialogs))
+                # Test the whole workflow, also with unsaved changes: the editor's workflow is sent as it is.
+                page.locator('#wfName').fill('Nextcloud web (edited)')
+                page.locator('#wfRunBtn').click()
+                page.locator('#wfRunMenu button[data-test=auto]').click()
+                page.get_by_text('1 step failed', exact=False).wait_for()
+                body = sent()[-1]['body']
+                self.assertEqual((body['flow'], body['monitor']['id'], body['monitor']['name']), ('auto', 'nextcloud-web', 'Nextcloud web (edited)'))
+                self.assertFalse(page.locator('#wfRuns').is_hidden())
+                page.locator('.wf-pill.test').first.wait_for()
+                page.locator('.wf-badge.bad').first.wait_for()  # the failed step is marked on the canvas
+                page.get_by_text('Test step failed here', exact=False).first.wait_for()
+                self.assertTrue(any('whole workflow' in d for d in dialogs))
+                page.locator('#wfRunsClose').click()
+                # Running the saved workflow in the background still asks to save first.
+                page.locator('#wfRunBtn').click()
+                page.locator('#wfRunMenu button[data-branch=up]').click()
+                page.get_by_text('or use “Test”', exact=False).wait_for()
 
                 # Same name again and a name without Latin letters: unique IDs are made up.
                 page.locator('#wfBack').click()

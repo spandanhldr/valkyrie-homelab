@@ -69,6 +69,7 @@ type flowRun struct {
 	log     *RunLog
 	vars    map[string]string
 	limited map[string]bool
+	test    bool // a test of the editor's workflow: waits are skipped, limits not counted
 }
 
 func (m *Manager) step(r *flowRun, n Node, ok bool, port, text string) {
@@ -271,6 +272,11 @@ func (m *Manager) walk(ctx context.Context, r *flowRun, n Node, prevOK bool) {
 		}
 		m.step(r, n, true, "", "Kept stopped while it is down, started when it is up: "+strings.Join(labels, ", "))
 	case "wait":
+		if r.test {
+			m.step(r, n, true, "next", "Skipped in a test (waits "+human(int64(n.Seconds))+" in a real run)")
+			m.follow(ctx, r, n, "next", prevOK)
+			return
+		}
 		if !sleep(ctx, time.Duration(n.Seconds)*unit) {
 			return
 		}
@@ -295,7 +301,9 @@ func (m *Manager) walk(ctx context.Context, r *flowRun, n Node, prevOK bool) {
 		if ok {
 			recent = append(recent, now)
 		}
-		m.limits[key] = recent
+		if !r.test { // a test shows what would happen and uses nothing up
+			m.limits[key] = recent
+		}
 		m.mu.Unlock()
 		if ok {
 			m.step(r, n, true, "ok", fmt.Sprintf("%d of %d in %s", len(recent), n.Count, human(int64(n.Per)*60)))
@@ -319,15 +327,15 @@ func (m *Manager) walk(ctx context.Context, r *flowRun, n Node, prevOK bool) {
 		m.follow(ctx, r, n, port, passed)
 	case "repeat":
 		for i := 0; n.Times == 0 || i < n.Times; i++ {
+			if (r.manual || r.test) && i > 0 { // before waiting for the next round
+				m.step(r, n, true, "", map[bool]string{true: "Tests repeat once", false: "Manual runs repeat once"}[r.test])
+				return
+			}
 			if i > 0 && !sleep(ctx, time.Duration(n.Seconds)*unit) {
 				return
 			}
-			if state, _ := m.stateOf(r.mon.ID); !r.manual && state != r.branch {
+			if state, _ := m.stateOf(r.mon.ID); !r.manual && !r.test && state != r.branch {
 				m.step(r, n, true, "", "Stopped repeating: it is "+state+" now")
-				return
-			}
-			if r.manual && i > 0 {
-				m.step(r, n, true, "", "Manual runs repeat once")
 				return
 			}
 			m.step(r, n, true, "each", fmt.Sprintf("Round %d", i+1))
@@ -339,7 +347,8 @@ func (m *Manager) walk(ctx context.Context, r *flowRun, n Node, prevOK bool) {
 			return
 		}
 		m.step(r, n, ok, "next", text)
-		if ok && n.Type != "notify" { // the bell itself shows notifications
+		if r.test { // shown in the test's result, not the monitor's history
+		} else if ok && n.Type != "notify" { // the bell itself shows notifications
 			m.event(r.mon, "action", text)
 		} else if !ok {
 			m.event(r.mon, "error", text)
@@ -662,6 +671,83 @@ func (m *Manager) TestNode(ctx context.Context, mon Monitor, nodeID string) Test
 	ok, text := m.action(ctx, mon, n, v, branch)
 	return TestResult{OK: ok, Detail: text, MS: float64(time.Since(start).Milliseconds())}
 }
+
+// TestFlow runs the editor's workflow (saved or not) once and waits for it: branch "auto"
+// checks first and follows the outcome, "up" or "down" runs that branch. Actions really
+// run (notifications are sent, apps restarted); waits are skipped and limits not used up.
+// The run is returned, not added to the monitor's history.
+func (m *Manager) TestFlow(ctx context.Context, mon Monitor, branch string) (*RunLog, error) {
+	if branch != "auto" && branch != "up" && branch != "down" {
+		return nil, errors.New("Choose automatic, success or failure.")
+	}
+	if strings.TrimSpace(mon.Name) == "" {
+		mon.Name = "Test monitor"
+	}
+	if mon.ID == "" {
+		mon.ID = "test"
+	}
+	m.mu.Lock() // secrets first: Defaults clears what the page says about them
+	if prev, i := m.find(mon.ID); i >= 0 {
+		if mon.Check.Secret == "" && sameSecretOwner(mon.Check, prev.Check) {
+			mon.Check.Secret = prev.Check.Secret
+		}
+		for j, n := range mon.Flow.Nodes {
+			if p, ok := prev.Flow.node(n.ID); ok && p.Type == n.Type {
+				keepSecrets(&mon.Flow.Nodes[j], p)
+			}
+		}
+	}
+	m.mu.Unlock()
+	mon.Defaults()
+	mon.Check.Mount = false
+	if err := mon.Validate(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, testFlowLimit)
+	defer cancel()
+	lg := &RunLog{ID: time.Now().UnixMilli(), Monitor: mon.ID, Branch: branch, Manual: true, Started: time.Now().Unix(), Status: "running", Steps: []Step{}}
+	detail := ""
+	if branch == "auto" {
+		c, cancelCheck := context.WithTimeout(ctx, time.Duration(mon.Timeout)*time.Second)
+		ms, found, err := m.Probe(c, mon)
+		cancelCheck()
+		branch, detail = "up", found
+		text := fmt.Sprintf("%s (%.0f ms) — the success output runs", found, ms)
+		if err != nil {
+			branch, detail, text = "down", err.Error(), err.Error()+" — the failure output runs"
+		}
+		lg.Branch = branch
+		lg.Steps = append(lg.Steps, Step{Node: TriggerID, Type: "trigger", At: time.Now().Unix(), OK: true, Port: branch, Text: text})
+	} else {
+		lg.Steps = append(lg.Steps, Step{Node: TriggerID, Type: "trigger", At: time.Now().Unix(), OK: true, Port: branch,
+			Text: map[string]string{"up": "Treated as up: the success output runs", "down": "Treated as down: the failure output runs"}[branch]})
+	}
+	r := &flowRun{mon: mon, branch: branch, manual: true, test: true, log: lg, vars: m.vars(mon, branch, 0), limited: map[string]bool{}}
+	if detail != "" {
+		r.vars["detail"] = detail // {{detail}} is what this check found
+	}
+	if len(mon.Flow.next(TriggerID, branch)) == 0 {
+		lg.Steps[0].Text += " (nothing is wired to it)"
+	}
+	for _, n := range mon.Flow.next(TriggerID, branch) {
+		m.walk(ctx, r, n, true)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case ctx.Err() != nil:
+		lg.Status = "cancelled"
+		lg.Steps = append(lg.Steps, Step{At: time.Now().Unix(), Text: "Stopped: a test may take at most " + human(int64(testFlowLimit/time.Second))})
+	case lg.Status == "running":
+		lg.Status = "done"
+	}
+	lg.Ended = time.Now().Unix()
+	log.Printf("watchdog %s: workflow tested from the editor (%s branch, %s)", mon.ID, branch, lg.Status)
+	return lg, nil
+}
+
+// testFlowLimit caps a test of the whole workflow.
+var testFlowLimit = 2 * time.Minute
 
 // firstEdgeInto guesses which branch a node belongs to (for {{state}} in a test).
 func firstEdgeInto(f Flow, from, to string) string {

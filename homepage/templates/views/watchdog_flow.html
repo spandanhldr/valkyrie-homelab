@@ -70,6 +70,8 @@
 .wf-runs .wf-rlist{overflow:auto;padding:6px}
 .wf-run{display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:inherit;border-radius:8px;padding:6px 9px;cursor:pointer;font-size:12.5px}
 .wf-run:hover{background:#172434}.wf-run.on{border-color:var(--accent);background:#14304a}.wf-run small{color:var(--muted)}
+#wfRunMenu .wf-mhead{font-size:11px;color:var(--muted,#9aa9ba);padding:8px 12px 3px;text-transform:uppercase;letter-spacing:.04em}
+.wf-pill.test{color:#e7c36a}
 .wf-pill{display:inline-block;border-radius:20px;font-size:11px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap;text-align:center}
 .wf-pill.up{color:#69d3a0}.wf-pill.down{color:#ff8f7a}.wf-pill.done{color:#69d3a0}.wf-pill.failed{color:#ff8f7a}.wf-pill.cancelled{color:#9aa9ba}.wf-pill.running{color:#8fc8f0}
 .wf-steps{font-size:12px;margin:4px 0 8px 102px;display:grid;gap:3px}.wf-steps div{display:flex;gap:6px}.wf-steps b{flex:none;width:14px}
@@ -125,9 +127,14 @@
   <button type="button" class="wf-btn" id="wfAddMobile" aria-controls="wfPalette" aria-expanded="false">+ Steps</button>
   <button type="button" class="wf-btn icon" id="wfUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button><button type="button" class="wf-btn icon" id="wfRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
   <button type="button" class="wf-btn" id="wfRunsBtn">Runs</button>
-  <div class="wf-menu"><button type="button" class="wf-btn" id="wfRunBtn" aria-haspopup="true">Run now ▾</button><div id="wfRunMenu" hidden>
-   <button type="button" data-branch="down">Run the failure branch<small>As if it just went down</small></button>
-   <button type="button" data-branch="up">Run the success branch<small>As if it just came back up</small></button>
+  <div class="wf-menu"><button type="button" class="wf-btn" id="wfRunBtn" aria-haspopup="true">▶ Test ▾</button><div id="wfRunMenu" hidden>
+   <div class="wf-mhead">Test this workflow now — saved or not</div>
+   <button type="button" data-test="auto">Test the whole workflow<small>Check once, then follow the result</small></button>
+   <button type="button" data-test="down">Test the failure branch<small>As if it just went down</small></button>
+   <button type="button" data-test="up">Test the success branch<small>As if it just came back up</small></button>
+   <div class="wf-mhead">Run the saved workflow, in the background</div>
+   <button type="button" data-branch="down">Run the failure branch<small>Waits really wait; shown under Runs</small></button>
+   <button type="button" data-branch="up">Run the success branch<small>Waits really wait; shown under Runs</small></button>
   </div></div>
   <button type="button" class="wf-btn primary" id="wfSave">Save</button>
  </div>
@@ -655,22 +662,37 @@ $('wfName').oninput=()=>{mon.name=$('wfName').value;$('wfName').classList.remove
 $('wfGroup').oninput=()=>{mon.group=$('wfGroup').value;touch();};
 $('wfRunBtn').onclick=ev=>{ev.stopPropagation();$('wfRunMenu').hidden=!$('wfRunMenu').hidden;};
 document.addEventListener('click',()=>{$('wfRunMenu').hidden=true;});
-for(const b of $('wfRunMenu').querySelectorAll('button'))b.onclick=async()=>{$('wfRunMenu').hidden=true;
- if(isNew||dirty){msg('Save first: runs use the saved workflow.','bad');return;}
+for(const b of $('wfRunMenu').querySelectorAll('button[data-test]'))b.onclick=()=>{$('wfRunMenu').hidden=true;testFlow(b.dataset.test);};
+// Testing runs the editor's workflow as it is now (saved or not) once and shows every step.
+let tests=[];
+async function testFlow(how){
+ const what={auto:'the whole workflow (check first)',down:'the failure branch',up:'the success branch'}[how];
+ if(!confirm('Test '+what+' now? Its steps really happen (messages are sent, apps restarted or stopped). Waits are skipped and limits are not used up.'))return;
+ const body=monitorBody();if(!isNew&&orig)body.id=orig.id; // the saved passwords and addresses are used when left blank
+ $('wfRunBtn').disabled=true;msg('Testing '+what+'…','');
+ try{const r=await withPw(p=>api('watchdog/test',{monitor:body,flow:how,password:p}));if(!r)return;
+  const run={...r.run,id:'t'+Date.now(),test:true};tests=[run,...tests].slice(0,10);overlay=run;showRuns(true);
+  const failed=(run.steps||[]).filter(s=>!s.ok).length;
+  msg(run.status==='cancelled'?'The test was stopped: it took too long.':failed?failed+' step'+(failed>1?'s':'')+' failed — see the red marks.':'Test finished: '+((run.steps||[]).length-1)+' step'+((run.steps||[]).length===2?'':'s')+' ran.',failed||run.status==='cancelled'?'bad':'good');}
+ catch(e){msg(e.message,'bad');}finally{$('wfRunBtn').disabled=false;}
+}
+for(const b of $('wfRunMenu').querySelectorAll('button[data-branch]'))b.onclick=async()=>{$('wfRunMenu').hidden=true;
+ if(isNew||dirty){msg('Save first to run it in the background — or use “Test”, which works before saving.','bad');return;}
  const label=b.dataset.branch==='down'?'failure':'success';
  if(!confirm('Run the '+label+' branch now? Its steps really happen (messages, restarts, stops…).'))return;
  try{const r=await withPw(p=>api('watchdog/run',{id:mon.id,branch:b.dataset.branch,password:p}));if(!r)return;msg('Running the '+label+' branch…','good');showRuns(true);setTimeout(()=>loadRuns(true),1500);}catch(e){msg(e.message,'bad');}};
 // ---------------------------------------------------------------- runs ---
 let runs=[];
 async function loadRuns(pickFirst){
- if(isNew){$('wfRList').replaceChildren(el('div','wf-help','Save the monitor to see its runs.'));return;}
+ if(isNew){runs=[];drawRuns();return;}
  try{const h=await api('watchdog/history?id='+encodeURIComponent(mon.id)+'&range=24h');runs=h.runs||[];drawRuns(pickFirst);}catch(e){$('wfRList').replaceChildren(el('div','wf-help',e.message));}
 }
 function drawRuns(pickFirst){
- const list=$('wfRList');list.replaceChildren();if(!runs.length){list.append(el('div','wf-help','No runs yet. A branch runs when the monitor goes down or comes back up, or with “Run now”.'));return;}
+ const list=$('wfRList');list.replaceChildren();const all=[...tests,...runs];
+ if(!all.length){list.append(el('div','wf-help',isNew?'Nothing yet. Use “Test” to try the workflow before saving.':'No runs yet. A branch runs when the monitor goes down or comes back up, or with “Test”.'));return;}
  if(pickFirst&&runs[0])overlay=runs[0];
- for(const r of runs){const b=el('button','wf-run'+(overlay&&overlay.id===r.id?' on':''));b.type='button';const left=el('span');left.append(el('span','wf-pill '+r.branch,r.branch==='down'?'On failure':'On success'));
-  const mid=el('span','',when(r.started)+(r.manual?' · run by hand':''));mid.append(el('small','',' · '+r.steps?.length+' step'+(r.steps?.length===1?'':'s')+(r.ended?'':' · running')));
+ for(const r of all){const b=el('button','wf-run'+(overlay&&overlay.id===r.id?' on':''));b.type='button';const left=el('span');left.append(el('span','wf-pill '+r.branch,r.branch==='down'?'On failure':'On success'));
+  const mid=el('span','',when(r.started)+(r.test?'':r.manual?' · run by hand':''));if(r.test)mid.prepend(el('span','wf-pill test','Test'),' ');mid.append(el('small','',' · '+r.steps?.length+' step'+(r.steps?.length===1?'':'s')+(r.ended?'':' · running')));
   b.append(left,mid,el('span','wf-pill '+r.status,r.status));b.onclick=()=>{overlay=overlay&&overlay.id===r.id?null:r;drawRuns();render();};list.append(b);
   if(overlay&&overlay.id===r.id){const st=el('div','wf-steps');for(const s of r.steps||[]){const row=el('div');const n=nodeById(s.node);const name=n?title(n):s.type,text=/^[^:]{1,30}: /.test(s.text)?s.text:name+': '+s.text;const amber=s.type==='check'&&s.port==='failed';row.append(el('b',amber?'wd-pending':s.ok?'wd-up':'wd-down',amber||!s.ok?'✗':'✓'),el('span','',text));st.append(row);}list.append(st);}}
  render();
@@ -686,7 +708,7 @@ function close(){
 }
 $('wfBack').onclick=close;
 async function open(m,opts={}){
- orig=m||null;onSaved=opts.onSaved||null;takenIds=new Set(opts.ids||[]);isNew=!m||!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
+ orig=m||null;onSaved=opts.onSaved||null;tests=[];takenIds=new Set(opts.ids||[]);isNew=!m||!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
  mon={id:isNew?'':m.id,name:m?(opts.duplicate?m.name+' (copy)':m.name):'',group:m?.group||'',enabled:m?m.enabled:true,interval:m?.interval||60,timeout:m?.timeout||10,fail_after:m?.fail_after||2,recover_after:m?.recover_after||1,check:structuredClone(m?.check||{kind:''})};mon._secretSig=m?.has_secret&&!opts.duplicate?secretSig(mon.check):null;
  if(opts.duplicate){mon.id='';}
  for(const [k,v] of Object.entries(CHECK_DEFAULTS[mon.check.kind]||{}))if(mon.check[k]===undefined)mon.check[k]=structuredClone(v);

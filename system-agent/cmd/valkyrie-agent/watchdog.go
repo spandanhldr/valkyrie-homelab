@@ -281,9 +281,19 @@ func (a *Agent) WatchdogRoutes(s *rpc.Server) {
 		var b struct {
 			Monitor  watchdog.Monitor `json:"monitor"`
 			Node     string           `json:"node"`
+			Flow     string           `json:"flow"` // test the whole workflow: auto, up or down
 			Password string           `json:"password"`
 		}
 		if !a.checked(w, r, 262144, &b, &b.Password) {
+			return
+		}
+		if b.Flow != "" {
+			lg, err := a.Watchdog.TestFlow(r.Context(), b.Monitor, b.Flow)
+			if err != nil {
+				rpc.JSON(w, 400, rpc.Error(err.Error()))
+				return
+			}
+			rpc.JSON(w, 200, map[string]any{"ok": true, "run": lg})
 			return
 		}
 		if b.Node != "" {

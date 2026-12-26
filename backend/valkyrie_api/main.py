@@ -1141,15 +1141,17 @@ async def watchdog_save(request: Request):
 
 @app.post("/v1/watchdog/test")
 async def watchdog_test(request: Request):
-    """Runs a check once, or one action node of the editor's workflow (node: its ID)."""
+    """Runs a check once, one action node of the editor's workflow (node: its ID), or the whole
+    workflow once (flow: auto = check first, up or down = that branch) and returns its run."""
     try:
         data = await read_json(request, 262144)
     except ValueError as exc:
         return fail(400, str(exc))
-    node = data.get("node", "")
-    if not isinstance(data.get("monitor"), dict) or not isinstance(node, str) or len(node) > 24 or not isinstance(data.get("password"), str) or not data["password"]:
+    node, flow = data.get("node", ""), data.get("flow", "")
+    if not isinstance(data.get("monitor"), dict) or not isinstance(node, str) or len(node) > 24 or flow not in ("", "auto", "up", "down") \
+            or not isinstance(data.get("password"), str) or not data["password"]:
         return fail(400, "Enter a monitor and your administrator password.")
-    body = {"monitor": data["monitor"], "node": node, "password": data["password"]}
+    body = {"monitor": data["monitor"], "node": node, "password": data["password"], **({"flow": flow} if flow else {})}
     return await asyncio.to_thread(agent.require, "POST", "/v1/watchdog/test", body, timeout=660)
 
 
