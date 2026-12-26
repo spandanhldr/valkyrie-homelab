@@ -325,6 +325,7 @@ function powerButtons(v,box,withManage){
   btn('Force off','stop',async()=>{if(confirm('Force '+v.name+' off like pulling the plug?'))await api('POST',`vms/${v.name}/stop`);},'danger');}
  if(withManage){const b=el('button');b.innerHTML=svg('gear')+'Manage';b.onclick=()=>openDetail(v.name,'summary');box.append(b);}
 }
+const MEMHINT='Memory the VM process holds on the server. Windows touches all its memory at boot, so this stays near the full size. For the memory in use inside the guest, install the VirtIO Balloon driver and service (virtio-win guest tools) in Windows; Linux has it built in.';
 function card(v){
  const on=isOn(v),c=el('article','vm '+(on?'running':''));
  const top=el('div','vm-top'),ic=el('div','vm-icon');ic.innerHTML=svg('screen');
@@ -332,8 +333,9 @@ function card(v){
  const s=el('span','state');s.append(el('i'),v.state);top.append(ic,t,s);c.append(top);
  if(v.description)c.append(el('div','vm-sub',v.description));
  if(on){const m=el('div','meters');
-  for(const [label,val,pct] of [['CPU',v.cpu==null?'—':v.cpu+'%',v.cpu||0],['Memory',bytes(v.rss),v.rss?Math.min(100,v.rss/(v.memory*1048576)*100):0]]){
-   const d=el('div','meter'),h=el('span');h.append(label,el('b',null,val));const b=el('div','bar'),i=el('i');i.style.width=pct+'%';b.append(i);d.append(h,b);m.append(d);}
+  const g=v.guest_mem!=null,mem=g?v.guest_mem:v.rss;
+  for(const [label,val,pct,tip] of [['CPU',v.cpu==null?'—':v.cpu+'%',v.cpu||0,''],[g?'Memory in use':'Memory on host',bytes(mem)+' / '+bytes(v.memory*1048576),mem?Math.min(100,mem/(v.memory*1048576)*100):0,g?'Memory in use inside the guest (caches count as free).':MEMHINT]]){
+   const d=el('div','meter'),h=el('span');if(tip)d.title=tip;h.append(label,el('b',null,val));const b=el('div','bar'),i=el('i');i.style.width=pct+'%';b.append(i);d.append(h,b);m.append(d);}
   c.append(m);}
  const tags=el('div','tags');
  if(on)tags.append(el('span','tag '+v.accel,v.accel==='kvm'?'KVM':'Emulated (slow)'));
@@ -405,7 +407,7 @@ async function summaryTab(body){
  const v=vmOf(current);if(!v){body.replaceChildren(el('p','err','This VM no longer exists.'));return;}
  const kv=el('div','kv');const add=(k,val)=>{const d=el('div');d.append(el('span',null,k),el('b',null,val));kv.append(d);};
  add('State',v.state+(v.accel?' · '+(v.accel==='kvm'?'KVM':'emulated'):''));add('Storage',storeLabel(v.storage));
- add('Processor',v.cpus+' vCPU');add('Memory',bytes(v.memory*1048576)+(v.rss?' · '+bytes(v.rss)+' used':''));
+ add('Processor',v.cpus+' vCPU');add('Memory',bytes(v.memory*1048576)+(v.guest_mem!=null?' · '+bytes(v.guest_mem)+' in use in the guest':'')+(v.rss?' · '+bytes(v.rss)+' held on the server':''));
  add('Disks',v.disk_gb+' GiB · '+bytes(v.disk_used)+' on disk');add('Firmware',v.firmware==='uefi'?'UEFI'+(v.secure_boot?' · Secure Boot':''):'BIOS');
  add('TPM',v.tpm?'2.0 (state kept with the VM)':'none');add('Addresses',(v.ips||[]).join(', ')||'—');
  add('Network',(v.nics||[]).map(n=>n.mode+(n.ip?' '+n.ip:'')).join(' · ')||'none');add('Firewall',v.firewall?'on':'off');

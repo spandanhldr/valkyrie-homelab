@@ -168,13 +168,20 @@ For Windows 10 or older Windows versions, adjust resources, firmware, Secure Boo
 
 Switching the Windows disk from SATA to VirtIO later needs the virtio-win drivers installed inside Windows first.
 
+**Memory shown for a VM.** Without help from the guest, Valkyrie can only show *Memory on host*: what the VM's QEMU process holds on the server. Windows writes to all of its memory while booting, so this stays at the full size (for example 8.0 GB of 8 GB) even when Windows itself uses much less. To show *Memory in use* inside the guest:
+
+- **Windows:** run the *virtio-win-guest-tools* installer from the [virtio-win ISO](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) (it installs the *VirtIO Balloon* driver and the *Balloon Service*; the QEMU guest agent alone does not report memory). In Windows, check: Device Manager → System devices → *VirtIO Balloon Driver*, and `Get-Service BalloonService` in PowerShell shows *Running*.
+- **Linux:** built in (`virtio_balloon` module).
+
+Valkyrie switches the statistics on for running VMs by itself (new VMs have them in their definition); after installing the driver the card changes from *Memory on host* to *Memory in use* within about two minutes. Guest memory counts caches as free, like Task Manager's *In use*. Update **Core** and **Homepage** for this.
+
 ## The Manage page
 
 **Manage** on a VM's card opens its page. Read the explanatory note above the Firewall, Snapshots and XML panels before making changes: it explains when rules take effect, whether the VM must be stopped, and why saving XML requires a password. The power buttons are at the top right: **Start**, **Console**, **Pause**/**Resume**, **Shut down** (ACPI power button), **Reboot**, **Force off** (pull the plug).
 
 | Tab | What it does |
 | --- | --- |
-| **Summary** | State, storage, CPU and memory use, disks, addresses (from DHCP leases and, with the guest agent, from the guest), firewall, snapshots. **Clone** and **Delete** |
+| **Summary** | State, storage, CPU and memory use, disks, addresses (from DHCP leases and, with the guest agent, from the guest: IPv4 first, then up to three global IPv6 addresses; link-local and loopback are left out), firewall, snapshots. **Clone** and **Delete** |
 | **Hardware** | Everything about the virtual machine; see [Hardware](#hardware) |
 | **Firewall** | Rules per VM, applied at once; see [Firewall](#firewall) |
 | **Snapshots** | Take, revert and delete; see [Snapshots](#snapshots) |

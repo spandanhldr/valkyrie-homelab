@@ -687,7 +687,7 @@ func skeleton(name string, kvm bool) *Node {
 		El("on_poweroff").WithText("destroy"), El("on_reboot").WithText("restart"), El("on_crash").WithText("destroy"),
 		El("pm").With(El("suspend-to-mem", "enabled", "no"), El("suspend-to-disk", "enabled", "no")),
 		El("devices").With(
-			El("memballoon", "model", "virtio"),
+			El("memballoon", "model", "virtio").With(El("stats", "period", "5")),
 			El("rng", "model", "virtio").With(El("backend", "model", "random").WithText("/dev/urandom")),
 		),
 	)

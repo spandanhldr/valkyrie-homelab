@@ -27,7 +27,8 @@ type Manager struct {
 	pending map[string]bool       // configuration changed while running: applies after a restart
 	cpu     map[string][3]float64 // last sample: time, cpu ns, percent (-1 = unknown)
 	stop    bool
-	busy    map[string]string // long operation per VM (clone, snapshot…)
+	busy    map[string]string    // long operation per VM (clone, snapshot…)
+	balloon map[string]time.Time // when memory statistics were last switched on per VM
 	job     Job
 	moves   map[string]*isoMove // ISO id → move in progress
 
@@ -1115,8 +1116,9 @@ type VM struct {
 	Started     *float64 `json:"started,omitempty"`
 	Accel       string   `json:"accel,omitempty"`
 	CPU         *float64 `json:"cpu"`
-	RSS         *int64   `json:"rss"`
-	IPs         []string `json:"ips"`
+	RSS         *int64   `json:"rss"`       // host memory the VM process holds (Windows touches all of it at boot)
+	GuestMem    *int64   `json:"guest_mem"` // memory in use inside the guest (virtio balloon statistics), when the guest reports it
+	IPs         []string `json:"ips"`       // IPv4 first, then global IPv6`
 }
 
 type NetView struct {
@@ -1130,6 +1132,22 @@ type domStat struct {
 	cpuNS float64
 	rss   int64
 	vcpus int
+	// virtio balloon statistics from the guest (KiB; 0 = not reported)
+	available, usable, unused int64
+}
+
+// guestUsed is the memory in use inside the guest: total minus what it could use without
+// swapping (Linux "usable", counting caches as free), or minus completely unused memory.
+func (s *domStat) guestUsed() int64 {
+	switch {
+	case s.available <= 0:
+		return 0
+	case s.usable > 0 && s.usable <= s.available:
+		return (s.available - s.usable) * 1024
+	case s.unused > 0 && s.unused <= s.available:
+		return (s.available - s.unused) * 1024
+	}
+	return 0
 }
 
 // stats reads state, CPU time and memory of every running domain in one call.
@@ -1159,6 +1177,12 @@ func stats() map[string]*domStat {
 			cur.cpuNS = f
 		case "balloon.rss":
 			cur.rss = int64(f) * 1024
+		case "balloon.available":
+			cur.available = int64(f)
+		case "balloon.usable":
+			cur.usable = int64(f)
+		case "balloon.unused":
+			cur.unused = int64(f)
 		case "vcpu.current":
 			cur.vcpus = int(f)
 		}
@@ -1242,8 +1266,13 @@ func (m *Manager) List() []VM {
 			if rss > 0 {
 				v.RSS = &rss
 			}
+			if g := s.guestUsed(); g > 0 {
+				v.GuestMem = &g
+			} else {
+				m.balloonStats(name)
+			}
 			v.CPU = m.cpuPercent(name, s.cpuNS, max(1, s.vcpus))
-			v.IPs = append(v.IPs, m.guestIPs(name)...)
+			v.IPs = append(v.IPs, m.guestIPs(name, v.IPs)...)
 		}
 		out = append(out, v)
 	}
@@ -1272,30 +1301,71 @@ func (m *Manager) cpuPercent(name string, ns float64, vcpus int) *float64 {
 	return &v
 }
 
-// guestIPs asks the DHCP leases of Valkyrie's networks and, with the guest agent, the guest.
-func (m *Manager) guestIPs(name string) []string {
-	ips := []string{}
+// guestIPs asks the DHCP leases of Valkyrie's networks and, with the guest agent, the
+// guest itself: IPv4 addresses first, then global IPv6 (no link-local or loopback).
+func (m *Manager) guestIPs(name string, known []string) []string {
+	var v4, v6 []string
 	seen := map[string]bool{}
+	for _, ip := range known {
+		seen[ip] = true
+	}
 	for _, src := range []string{"lease", "agent"} {
 		out, err := virshT(5*time.Second, "domifaddr", name, "--source", src)
 		if err != nil {
 			continue
 		}
-		for _, line := range strings.Split(out, "\n") {
-			f := strings.Fields(line)
-			if len(f) >= 4 && f[2] == "ipv4" {
-				ip, _, _ := strings.Cut(f[3], "/")
-				if !seen[ip] && !strings.HasPrefix(ip, "127.") {
-					seen[ip] = true
-					ips = append(ips, ip)
-				}
+		for _, ip := range parseIfAddr(out) {
+			if seen[ip.String()] {
+				continue
+			}
+			seen[ip.String()] = true
+			if ip.To4() != nil {
+				v4 = append(v4, ip.String())
+			} else if len(v6) < 3 { // Windows also lists temporary privacy addresses
+				v6 = append(v6, ip.String())
 			}
 		}
-		if len(ips) > 0 {
+	}
+	return append(v4, v6...)
+}
+
+// parseIfAddr reads "virsh domifaddr" output. Interface names can contain spaces
+// ("Loopback Pseudo-Interface 1"), so the address follows the ipv4/ipv6 column.
+func parseIfAddr(out string) []net.IP {
+	var ips []net.IP
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		for i := 0; i+1 < len(f); i++ {
+			if f[i] != "ipv4" && f[i] != "ipv6" {
+				continue
+			}
+			addr, _, _ := strings.Cut(f[i+1], "/")
+			ip := net.ParseIP(addr)
+			if ip != nil && ip.IsGlobalUnicast() && !ip.IsLoopback() {
+				ips = append(ips, ip)
+			}
 			break
 		}
 	}
 	return ips
+}
+
+// balloonStats asks QEMU to collect the guest's memory statistics every 5 seconds (it
+// is off by default). The guest needs the virtio balloon driver: built into Linux; on
+// Windows the "Balloon" driver and service from the virtio-win guest tools.
+func (m *Manager) balloonStats(name string) {
+	m.mu.Lock()
+	if m.balloon == nil {
+		m.balloon = map[string]time.Time{}
+	}
+	last := m.balloon[name]
+	if time.Since(last) < 2*time.Minute {
+		m.mu.Unlock()
+		return
+	}
+	m.balloon[name] = time.Now()
+	m.mu.Unlock()
+	virshT(5*time.Second, "dommemstat", name, "--period", "5", "--live")
 }
 
 // ------------------------------------------------------- boot and shutdown ---
