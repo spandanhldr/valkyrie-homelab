@@ -1,27 +1,7 @@
 {
   "title": "Valkyrie",
-  "dashboard_port": 80,
   "scan_interval_seconds": 30,
   "lan_ip": "",
-  "exclude_ports": [
-    22,
-    135,
-    139,
-    443,
-    445,
-    2375,
-    2376,
-    3389,
-    5357,
-    5358,
-    5432,
-    6379,
-    7077,
-    9092,
-    9093,
-    9444,
-    9445,
-    29092
-  ],
+  "exclude_ports": [],
   "links": []
 }

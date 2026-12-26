@@ -21,7 +21,7 @@ type File struct {
 	Kind  byte // '{' object or '[' array
 }
 
-var Files = []File{{"apps.json", 5 << 20, '{'}, {"discovered.json", 1 << 20, '['}}
+var Files = []File{{"apps.json", 5 << 20, '{'}, {"discovered.json", 1 << 20, '['}, {"dashboard.json", 256 << 10, '{'}}
 
 type Store struct {
 	Dir    string   // RAM folder owned by the backend

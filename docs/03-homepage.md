@@ -85,29 +85,37 @@ Hover a card (on a phone, tap the ✎ button) to edit:
 
 **Reset to detected** removes all your changes for that card. Edits are kept by the Backend API in `/var/lib/valkyrie-api/apps.json`; the agent copies them to `/media/usb/valkyrie-api/` within about 10 seconds, so they survive reboots and homepage updates. Cards are keyed by container name (`c:jellyfin`), VM name or port, so recreating a container with the same name keeps its customization. Edits need the signed-in session; uploaded images are checked for type and size and shown only as `<img>` data URLs.
 
-### Other settings in config.json
+### How apps are found (no port lists)
 
-[homepage/config.json](../homepage/config.json) holds the title, scan interval, LAN IP selection and `exclude_ports` (the `dashboard_port` key is ignored). To never show a port, add it to `exclude_ports`; to hide a card while keeping it discoverable, use **Hide this app**. The `links` list can add a fixed link (`{"name": "Router", "port": 8081, "scheme": "http", "category": "Network"}`) for a service that does not answer discovery probes. Apps inside VMs are found too, without a list of port numbers. For a running VM with its own LAN address (a **Routed LAN IP** card, or a **Bridge** card whose address the guest agent reports):
+Nothing is configured by port number. Every scan (every 30 seconds by default):
 
-1. **Which ports listen:** the system agent asks the guest through the QEMU guest agent (it runs one fixed, read-only command: `netstat -an` on Windows, reading `/proc/net/tcp` on Linux; listening ports only, sockets bound to loopback left out). Refreshed every minute. Without a guest agent — or when the guest agent does not allow running commands (some Linux distributions block `guest-exec`) — the API sweeps all 65535 TCP ports of the VM's address instead, slowly in the background (once at first, then every 30 minutes; a few minutes for a Windows VM whose firewall drops closed ports). Set `"vm_sweep": false` in `config.json` to turn the sweep off.
+- **On this server:** every listening TCP port (from the kernel's socket list) and every port a container publishes is asked for its start page (`GET /`, HTTP then HTTPS, redirects not followed). An answer below 400, or 401/403 (a sign-in page), makes it an app. Services that only speak HTTP to programs answer 404 or another error on `/` (Docker's API, device and printer services, many APIs) and are left out, and services that do not speak HTTP at all (SSH, Samba, databases) never answer. Valkyrie's own ports (the dashboard and its services: 80, 443, 9444–9447) are never shown.
+- **Inside VMs:** Apps inside VMs are found too, without a list of port numbers. For a running VM with its own LAN address (a **Routed LAN IP** card, or a **Bridge** card whose address the guest agent reports):
+
+1. **Which ports listen:** the system agent asks the guest through the QEMU guest agent (it runs one fixed, read-only command: `netstat -an` on Windows, reading `/proc/net/tcp` on Linux; listening ports only, sockets bound to loopback left out). Refreshed every minute. Without a guest agent — or when the guest agent does not allow running commands (some Linux distributions block `guest-exec`) — the API sweeps all 65535 TCP ports of the VM's address instead, slowly in the background (once at first, then every 30 minutes; a few minutes for a Windows VM whose firewall drops closed ports). Turn the sweep off in **Dashboard settings** (below).
 2. **Which are web apps:** each listening port is asked for its start page (`GET /`, redirects not followed, HTTP and HTTPS). An answer below 400, or 401/403 (a sign-in page), is an app; 404 and other errors are services that only speak HTTP to programs (for example Windows remote management on 5985), and file sharing or remote desktop do not answer HTTP at all. Ports that are not apps are asked again after 10 minutes.
 3. **The card:** one per app, named from the page title (for example *qBittorrent WebUI*; *win-server · port 8080* when the page has none), with the logo guessed from that name, opening at the VM's address (`http://192.168.1.100:8080/`). Rename it or change its logo with the pencil like any app.
 
 Apps of a stopped VM show *not running*; they are forgotten when the VM no longer has that address. NAT VMs show their port forwards instead (their internal 10.73.x addresses are not reachable from your network). Only addresses from Valkyrie's own VM list are probed — never an address from a request. Update **Core** and **Homepage** for this.
 
-A server-specific override replaces the whole file from the release. **On the server**:
+To hide one card but keep it discoverable, use **Hide this app** on the card.
 
-```sh
-doas cp /run/valkyrie-home/app/config.json /etc/valkyrie-api/local.json
-doas vi /etc/valkyrie-api/local.json
-doas chown root:valapi /etc/valkyrie-api/local.json
-doas chmod 640 /etc/valkyrie-api/local.json
-doas lbu include /etc/valkyrie-api/local.json
-doas lbu commit
-doas rc-service valkyrie-api restart
-```
+### Dashboard settings
 
-Invalid JSON is ignored and the release's `config.json` is used. To return to the release's file, remove the file, run `doas lbu include -r /etc/valkyrie-api/local.json`, `doas lbu commit` and restart `valkyrie-api`.
+Everything else is changed on the dashboard: the **⚙** button next to the search box in **Apps** (it shows when you opened the dashboard through `https://valkyrie.local/`).
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Title | The name in the browser tab and header | Valkyrie |
+| Look for apps every | Seconds between scans (10–3600) | 30 |
+| Look for apps on | **Automatic** looks at every address of the server; choose one (for example Ethernet when the server also has Wi-Fi) to show only apps reachable on it | Automatic |
+| Never show these ports | Ports you never want as cards, separated by commas | none |
+| Look for apps in VMs without a guest agent | The slow background sweep described above | on |
+| Extra links | A card for a service on this server that cannot be found by itself: name, port, HTTP/HTTPS, category | none |
+
+**Save** checks every value (a port must be 1–65535, every link needs a name, two links cannot share a port) and shows what is wrong without saving anything; the dashboard shows the result of a fresh scan straight away. **Reset to defaults** removes all of these settings (your app card edits stay). The settings are kept by the Backend API in `/var/lib/valkyrie-api/dashboard.json`, copied to `/media/usb/valkyrie-api/` within about 10 seconds, so they survive reboots and homepage updates. Update **Core** and **Homepage** for this.
+
+For administrators only: the same keys can still come from a file (the release's `homepage/config.json`, or a server override `/etc/valkyrie-api/local.json`); a value changed on the dashboard wins over the file. You never need to edit a file for normal use.
 
 ## 3. Change the dashboard
 

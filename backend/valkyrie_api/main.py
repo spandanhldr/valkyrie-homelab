@@ -207,6 +207,30 @@ async def edit_app(request: Request):
     return {"ok": True}
 
 
+# ------------------------------------------------------ dashboard settings ---
+@app.get("/v1/settings/dashboard")
+def dashboard_settings():
+    return discovery.public_settings()
+
+
+@app.post("/v1/settings/dashboard")
+async def save_dashboard_settings(request: Request):
+    """Settings from Apps → Settings. Stored in the API's state (kept on the boot USB)."""
+    try:
+        data = await read_json(request, 256 * 1024)
+        if data.get("reset") is True:
+            await asyncio.to_thread(discovery.reset_settings)
+        else:
+            await asyncio.to_thread(discovery.save_settings, data.get("settings"))
+    except (ValueError, TypeError, AttributeError) as exc:
+        return fail(400, str(exc) or "Invalid settings.")
+    except OSError:
+        return fail(500, "Could not save the settings.")
+    # Answer once a scan that started after the change has finished, so the dashboard shows it.
+    await asyncio.to_thread(discovery.wait_for_scan, discovery.SCAN_STARTED[0])
+    return {"ok": True, "settings": discovery.public_settings()}
+
+
 # ------------------------------------------------------------ containers ---
 import re as _re
 CONTAINER_NAME = _re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")

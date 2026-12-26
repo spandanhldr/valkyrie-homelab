@@ -42,6 +42,23 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/openapi.json').status_code, 404)
             self.assertEqual(c.get('/v1/overview').headers['cache-control'], 'no-store')
 
+    def test_dashboard_settings_routes(self):
+        import tempfile
+        from pathlib import Path
+        from valkyrie_api import settings
+        a, b = self.client({('GET', '/v1/health'): (200, {'ok': True})})
+        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), patch.object(settings, 'CONFIG_FILES', []), \
+                patch.object(discovery, 'wait_for_scan') as waited, a, b, TestClient(main.app) as c:
+            self.assertEqual(c.get('/v1/settings/dashboard').json()['title'], 'Valkyrie')
+            r = c.post('/v1/settings/dashboard', json={'settings': {'title': 'Lab', 'vm_sweep': False}})
+            self.assertEqual((r.status_code, r.json()['settings']['title'], r.json()['settings']['vm_sweep']), (200, 'Lab', False))
+            self.assertTrue(waited.called)  # answers after a fresh scan
+            for bad in ({'settings': {'scan_interval_seconds': 1}}, {'settings': 'x'}, {}, {'reset': 'yes'}):
+                r = c.post('/v1/settings/dashboard', json=bad)
+                self.assertEqual(r.status_code, 400, bad)
+                self.assertTrue(r.json()['error'])
+            self.assertEqual(c.post('/v1/settings/dashboard', json={'reset': True}).json()['settings']['title'], 'Valkyrie')
+
     def test_watchdog_routes(self):
         sent = []
         def record(body, raw):

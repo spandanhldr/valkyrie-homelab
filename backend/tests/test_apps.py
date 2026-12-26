@@ -1,6 +1,7 @@
 import base64
 import json
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -172,7 +173,9 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(discovery.vm_lan_targets(pending), {'192.168.1.100': ('win-server', [])})  # no sweep while the guest is asked
         asked = []
 
-        def web_page(ip, port, scheme):
+        def web_page(ip, port, scheme, timeout=1.5):
+            if ip == '127.0.0.1':  # the server's own (Docker) ports
+                return False, ''
             asked.append((ip, port))
             return (True, 'qBittorrent WebUI') if (port, scheme) == (8080, 'http') else (False, '')
         discovery.NOT_WEB.clear()
@@ -225,10 +228,125 @@ class DiscoveryTests(unittest.TestCase):
         self.assertNotIn('192.168.1.121', discovery.SWEEPS)
         with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
              patch.object(settings, 'CONFIG_FILES', []), patch.object(discovery, 'listeners', return_value={}), \
-             patch.object(discovery, 'web_page', side_effect=lambda ip, p, s: (p == 5000 and s == 'https', 'Synology')):
+             patch.object(discovery, 'web_page', side_effect=lambda ip, p, s, timeout=1.5: (p == 5000 and s == 'https', 'Synology')):
             found, _ = discovery.scan_once({}, DOCKER, vms)
         self.assertEqual(found['192.168.1.120:5000']['scheme'], 'https')
 
+
+class WebPageTests(unittest.TestCase):
+    """Without port lists: a port is an app when its start page is a page (real sockets)."""
+
+    def test_only_pages_count(self):
+        import http.server
+        codes = {}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                code = codes[self.server.server_port]
+                self.send_response(code)
+                if code == 302:
+                    self.send_header('Location', '/web/')
+                self.end_headers()
+                if code == 200:
+                    self.wfile.write(b'<html><head><title> My  App </title></head></html>')
+
+            def log_message(self, *a):
+                pass
+        servers = []
+        for code in (200, 302, 401, 404, 400, 500):
+            srv = http.server.HTTPServer(('127.0.0.1', 0), H)
+            codes[srv.server_port] = code
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            servers.append(srv)
+        try:
+            got = {codes[srv.server_port]: discovery.web_page('127.0.0.1', srv.server_port, 'http') for srv in servers}
+            self.assertEqual(got, {200: (True, 'My App'), 302: (True, ''), 401: (True, ''), 404: (False, ''), 400: (False, ''), 500: (False, '')})
+            self.assertEqual(discovery.detect(servers[0].server_port, ['127.0.0.1'], {}), 'http')
+            self.assertIsNone(discovery.detect(servers[3].server_port, ['127.0.0.1'], {}))  # like Docker's API: not an app
+        finally:
+            for srv in servers:
+                srv.shutdown()
+        closed = socket_port()
+        self.assertEqual(discovery.web_page('127.0.0.1', closed, 'http'), (False, ''))
+        self.assertIsNone(discovery.detect(closed, ['127.0.0.1'], {}))
+
+
+def socket_port():
+    import socket
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+class DashboardSettingsTests(unittest.TestCase):
+    """Apps → Settings: everything config.json held, changed from the dashboard."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.patches = [patch.object(settings, 'STATE', Path(self.tmp.name)), patch.object(settings, 'CONFIG_FILES', []),
+                        patch.object(discovery, 'local_ipv4s', return_value={'192.168.1.10', '10.0.0.5'})]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def test_save_reload_and_reset(self):
+        self.assertEqual(discovery.public_settings()['changed'], [])
+        discovery.save_settings({'title': ' My Lab ', 'scan_interval_seconds': 20, 'lan_ip': '10.0.0.5', 'exclude_ports': [3001, 3001, 8125],
+                                 'vm_sweep': False, 'links': [{'name': 'Router', 'port': 8081, 'scheme': 'http', 'category': 'Network', 'icon': 'WEB'}]})
+        self.assertTrue(discovery.RESCAN.is_set())
+        cfg = discovery.read_config()
+        self.assertEqual((cfg['title'], cfg['scan_interval_seconds'], cfg['lan_ip'], cfg['vm_sweep']), ('My Lab', 20, '10.0.0.5', False))
+        self.assertTrue({3001, 8125, 443}.issubset(cfg['exclude_ports']))  # Valkyrie's own ports always stay hidden
+        pub = discovery.public_settings()
+        self.assertEqual(pub['exclude_ports'], [3001, 8125])
+        self.assertEqual(pub['lan_choices'], ['10.0.0.5', '192.168.1.10'])
+        # A partial change keeps the rest.
+        discovery.save_settings({'title': 'Lab 2'})
+        self.assertEqual((discovery.read_config()['title'], discovery.read_config()['scan_interval_seconds']), ('Lab 2', 20))
+        discovery.reset_settings()
+        self.assertEqual(json.loads(discovery.settings_path().read_text()), {'version': 1, 'settings': {}})  # replaces the USB copy
+        self.assertEqual(discovery.read_config()['title'], 'Valkyrie')
+
+    def test_settings_win_over_config_file(self):
+        f = Path(self.tmp.name) / 'config.json'
+        f.write_text(json.dumps({'title': 'From file', 'scan_interval_seconds': 60}))
+        with patch.object(settings, 'CONFIG_FILES', [f]):
+            discovery.save_settings({'scan_interval_seconds': 15})
+            cfg = discovery.read_config()
+            self.assertEqual((cfg['title'], cfg['scan_interval_seconds']), ('From file', 15))
+
+    def test_refuses_bad_settings(self):
+        bad = [{'nope': 1}, 'x', {'title': 'x' * 81}, {'title': 'a\nb'}, {'scan_interval_seconds': 5}, {'scan_interval_seconds': '30'},
+               {'scan_interval_seconds': True}, {'lan_ip': '8.8.8.8'}, {'exclude_ports': [0]}, {'exclude_ports': ['80']},
+               {'exclude_ports': list(range(1, 300))}, {'vm_sweep': 'no'}, {'links': [{'name': '', 'port': 80}]},
+               {'links': [{'name': 'A', 'port': 70000}]}, {'links': [{'name': 'A', 'port': 80, 'scheme': 'ftp'}]},
+               {'links': [{'name': 'A', 'port': 80, 'evil': 1}]}, {'links': [{'name': 'A', 'port': 80}, {'name': 'B', 'port': 80}]},
+               {'links': 'x'}]
+        for data in bad:
+            with self.assertRaises(ValueError, msg=data):
+                discovery.save_settings(data)
+        self.assertFalse(discovery.settings_path().exists())  # nothing written
+
+    def test_broken_saved_file_never_stops_discovery(self):
+        discovery.settings_path().write_text('{"version": 1, "settings": {"scan_interval_seconds": "soon"}}')
+        self.assertEqual(discovery.read_config()['scan_interval_seconds'], 30)
+        discovery.settings_path().write_text('not json')
+        self.assertEqual(discovery.read_config()['title'], 'Valkyrie')
+
+    def test_wait_for_scan(self):
+        start = discovery.SCAN_COUNT[0]
+        t = threading.Timer(0.2, lambda: (discovery.SCANS.acquire(), discovery.SCAN_COUNT.__setitem__(0, start + 1),
+                                          discovery.SCANS.notify_all(), discovery.SCANS.release()))
+        t.start()
+        began = time.time()
+        discovery.wait_for_scan(start, timeout=5)
+        self.assertLess(time.time() - began, 2)
+        began = time.time()
+        discovery.wait_for_scan(start + 5, timeout=0.3)  # gives up instead of hanging
+        self.assertLess(time.time() - began, 1)
 
 if __name__ == '__main__':
     unittest.main()

@@ -36,18 +36,114 @@ def cache_file():
     return settings.STATE / 'discovered.json'
 
 
-def read_config():
-    """First readable, valid config file wins; otherwise defaults."""
+def file_config():
+    """The first readable, valid config file (shipped with the homepage, or a server
+    override), as written; otherwise the defaults."""
     for path in settings.CONFIG_FILES:
         try:
             raw = json.loads(path.read_text(encoding='utf-8-sig'))
-        except (OSError, ValueError):
+            validate(raw)
+            return raw
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
-        try:
-            return validate(raw)
-        except (ValueError, KeyError, TypeError):
-            continue
-    return validate(dict(DEFAULTS))
+    return dict(DEFAULTS)
+
+
+def settings_path():
+    return settings.STATE / 'dashboard.json'
+
+
+def web_settings():
+    """Settings changed on the dashboard (Apps → Settings). They win over config files."""
+    try:
+        data = json.loads(settings_path().read_text(encoding='utf-8'))['settings']
+        return {k: v for k, v in data.items() if k in DEFAULTS} if isinstance(data, dict) else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def read_config():
+    base = file_config()
+    try:
+        return validate({**base, **web_settings()})
+    except (ValueError, KeyError, TypeError):
+        return validate(base)  # a broken saved setting never stops discovery
+
+
+RESCAN = threading.Event()  # set after a settings change: scan now instead of waiting
+SCANS = threading.Condition()
+SCAN_COUNT = [0]  # finished scans
+SCAN_STARTED = [0]  # started scans (one at a time)
+
+
+def wait_for_scan(after, timeout=8):
+    """Wait until a scan newer than number `after` has finished (so the next view shows the change)."""
+    with SCANS:
+        SCANS.wait_for(lambda: SCAN_COUNT[0] > after, timeout)
+
+
+def public_settings():
+    config = read_config()
+    return {'title': config['title'], 'scan_interval_seconds': config['scan_interval_seconds'], 'lan_ip': config['lan_ip'],
+            'exclude_ports': [p for p in config['exclude_ports'] if p not in RESERVED], 'reserved_ports': sorted(RESERVED),
+            'links': config['links'], 'vm_sweep': config['vm_sweep'], 'lan_choices': sorted(local_ipv4s()),
+            'changed': sorted(web_settings())}
+
+
+def save_settings(data):
+    """Validate and store settings from the dashboard. Raises ValueError with a readable message."""
+    if not isinstance(data, dict) or set(data) - set(DEFAULTS):
+        raise ValueError('Unknown setting.')
+    clean = dict(data)
+    if 'title' in clean:
+        if not isinstance(clean['title'], str) or len(clean['title']) > 80 or any(not c.isprintable() for c in clean['title']):
+            raise ValueError('The title has at most 80 characters.')
+        clean['title'] = clean['title'].strip()
+    if 'scan_interval_seconds' in clean:
+        v = clean['scan_interval_seconds']
+        if type(v) is not int or not 10 <= v <= 3600:
+            raise ValueError('Scan every 10 to 3600 seconds.')
+    if 'lan_ip' in clean and clean['lan_ip'] not in ('', *local_ipv4s()):
+        raise ValueError('Choose an address this server has, or Automatic.')
+    if 'exclude_ports' in clean:
+        ports = clean['exclude_ports']
+        if not isinstance(ports, list) or len(ports) > 200 or any(type(p) is not int or not 1 <= p <= 65535 for p in ports):
+            raise ValueError('Hidden ports are numbers from 1 to 65535 (up to 200).')
+        clean['exclude_ports'] = sorted(set(ports))
+    if 'links' in clean:
+        links = clean['links']
+        if not isinstance(links, list) or len(links) > 100:
+            raise ValueError('Up to 100 links.')
+        for item in links:
+            if not isinstance(item, dict) or set(item) - {'name', 'port', 'scheme', 'category', 'icon'}:
+                raise ValueError('Invalid link.')
+            name, cat = item.get('name'), item.get('category', 'Other')
+            if not isinstance(name, str) or not name.strip() or len(name) > 40 or not isinstance(cat, str) or len(cat) > 30 \
+                    or any(not c.isprintable() for c in name + cat):
+                raise ValueError('Each link needs a name (up to 40 characters); the category has up to 30.')
+            if type(item.get('port')) is not int or not 1 <= item['port'] <= 65535 or item.get('scheme', 'http') not in ('http', 'https'):
+                raise ValueError(f"{name}: the port is 1 to 65535 and the protocol HTTP or HTTPS.")
+        if len({l['port'] for l in links}) != len(links):
+            raise ValueError('Two links use the same port.')
+    if 'vm_sweep' in clean and not isinstance(clean['vm_sweep'], bool):
+        raise ValueError('Invalid VM setting.')
+    validate({**file_config(), **web_settings(), **clean})
+    merged = {**web_settings(), **clean}
+    text = json.dumps({'version': 1, 'settings': merged}, sort_keys=True)
+    if len(text) > 200 * 1024:
+        raise ValueError('Too many settings.')
+    tmp = settings_path().with_suffix('.tmp')
+    tmp.write_text(text, encoding='utf-8')
+    tmp.replace(settings_path())
+    RESCAN.set()
+
+
+def reset_settings():
+    # Written empty, not deleted: the copy on the boot USB is replaced only by a newer file.
+    tmp = settings_path().with_suffix('.tmp')
+    tmp.write_text(json.dumps({'version': 1, 'settings': {}}), encoding='utf-8')
+    tmp.replace(settings_path())
+    RESCAN.set()
 
 
 def validate(raw):
@@ -194,14 +290,14 @@ def is_open(target, port, timeout=0.5):
 TITLE = re.compile(rb'<title[^>]*>([^<]{1,120})</title>', re.I)
 
 
-def web_page(target, port, scheme):
+def web_page(target, port, scheme, timeout=1.5):
     """(is a web app, page title). GET / without following redirects: an answer below 400,
     or 401/403 (a sign-in), is a web app; 404 and other errors are services that only
     speak HTTP (Windows remote management, APIs), not something to open in a browser."""
     conn = None
     try:
         cls = http.client.HTTPSConnection if scheme == 'https' else http.client.HTTPConnection
-        conn = cls(target, port, timeout=1.5, **({'context': TLS} if scheme == 'https' else {}))
+        conn = cls(target, port, timeout=timeout, **({'context': TLS} if scheme == 'https' else {}))
         conn.request('GET', '/', headers={'User-Agent': 'Valkyrie-Discovery/2.0', 'Connection': 'close'})
         res = conn.getresponse()
         if not (res.status < 400 or res.status in (401, 403)):
@@ -250,28 +346,14 @@ def scan_vms(targets, discovered, excluded, pool, sweep_enabled=True):
 NOT_WEB = {}  # (ip, port) -> time until which it is not asked again
 
 
-def probe(target, port, scheme):
-    conn = None
-    try:
-        if scheme == 'https':
-            conn = http.client.HTTPSConnection(target, port, timeout=0.65, context=TLS)
-        else:
-            conn = http.client.HTTPConnection(target, port, timeout=0.65)
-        # HEAD is read-only and avoids downloading bodies. Never follow redirects.
-        conn.request('HEAD', '/', headers={'User-Agent': 'Valkyrie-Discovery/2.0', 'Connection': 'close'})
-        return 100 <= conn.getresponse().status <= 599
-    except (OSError, http.client.HTTPException, ValueError):
-        return False
-    finally:
-        if conn:
-            conn.close()
-
-
 def detect(port, targets, known):
-    preferred = known.get(port, {}).get('scheme', 'https' if port in (443, 8443, 9443) else 'http')
+    """The protocol of a web app on this port, or None: it must serve a page (see web_page), so
+    services that only speak HTTP to programs (Docker's API, printer and device services) and
+    everything that is not HTTP stay out without a list of port numbers."""
+    preferred = known.get(port, {}).get('scheme', 'http')  # HTTPS is tried next
     for target in sorted(targets, key=lambda x: (':' in x, x)):
         for scheme in (preferred, 'https' if preferred == 'http' else 'http'):
-            if probe(target, port, scheme):
+            if web_page(target, port, scheme, timeout=1.0)[0]:
                 return scheme
     return None
 
@@ -387,12 +469,20 @@ def run(stop, inventory, vm_status):
     discovered = load_cache()
     while not stop.is_set():
         interval = 30
+        with SCANS:
+            SCAN_STARTED[0] += 1
         try:
             discovered, interval = scan_once(discovered, inventory(), vm_status())
         except Exception as exc:  # keep scanning; report the failure on the dashboard
             with LOCK:
                 STATE['error'] = f'Scan failed: {type(exc).__name__}.'
-        stop.wait(interval)
+        with SCANS:
+            SCAN_COUNT[0] += 1
+            SCANS.notify_all()
+        deadline = time.time() + interval
+        while not stop.is_set() and time.time() < deadline and not RESCAN.is_set():
+            stop.wait(min(1, deadline - time.time()))
+        RESCAN.clear()
 
 
 def snapshot():
