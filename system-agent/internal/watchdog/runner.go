@@ -105,6 +105,8 @@ func (m *Manager) cancelRuns(id string) {
 
 func human(sec int64) string {
 	switch {
+	case sec == 1:
+		return "1 second"
 	case sec < 90:
 		return fmt.Sprintf("%d seconds", sec)
 	case sec < 5400:
