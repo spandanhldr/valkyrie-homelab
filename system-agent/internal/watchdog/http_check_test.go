@@ -213,9 +213,13 @@ func TestPingCount(t *testing.T) {
 	if _, err := exec.LookPath("ping"); err != nil {
 		t.Skip("no ping")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	if _, detail, err := ping(ctx, "127.0.0.1", 3, 0, func(float64) error { return nil }); err != nil || !strings.Contains(detail, "3 of 3 replies") {
-		t.Skip("ping to 127.0.0.1 not possible here:", detail, err)
+	// Even with a short time limit (the default of 1 s for a quick test) the pings fit.
+	for _, limit := range []time.Duration{1500 * time.Millisecond, 8 * time.Second} {
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		_, detail, err := ping(ctx, "127.0.0.1", 3, 0, func(float64) error { return nil })
+		cancel()
+		if err != nil || !strings.Contains(detail, "3 of 3 replies") {
+			t.Errorf("%v: %s %v", limit, detail, err)
+		}
 	}
 }

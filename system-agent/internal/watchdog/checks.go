@@ -98,27 +98,39 @@ var (
 )
 
 func ping(ctx context.Context, host string, count, maxLoss int, slow func(float64) error) (float64, string, error) {
-	deadline, _ := ctx.Deadline()
-	wait := int(time.Until(deadline).Seconds())
 	if count < 1 {
 		count = 1
 	}
-	if wait < 1 {
-		wait = 1
+	// ping must finish (and print its summary) before the check's time limit kills it:
+	// -w ends the whole run a little earlier, and the pings are spaced to fit.
+	left := time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		left = time.Until(deadline) - 300*time.Millisecond
 	}
-	// -w: the whole run must fit in the check's time limit.
-	cmd := exec.CommandContext(ctx, "ping", "-c", strconv.Itoa(count), "-i", "0.5", "-w", strconv.Itoa(wait), "-W", strconv.Itoa(min(wait, 5)), host)
+	wait := max(1, int(left.Seconds()))
+	gap := min(0.5, max(0.2, float64(wait-1)/float64(count)))
+	cmd := exec.CommandContext(ctx, "ping", "-c", strconv.Itoa(count), "-i", strconv.FormatFloat(gap, 'f', 1, 64), "-w", strconv.Itoa(wait), "-W", strconv.Itoa(min(wait, 5)), host)
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
 	out, _ := cmd.CombinedOutput()
 	sent, got := count, 0
 	if m := pingRecv.FindSubmatch(out); m != nil {
 		sent, _ = strconv.Atoi(string(m[1]))
 		got, _ = strconv.Atoi(string(m[2]))
+	} else {
+		got = bytes.Count(out, []byte(" bytes from ")) // stopped before its summary
 	}
 	if got == 0 {
+		if s := strings.TrimSpace(string(out)); strings.Contains(s, "ping: ") && !strings.Contains(s, " bytes from ") {
+			line := s[strings.LastIndex(s, "ping: "):]
+			if i := strings.IndexByte(line, '\n'); i > 0 {
+				line = line[:i]
+			}
+			return 0, "", errors.New("No reply to ping (" + safeLine(line, 120) + ")")
+		}
 		return 0, "", errors.New("No reply to ping")
 	}
-	loss := 100 * (sent - got) / max(sent, 1)
+	sent = max(sent, got)
+	loss := 100 * (sent - got) / sent
 	took := 0.0
 	if m := pingAvg.FindSubmatch(out); m != nil {
 		took, _ = strconv.ParseFloat(string(m[1]), 64)
@@ -132,6 +144,19 @@ func ping(ctx context.Context, host string, count, maxLoss int, slow func(float6
 		return took, fmt.Sprintf("%d of %d replies, average %.1f ms", got, sent, took), slow(took)
 	}
 	return took, fmt.Sprintf("Replied in %.1f ms", took), slow(took)
+}
+
+func safeLine(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, s)
+	if len(s) > n {
+		s = s[:n]
+	}
+	return s
 }
 
 func statusOK(code int, spec string) bool {
