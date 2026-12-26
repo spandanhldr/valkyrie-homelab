@@ -29,12 +29,13 @@ const (
 )
 
 var (
-	idRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
-	hostRE    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$`)
-	shareRE   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 ._$-]{0,79}$`)
-	serviceRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	deviceRE  = regexp.MustCompile(`^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+|vd[a-z]{1,2}|hd[a-z]|mmcblk[0-9]+)$`)
-	statusRE  = regexp.MustCompile(`^[1-5][0-9]{2}(-[1-5][0-9]{2})?(,[1-5][0-9]{2}(-[1-5][0-9]{2})?){0,9}$`)
+	idRE       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
+	hostRE     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$`)
+	shareRE    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9 ._$-]{0,79}$`)
+	serviceRE  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	deviceRE   = regexp.MustCompile(`^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+|vd[a-z]{1,2}|hd[a-z]|mmcblk[0-9]+)$`)
+	jsonPathRE = regexp.MustCompile(`^[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+|\[[0-9]{1,5}\])*$`)
+	statusRE   = regexp.MustCompile(`^[1-5][0-9]{2}(-[1-5][0-9]{2})?(,[1-5][0-9]{2}(-[1-5][0-9]{2})?){0,9}$`)
 )
 
 // Kinds of checks, in the order the page offers them.
@@ -57,18 +58,32 @@ func (t Target) Label() string {
 type Check struct {
 	Kind string `json:"kind"`
 	// Network
-	Host     string `json:"host,omitempty"`     // tcp, ping, smb
-	Port     int    `json:"port,omitempty"`     // tcp
-	URL      string `json:"url,omitempty"`      // http
-	Method   string `json:"method,omitempty"`   // http: GET (default) or HEAD
-	Status   string `json:"status,omitempty"`   // http: accepted codes, "200-399" (default)
-	Keyword  string `json:"keyword,omitempty"`  // http: the page must contain it
-	MaxMS    int    `json:"max_ms,omitempty"`   // http, tcp, ping: slower counts as down (0 = no limit)
-	Insecure bool   `json:"insecure,omitempty"` // http: accept any certificate
-	Follow   bool   `json:"follow,omitempty"`   // http: follow redirects
-	Record   string `json:"record,omitempty"`   // dns: A or AAAA (default: either)
-	Server   string `json:"server,omitempty"`   // dns: ask this server instead of the system's
-	Expect   string `json:"expect,omitempty"`   // dns: the answer must include this address
+	Host     string `json:"host,omitempty"`           // tcp, ping, smb
+	Port     int    `json:"port,omitempty"`           // tcp
+	URL      string `json:"url,omitempty"`            // http
+	Method   string `json:"method,omitempty"`         // http: GET (default), HEAD, POST, PUT, PATCH, DELETE, OPTIONS
+	Status   string `json:"status,omitempty"`         // http: accepted codes, "200-399" (default)
+	Keyword  string `json:"keyword,omitempty"`        // http: the page must contain it…
+	Absent   bool   `json:"keyword_absent,omitempty"` // …or must not contain it
+	MaxMS    int    `json:"max_ms,omitempty"`         // http, tcp, ping: slower counts as down (0 = no limit)
+	Insecure bool   `json:"insecure,omitempty"`       // http: accept any certificate
+	Follow   bool   `json:"follow,omitempty"`         // http: follow redirects
+	// http: authentication (basic: Username + Secret; bearer: Secret is the token;
+	// header: AuthHeader: Secret), extra headers, a request body and its type, a value in
+	// a JSON answer, and how many days the certificate must still be valid.
+	Auth        string   `json:"auth,omitempty"`
+	AuthHeader  string   `json:"auth_header,omitempty"`
+	Headers     []Header `json:"headers,omitempty"`
+	Body        string   `json:"body,omitempty"`
+	ContentType string   `json:"content_type,omitempty"` // json, form, text, xml
+	JSONPath    string   `json:"json_path,omitempty"`    // e.g. status or data.items[0].state
+	JSONValue   string   `json:"json_value,omitempty"`   // expected value ("" = must exist and not be null/false)
+	CertDays    int      `json:"cert_days,omitempty"`
+	Record      string   `json:"record,omitempty"`   // dns: A, AAAA, CNAME, MX, TXT, NS ("" = A or AAAA)
+	Server      string   `json:"server,omitempty"`   // dns: ask this server instead of the system's
+	Expect      string   `json:"expect,omitempty"`   // dns: the answer must include this (an address, or text)
+	Count       int      `json:"count,omitempty"`    // ping: packets (1-10, default 1)
+	MaxLoss     int      `json:"max_loss,omitempty"` // ping: % of packets that may be lost (0-90)
 	// Valkyrie items
 	Name    string `json:"name,omitempty"`    // dns (host name), container, vm, service
 	Healthy bool   `json:"healthy,omitempty"` // container: its health check must pass too
@@ -120,6 +135,15 @@ type legacyMonitor struct {
 	RestartLimit int      `json:"restart_limit"`
 }
 
+// usesSecret: the check has a password or token (an SMB share, or HTTP with authentication).
+func (c Check) usesSecret() bool { return c.Kind == "smb" || (c.Kind == "http" && c.Auth != "") }
+
+// sameSecretOwner: a blank secret on edit keeps the saved one only for the same kind of
+// credential (the same share user, or the same HTTP authentication).
+func sameSecretOwner(a, b Check) bool {
+	return a.usesSecret() && a.Kind == b.Kind && (a.Kind == "smb" || (a.Auth == b.Auth && a.Username == b.Username && a.AuthHeader == b.AuthHeader))
+}
+
 func safeText(s string, n int) bool { return len(s) <= n && !strings.ContainsAny(s, "\r\n\x00") }
 func validHost(s string) bool       { return hostRE.MatchString(s) || net.ParseIP(s) != nil }
 
@@ -143,6 +167,9 @@ func (m *Monitor) Defaults() {
 	for i := range m.Flow.Nodes {
 		m.Flow.Nodes[i].defaults()
 		m.Flow.Nodes[i].HasSecret, m.Flow.Nodes[i].Host = false, ""
+	}
+	if m.Check.Kind == "ping" && m.Check.Count == 0 {
+		m.Check.Count = 1
 	}
 	if m.Check.Kind == "http" {
 		if m.Check.Method == "" {
@@ -216,14 +243,50 @@ func (c Check) validate() error {
 		if err != nil || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || len(c.URL) > 512 || !safeText(c.URL, 512) {
 			return errors.New("Enter an http:// or https:// address without a user name or password in it.")
 		}
-		if c.Method != "GET" && c.Method != "HEAD" {
-			return errors.New("Use GET or HEAD.")
+		if !map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true}[c.Method] {
+			return errors.New("Use GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS.")
 		}
 		if !statusRE.MatchString(c.Status) {
 			return errors.New("Accepted status codes look like 200-299,301 (up to ten).")
 		}
-		if !safeText(c.Keyword, 200) || (c.Keyword != "" && c.Method == "HEAD") {
-			return errors.New("A keyword needs GET and at most 200 characters.")
+		if !safeText(c.Keyword, 200) || (c.Keyword != "" && c.Method == "HEAD") || (c.Absent && c.Keyword == "") {
+			return errors.New("A keyword has at most 200 characters, and HEAD answers have no page to search.")
+		}
+		switch c.Auth {
+		case "":
+		case "basic":
+			if c.Username == "" || !safeText(c.Username, 200) || strings.Contains(c.Username, ":") || !safeText(c.Secret, 1000) {
+				return errors.New("Basic authentication needs a user name (without :) and a password.")
+			}
+		case "bearer", "header":
+			if c.Secret == "" || !safeText(c.Secret, 1000) {
+				return errors.New("Enter the token or value.")
+			}
+			if c.Auth == "header" && !headerRE.MatchString(c.AuthHeader) {
+				return errors.New("Enter the header name, like X-API-Key.")
+			}
+		default:
+			return errors.New("Unknown authentication.")
+		}
+		if len(c.Headers) > 10 {
+			return errors.New("At most 10 headers.")
+		}
+		for _, h := range c.Headers {
+			if !headerRE.MatchString(h.Name) || !safeText(h.Value, 500) || strings.EqualFold(h.Name, "Host") || strings.EqualFold(h.Name, "Authorization") {
+				return errors.New("Invalid header (put credentials under Authentication).")
+			}
+		}
+		if len(c.Body) > 8000 || strings.ContainsRune(c.Body, 0) || (c.Body != "" && (c.Method == "GET" || c.Method == "HEAD")) {
+			return errors.New("A request body (up to 8000 characters) needs POST, PUT, PATCH, DELETE or OPTIONS.")
+		}
+		if c.ContentType != "" && !map[string]bool{"json": true, "form": true, "text": true, "xml": true}[c.ContentType] {
+			return errors.New("Unknown body type.")
+		}
+		if (c.JSONPath != "" && (!jsonPathRE.MatchString(c.JSONPath) || c.Method == "HEAD")) || !safeText(c.JSONValue, 200) || (c.JSONValue != "" && c.JSONPath == "") {
+			return errors.New("A JSON value needs a path like status or data.items[0].state.")
+		}
+		if c.CertDays < 0 || c.CertDays > 365 || (c.CertDays > 0 && u.Scheme != "https") {
+			return errors.New("Certificate days (1-365) need an https:// address.")
 		}
 		if !maxMS {
 			return errors.New("The response time limit is 0 to 60000 ms.")
@@ -236,15 +299,18 @@ func (c Check) validate() error {
 		if !validHost(c.Host) || !maxMS {
 			return errors.New("Enter a host name or IP address.")
 		}
+		if c.Count < 1 || c.Count > 10 || c.MaxLoss < 0 || c.MaxLoss > 90 {
+			return errors.New("Send 1 to 10 pings, and allow 0 to 90% to be lost.")
+		}
 	case "dns":
-		if !hostRE.MatchString(c.Name) || (c.Record != "" && c.Record != "A" && c.Record != "AAAA") {
-			return errors.New("Enter the name to look up, and A, AAAA or either.")
+		if !hostRE.MatchString(c.Name) || !map[string]bool{"": true, "A": true, "AAAA": true, "CNAME": true, "MX": true, "TXT": true, "NS": true}[c.Record] {
+			return errors.New("Enter the name to look up, and the record: A, AAAA, CNAME, MX, TXT or NS.")
+		}
+		if !safeText(c.Expect, 253) || (c.Expect != "" && (c.Record == "" || c.Record == "A" || c.Record == "AAAA") && net.ParseIP(c.Expect) == nil) {
+			return errors.New("The expected answer of an A or AAAA record is an IP address.")
 		}
 		if c.Server != "" && net.ParseIP(c.Server) == nil {
 			return errors.New("The DNS server must be an IP address.")
-		}
-		if c.Expect != "" && net.ParseIP(c.Expect) == nil {
-			return errors.New("The expected answer must be an IP address.")
 		}
 	case "container":
 		if !docker.ValidName(c.Name) {
@@ -294,13 +360,27 @@ func (c Check) Summary() string {
 	switch c.Kind {
 	case "http":
 		s := c.Method + " " + c.URL + " → " + c.Status
-		if c.Keyword != "" {
+		if c.Auth != "" {
+			s += " (" + c.Auth + " auth)"
+		}
+		if c.Keyword != "" && c.Absent {
+			s += ` without "` + c.Keyword + `"`
+		} else if c.Keyword != "" {
 			s += ` containing "` + c.Keyword + `"`
+		}
+		if c.JSONPath != "" {
+			s += " where " + c.JSONPath
+			if c.JSONValue != "" {
+				s += " = " + c.JSONValue
+			}
 		}
 		return s
 	case "tcp":
 		return "TCP " + net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 	case "ping":
+		if c.Count > 1 {
+			return fmt.Sprintf("Ping %s ×%d", c.Host, c.Count)
+		}
 		return "Ping " + c.Host
 	case "dns":
 		s := "DNS " + c.Name

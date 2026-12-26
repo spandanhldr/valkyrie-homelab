@@ -177,7 +177,18 @@ const NODES={
 const PORTS={trigger:['up','down'],check:['passed','failed'],notify:['next'],webhook:['next'],http:['next'],email:['next'],command:['next'],start:['next'],stop:['next'],restart:['next'],guard:[],wait:['next'],if:['true','false'],limit:['ok','limited'],repeat:['each']};
 const PORT_LABEL={up:'On success',down:'On failure',passed:'Passed',failed:'Failed',true:'True',false:'False',ok:'Allowed',limited:'Over the limit',each:'Each time',next:''};
 const PORT_COLOR={up:'#3fbf85',down:'#ef6a55',passed:'#3fbf85',failed:'#ef6a55',true:'#3fbf85',false:'#d99a3b',ok:'#3fbf85',limited:'#d99a3b',each:'#5fa8e0',next:'#7f95ad'};
-const CHECK_DEFAULTS={http:{method:'GET',status:'200-399',max_ms:0},tcp:{max_ms:0},ping:{max_ms:0},dns:{record:''},disk_space:{free_pct:10},smb:{mount:false}};
+const HTTP_METHODS=['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS'];
+// Which credential a saved secret belongs to: the agent reuses it only for the same one.
+const usesSecret=c=>!!c&&(c.kind==='smb'||(c.kind==='http'&&!!c.auth));
+const secretSig=c=>usesSecret(c)?[c.kind,c.kind==='http'?c.auth:'',c.kind==='http'?(c.auth==='basic'?c.username||'':c.auth==='header'?(c.auth_header||'').toLowerCase():''):''].join('|'):null;
+const secretSaved=(c,sig)=>!!sig&&secretSig(c)===sig;
+// Leave out what the chosen options don't use, so the agent gets a clean check.
+function cleanCheck(c){const x=structuredClone(c||{kind:''});
+ if(x.kind==='http'){if(['GET','HEAD'].includes(x.method||'GET')){delete x.body;delete x.content_type;}if(x.method==='HEAD'){delete x.keyword;delete x.keyword_absent;delete x.json_path;delete x.json_value;}
+  if(!x.keyword)delete x.keyword_absent;if(!x.json_path)delete x.json_value;if(!x.auth){delete x.secret;delete x.auth_header;delete x.username;}if(x.auth!=='header')delete x.auth_header;if(x.auth==='bearer'||x.auth==='header')delete x.username;
+  x.headers=(x.headers||[]).filter(h=>h.name.trim());if(!x.headers.length)delete x.headers;}
+ for(const [k,v] of Object.entries(x))if(v===''||v===null||v===undefined)delete x[k];return x;}
+const CHECK_DEFAULTS={http:{method:'GET',status:'200-399',max_ms:0},tcp:{max_ms:0},ping:{max_ms:0,count:1,max_loss:0},dns:{record:''},disk_space:{free_pct:10},smb:{mount:false}};
 const VARS=['name','state','STATE','detail','check','host','time','since','duration','group','id'];
 const SERVICES={ntfy:'ntfy (phone push)',discord:'Discord',slack:'Slack',telegram:'Telegram',gotify:'Gotify',json:'Other (JSON)'};
 const HOOK_HELP={ntfy:'Topic address like https://ntfy.sh/your-secret-topic. Subscribe to the same topic in the ntfy app.',discord:'Channel settings → Integrations → Webhooks → Copy webhook URL.',slack:'Slack app → Incoming Webhooks → the https://hooks.slack.com/… address.',telegram:'https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT ID>. Create the bot with @BotFather.',gotify:'https://gotify.example/message?token=<application token>',json:'Valkyrie POSTs {"title","message","down","server","time"} as JSON.'};
@@ -534,11 +545,27 @@ function checkFields(body,owner,key,node,trigger){
  const ck=(key,opts)=>inp(c,key,{...opts,change:()=>{opts?.change?.();refreshNode(node);}});
  const sel=(key,label,list,empty)=>{const s=ck(key,{type:'select',options:[['',empty],...list]});if(c[key]&&![...s.options].some(o=>o.value===c[key]))s.append(new Option(c[key]+' (not found now)',c[key]));s.value=c[key]||'';return field(label,s);};
  switch(c.kind){
-  case 'http':add(field('Address',ck('url',{type:'url',placeholder:'https://jellyfin.local:8096/health',max:512})));{const r=el('div','wf-row');r.append(field('Method',ck('method',{type:'select',options:[['GET','GET'],['HEAD','HEAD']]})),field('Accepted status codes',ck('status',{placeholder:'200-399',max:80})));add(r);}
-   add(field('Page must contain (optional)',ck('keyword',{max:200})),field('Slower than (ms) counts as down, 0 = no limit',ck('max_ms',{type:'number',min:0,maxn:60000})));{for(const [k,l] of [['follow','Follow redirects'],['insecure','Accept any certificate (self-signed)']]){const lb=el('label','wf-c');lb.append(ck(k,{type:'checkbox'}),document.createTextNode(l));add(lb);}}break;
+  case 'http':{add(field('Address',ck('url',{type:'url',placeholder:'https://jellyfin.local:8096/health',max:512})));
+   const r=el('div','wf-row');r.append(field('Method',ck('method',{type:'select',options:HTTP_METHODS.map(m=>[m,m]),change:()=>openPanel(node)})),field('Accepted status codes',ck('status',{placeholder:'200-399',max:80}),'Like 200, 200-299 or 200,204,301'));add(r);
+   add(el('h5','','Authentication'),field('Type',ck('auth',{type:'select',options:[['','None'],['basic','Basic — user name and password'],['bearer','Bearer token'],['header','API key in a header']],change:()=>openPanel(node)})));
+   const saved=secretSaved(c,trigger?mon._secretSig:node._secretSig),keep=saved?'Saved — leave blank to keep':'';
+   const sec=(label,ph)=>{const i=ck('secret',{type:'password',max:1000,placeholder:keep||ph||''});i.autocomplete='new-password';return field(label,i);};
+   if(c.auth==='basic'){const a=el('div','wf-row');a.append(field('User name',ck('username',{max:200,change:()=>openPanel(node)})),sec('Password'));add(a);}
+   else if(c.auth==='bearer')add(sec('Token','eyJhbGciOi…'),el('div','wf-help','Sent as “Authorization: Bearer <token>”.'));
+   else if(c.auth==='header'){const a=el('div','wf-row');a.append(field('Header name',ck('auth_header',{placeholder:'X-API-Key',max:64,change:()=>openPanel(node)})),sec('Value'));add(a);}
+   if(c.auth)add(el('div','wf-help','Kept on this server only and never shown again. Changing the type or user name needs it typed again.'));
+   {if(!Array.isArray(c.headers))c.headers=[];const hb=el('div','wf-f');hb.append(document.createTextNode('Extra headers (optional)'));const hl=el('div');const drawH=()=>{hl.replaceChildren();c.headers.forEach((hd,i)=>{const row=el('div','wf-inl');row.style.marginBottom='5px';const a=inp(hd,'name',{placeholder:'Header',max:64}),b=inp(hd,'value',{placeholder:'Value',max:500});const x=el('button','wf-btn small','×');x.type='button';x.style.flex='0 0 auto';x.onclick=()=>{c.headers.splice(i,1);touch();drawH();};row.append(a,b,x);hl.append(row);});};drawH();
+    const ah=el('button','wf-btn small','+ Header');ah.type='button';ah.onclick=()=>{if(c.headers.length<10){c.headers.push({name:'',value:''});touch();drawH();}};hb.append(hl,ah);add(hb);}
+   if(!['GET','HEAD'].includes(c.method||'GET')){add(el('h5','','Request body'),field('Body (optional)',ck('body',{type:'textarea',placeholder:'{"ping": true}',max:8000})),field('Body type',ck('content_type',{type:'select',options:[['','Automatic (JSON if it starts with { or [)'],['json','JSON'],['form','Form (a=1&b=2)'],['text','Plain text'],['xml','XML']]})));}
+   add(el('h5','','The answer must…'));
+   if(c.method!=='HEAD'){const kb=el('div','wf-f');kb.append(document.createTextNode('Page text (optional)'));const kr=el('div','wf-inl'),mode=el('select');mode.append(new Option('must contain','0'),new Option('must NOT contain','1'));mode.value=c.keyword_absent?'1':'0';mode.style.flex='0 0 auto';mode.onchange=()=>{c.keyword_absent=mode.value==='1';touch();refreshNode(node);};kr.append(mode,ck('keyword',{max:200,placeholder:'Welcome'}));kb.append(kr);add(kb);
+    const j=el('div','wf-row');j.append(field('JSON value at (optional)',ck('json_path',{placeholder:'status or data.items[0].state',max:200})),field('…must equal',ck('json_value',{placeholder:'ok (blank = any value)',max:200})));add(j,el('div','wf-help','For JSON answers: blank “must equal” only needs the value to exist and not be null or false.'));}
+   add(field('Certificate valid for at least (days), 0 = don\u2019t check',ck('cert_days',{type:'number',min:0,maxn:365}),'https:// only. Warns before a certificate runs out — 14 is a good value.'));
+   add(field('Slower than (ms) counts as down, 0 = no limit',ck('max_ms',{type:'number',min:0,maxn:60000})));
+   for(const [k,l] of [['follow','Follow redirects'],['insecure','Accept any certificate (self-signed)']]){const lb=el('label','wf-c');lb.append(ck(k,{type:'checkbox'}),document.createTextNode(l));add(lb);}break;}
   case 'tcp':{const r=el('div','wf-row');r.append(field('Host or IP',ck('host',{placeholder:'192.168.1.50',max:253})),field('Port',ck('port',{type:'number',min:1,maxn:65535})));add(r,field('Slower than (ms) counts as down, 0 = no limit',ck('max_ms',{type:'number',min:0,maxn:60000})));break;}
-  case 'ping':add(field('Host or IP',ck('host',{placeholder:'192.168.1.1',max:253}),'Windows blocks ping by default: use TCP port 445 or 3389 instead.'),field('Slower than (ms) counts as down, 0 = no limit',ck('max_ms',{type:'number',min:0,maxn:60000})));break;
-  case 'dns':add(field('Name to look up',ck('name',{placeholder:'nas.local',max:253})),field('Record',ck('record',{type:'select',options:[['','A or AAAA'],['A','A (IPv4)'],['AAAA','AAAA (IPv6)']]})),field('DNS server (optional)',ck('server',{placeholder:'192.168.1.2',max:45})),field('Answer must include (optional)',ck('expect',{placeholder:'192.168.1.50',max:45})));break;
+  case 'ping':{add(field('Host or IP',ck('host',{placeholder:'192.168.1.1',max:253}),'Windows blocks ping by default: use TCP port 445 or 3389 instead.'));const r=el('div','wf-row');r.append(field('Pings to send',ck('count',{type:'number',min:1,maxn:10})),field('Lost pings allowed (%)',ck('max_loss',{type:'number',min:0,maxn:90})));add(r,el('div','wf-help','Several pings with some loss allowed avoid alarms on a busy Wi-Fi link.'),field('Slower than (ms, average) counts as down, 0 = no limit',ck('max_ms',{type:'number',min:0,maxn:60000})));break;}
+  case 'dns':{const ip=['','A','AAAA'].includes(c.record||'');add(field('Name to look up',ck('name',{placeholder:'nas.local',max:253})),field('Record',ck('record',{type:'select',options:[['','A or AAAA (address)'],['A','A (IPv4)'],['AAAA','AAAA (IPv6)'],['CNAME','CNAME (alias)'],['MX','MX (mail server)'],['TXT','TXT (text)'],['NS','NS (name server)']],change:()=>openPanel(node)})),field('DNS server (optional)',ck('server',{placeholder:'192.168.1.2',max:45})),field(ip?'Answer must include this address (optional)':'Answer must contain (optional)',ck('expect',{placeholder:{'':'192.168.1.50',A:'192.168.1.50',AAAA:'fd00::50',CNAME:'nas.example.com',MX:'mail.example.com',TXT:'v=spf1',NS:'ns1.example.com'}[c.record||''],max:253}),ip?'':'Any part of an answer, upper or lower case.'));break;}
   case 'container':add(sel('name','Container',(targets.containers||[]).map(x=>[x.name,x.name+' · '+x.state]),'Choose…'));{const lb=el('label','wf-c');lb.append(ck('healthy',{type:'checkbox'}),document.createTextNode('Its Docker health check must pass too'));add(lb);}break;
   case 'vm':add(sel('name','Virtual machine',(targets.vms||[]).map(x=>[x.name,x.name+' · '+x.state]),'Choose…'));break;
   case 'service':add(sel('name','Service',(targets.services||[]).map(x=>[x,x]),'Choose…'));break;
@@ -547,7 +574,7 @@ function checkFields(body,owner,key,node,trigger){
   case 'smart':add(sel('device','Disk',(targets.disks||[]).map(x=>[x.name,x.name+(x.label?' · '+x.label:'')]),'Choose…'));break;
   case 'mount':{const p=ck('path',{placeholder:'/mnt/disk-nvme0n1p1',max:512});p.setAttribute('list','wfMounts');add(field('Mount point',p));break;}
   case 'smb':{const r=el('div','wf-row');r.append(field('Server (name or IPv4)',ck('host',{placeholder:'windows-pc.local',max:253})),field('Share',ck('share',{placeholder:'Media',max:80})));const r2=el('div','wf-row');r2.append(field('User name',ck('username',{max:128})),field('Domain (optional)',ck('domain',{max:128})));add(r,r2);
-   const sp=ck('secret',{type:'password',max:512,placeholder:(trigger?mon._hasSmbSecret:node.has_secret)?'Saved — leave blank to keep':''});sp.autocomplete='new-password';add(field('Share password',sp));
+   const sp=ck('secret',{type:'password',max:512,placeholder:secretSaved(c,trigger?mon._secretSig:node._secretSig)?'Saved — leave blank to keep':''});sp.autocomplete='new-password';add(field('Share password',sp));
    if(!trigger){add(el('div','wf-help','A check step only lists the share; mounting is done by a trigger.'));break;}
    const lb=el('label','wf-c');lb.append(ck('mount',{type:'checkbox',change:()=>openPanel(node)}),document.createTextNode('Mount it so containers and VMs can use it'));add(lb);
    if(c.mount){if(!c.uid)c.uid=1000;if(!c.gid)c.gid=1000;if(c.read_only===undefined)c.read_only=true;const r3=el('div','wf-row');r3.append(field('Owner user ID',ck('uid',{type:'number',min:1,maxn:65535})),field('Group ID',ck('gid',{type:'number',min:1,maxn:65535})));const ro=el('label','wf-c');ro.append(ck('read_only',{type:'checkbox'}),document.createTextNode('Read-only'));add(r3,ro,el('div','wf-help','Mounted at /mnt/valkyrie-network/'+curId()+'. Use that folder in container or VM settings.'));}break;}
@@ -575,10 +602,10 @@ function askPw(text){return new Promise(res=>{if(pw){res(pw);return;}$('wfPwText
  const done=v=>{d.close();$('wfPwForm').onsubmit=null;$('wfPwCancel').onclick=null;res(v);};$('wfPwForm').onsubmit=ev=>{ev.preventDefault();pw=$('wfPwInput').value;$('wfPwInput').value='';done(pw);};$('wfPwCancel').onclick=()=>done('');});}
 async function withPw(fn){const p=await askPw();if(!p)return null;try{return await fn(p);}catch(e){if(e.status===403||/password/i.test(e.message)){pw='';}throw e;}}
 function monitorBody(){
- const m={id:curId(),name:mon.name.trim(),group:mon.group.trim(),enabled:mon.enabled,interval:Number(mon.interval),timeout:Number(mon.timeout),fail_after:Number(mon.fail_after),recover_after:Number(mon.recover_after),check:{...mon.check},flow:{nodes:[],edges:edges.map(e=>({...e}))}};
+ const m={id:curId(),name:mon.name.trim(),group:mon.group.trim(),enabled:mon.enabled,interval:Number(mon.interval),timeout:Number(mon.timeout),fail_after:Number(mon.fail_after),recover_after:Number(mon.recover_after),check:cleanCheck(mon.check),flow:{nodes:[],edges:edges.map(e=>({...e}))}};
  for(const n of nodes){const c={};for(const [k,v] of Object.entries(n))if(!k.startsWith('_')&&v!==''&&v!==undefined&&v!==null&&!(Array.isArray(v)&&!v.length&&k!=='targets'))c[k]=v;
   if(c.type==='trigger')for(const k of Object.keys(c))if(!['id','type','x','y'].includes(k))delete c[k];
-  if(c.headers)c.headers=c.headers.filter(h=>h.name.trim());delete c.host;
+  if(c.headers)c.headers=c.headers.filter(h=>h.name.trim());delete c.host;if(c.check)c.check=cleanCheck(c.check);
   if(n._had&&!(n.type==='webhook'?n.url:n.secret))c.has_secret=true; // "Replace" clicked but nothing typed: keep the saved one
   m.flow.nodes.push(c);}
  return m;
@@ -612,7 +639,8 @@ async function save(){
  try{const r=await withPw(p=>api('watchdog/save',{monitor:body,old:isNew?'':mon.id,password:p}));if(!r){msg('Not saved.');return false;}
   isNew=false;mon.id=body.id;takenIds.add(body.id);onSaved?.();
   for(const n of nodes){if((n.type==='webhook'&&n.url)||n.secret){n.has_secret=true;if(n.type==='webhook')n.url='';n.secret='';}delete n._had;}
-  if(mon.check.secret){mon._hasSmbSecret=true;mon.check.secret='';}
+  if(mon.check.secret)mon._secretSig=secretSig(mon.check);if(!usesSecret(mon.check)||secretSig(mon.check)!==mon._secretSig)mon._secretSig=null;mon.check.secret='';
+  for(const n of nodes)if(n.check){if(n.check.secret)n._secretSig=secretSig(n.check);if(secretSig(n.check)!==n._secretSig)n._secretSig=null;n.check.secret='';n.has_secret=!!n._secretSig;}
   record(true);msg('Saved ✓','good');
   if(sel)openPanel(nodeById(sel));render();return true;}
  catch(e){msg(e.message,'bad');const hit=nodes.find(n=>e.message.startsWith((n.label||n.id)+':')||e.message.startsWith(title(n)+':'));if(hit)selectNode(hit.id);return false;}
@@ -656,11 +684,11 @@ function close(){
 $('wfBack').onclick=close;
 async function open(m,opts={}){
  orig=m||null;onSaved=opts.onSaved||null;takenIds=new Set(opts.ids||[]);isNew=!m||!!opts.duplicate;overlay=null;sel=null;selEdge=null;idTouched=false;pw='';
- mon={id:isNew?'':m.id,name:m?(opts.duplicate?m.name+' (copy)':m.name):'',group:m?.group||'',enabled:m?m.enabled:true,interval:m?.interval||60,timeout:m?.timeout||10,fail_after:m?.fail_after||2,recover_after:m?.recover_after||1,check:structuredClone(m?.check||{kind:''}),_hasSmbSecret:!!m?.has_secret&&!opts.duplicate};
+ mon={id:isNew?'':m.id,name:m?(opts.duplicate?m.name+' (copy)':m.name):'',group:m?.group||'',enabled:m?m.enabled:true,interval:m?.interval||60,timeout:m?.timeout||10,fail_after:m?.fail_after||2,recover_after:m?.recover_after||1,check:structuredClone(m?.check||{kind:''})};mon._secretSig=m?.has_secret&&!opts.duplicate?secretSig(mon.check):null;
  if(opts.duplicate){mon.id='';}
  for(const [k,v] of Object.entries(CHECK_DEFAULTS[mon.check.kind]||{}))if(mon.check[k]===undefined)mon.check[k]=structuredClone(v);
  const f=m?.flow?.nodes?.length?structuredClone(m.flow):{nodes:[{id:'trigger',type:'trigger',x:80,y:200},{id:'n1',type:'notify',x:440,y:90,level:'auto'},{id:'n2',type:'notify',x:440,y:330,level:'auto'}],edges:[{from:'trigger',port:'up',to:'n1'},{from:'trigger',port:'down',to:'n2'}]};
- nodes=f.nodes.map(n=>{const c={...n};for(const k of ['targets','headers','days'])c[k]=c[k]||(k==='targets'?[]:k==='headers'?[]:undefined);if(c.days===undefined)delete c.days;if(opts.duplicate&&c.has_secret){c.has_secret=false;}return c;});
+ nodes=f.nodes.map(n=>{const c={...n};for(const k of ['targets','headers','days'])c[k]=c[k]||(k==='targets'?[]:k==='headers'?[]:undefined);if(c.days===undefined)delete c.days;if(opts.duplicate&&c.has_secret){c.has_secret=false;}c._secretSig=c.check&&c.has_secret?secretSig(c.check):null;return c;});
  edges=(f.edges||[]).map(e=>({...e}));
  $('wfName').value=mon.name;$('wfGroup').value=mon.group;$('wfActive').checked=mon.enabled;msg(opts.duplicate?'Copy: re-enter passwords and webhook addresses, then save.':isNew?'New monitor: choose what to check in the trigger, then add steps.':'');
  $('wfGroups').replaceChildren(...[...new Set((opts.groups||[]).filter(Boolean))].map(g=>new Option(g)));

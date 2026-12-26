@@ -312,6 +312,88 @@ class WatchdogBrowserTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_http_check_options(self):
+        """HTTP: every method, authentication, headers, a body and answer checks; DNS records; ping count."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest('Playwright not installed')
+        with sync_playwright() as p:
+            executable = Path(os.environ.get('VALKYRIE_TEST_CHROMIUM', p.chromium.executable_path))
+            if not executable.is_file():
+                self.skipTest('Chromium unavailable')
+            browser = p.chromium.launch(headless=True, executable_path=str(executable), args=['--no-sandbox'])
+            try:
+                page = browser.new_page(viewport={'width': 1600, 'height': 900})
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.set_content(fixture())
+                sent = lambda: page.evaluate('sent')
+                f = lambda label, tag='input': page.locator('#wfPBody label', has_text=label).locator(tag).first
+                page.locator('#wdNew').click()
+                page.locator('#wfEditor[open]').wait_for()
+                page.locator('#wfName').fill('API')
+                page.locator('.wf-type', has_text='Website').click()
+                f('Address').fill('https://api.example.com/health')
+                methods = f('Method', 'select').locator('option').all_inner_texts()
+                self.assertEqual(methods, ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
+                self.assertNotIn('Request body', page.locator('#wfPBody').inner_text())
+                f('Method', 'select').select_option('POST')
+                f('Type', 'select').select_option('basic')
+                f('User name').fill('admin')
+                f('Password').fill('s3cret')
+                page.locator('#wfPBody button', has_text='+ Header').click()
+                page.locator('#wfPBody .wf-inl input').nth(0).fill('X-Env')
+                page.locator('#wfPBody .wf-inl input').nth(1).fill('prod')
+                f('Body (optional)', 'textarea').fill('{"ping": true}')
+                page.locator('#wfPBody .wf-inl select').select_option('1')
+                page.locator('#wfPBody .wf-inl input').nth(2).fill('error')
+                f('JSON value at').fill('data.state')
+                f('must equal').fill('ok')
+                f('Certificate valid').fill('14')
+                page.locator('#wfSave').click()
+                page.locator('#wfPwInput').fill('admin')
+                page.locator('#wfPwForm button.primary').click()
+                page.get_by_text('Saved ✓').wait_for()
+                c = sent()[-1]['body']['monitor']['check']
+                self.assertEqual({k: c.get(k) for k in ('method', 'auth', 'username', 'secret', 'headers', 'body', 'keyword', 'keyword_absent', 'json_path', 'json_value', 'cert_days')},
+                                 {'method': 'POST', 'auth': 'basic', 'username': 'admin', 'secret': 's3cret', 'headers': [{'name': 'X-Env', 'value': 'prod'}],
+                                  'body': '{"ping": true}', 'keyword': 'error', 'keyword_absent': True, 'json_path': 'data.state', 'json_value': 'ok', 'cert_days': 14})
+                # Saved: the password is not shown again; another kind of authentication needs a new one.
+                self.assertEqual(f('Password').input_value(), '')
+                self.assertIn('Saved', f('Password').get_attribute('placeholder'))
+                f('Type', 'select').select_option('bearer')
+                self.assertEqual(f('Token').get_attribute('placeholder'), 'eyJhbGciOi…')
+                f('Type', 'select').select_option('basic')
+                self.assertIn('Saved', f('Password').get_attribute('placeholder'))
+                # Back to GET without authentication: nothing stale is sent.
+                f('Method', 'select').select_option('GET')
+                f('Type', 'select').select_option('')
+                page.locator('#wfSave').click()
+                page.get_by_text('Saved ✓').wait_for()
+                c = sent()[-1]['body']['monitor']['check']
+                for k in ('body', 'auth', 'username', 'secret'):
+                    self.assertNotIn(k, c)
+
+                # DNS: more record types; ping: several pings with some loss allowed.
+                page.locator('.wf-type', has_text='DNS').click()
+                rec = f('Record', 'select')
+                self.assertEqual(rec.locator('option').count(), 7)
+                rec.select_option('MX')
+                self.assertIn('must contain', page.locator('#wfPBody').inner_text())
+                page.locator('.wf-type', has_text='Ping').click()
+                self.assertEqual(f('Pings to send').input_value(), '1')
+                f('Pings to send').fill('5')
+                f('Lost pings allowed').fill('20')
+                f('Host or IP').fill('192.168.1.1')
+                page.locator('#wfSave').click()
+                page.get_by_text('Saved ✓').wait_for()
+                c = sent()[-1]['body']['monitor']['check']
+                self.assertEqual((c['kind'], c['count'], c['max_loss']), ('ping', 5, 20))
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
 
 @unittest.skipUnless(os.environ.get('VALKYRIE_TEST_BROWSER') == '1', 'opt-in Chromium test')
 class WatchdogTabletTests(unittest.TestCase):
@@ -373,7 +455,8 @@ class WatchdogTabletTests(unittest.TestCase):
                 self.assertIn('bad', page.locator('#wfName').get_attribute('class'))
                 page.get_by_text('Give the monitor a name', exact=False).wait_for()
                 page.locator('.wf-type', has_text='Ping').tap()
-                self.assertEqual(page.locator('#wfPBody input[type=number]').first.input_value(), '0')  # never an empty number box
+                nums = page.locator('#wfPBody input[type=number]')
+                self.assertEqual([nums.nth(i).input_value() for i in range(nums.count())][:3], ['1', '0', '0'])  # never an empty number box
                 page.locator('.wf-type', has_text='TCP port').tap()
                 page.locator('#wfPClose').tap()
 

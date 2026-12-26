@@ -42,7 +42,7 @@ func (m *Manager) probe(ctx context.Context, mon Monitor) (float64, string, erro
 		conn.Close()
 		return took, fmt.Sprintf("Port open, %.0f ms", took), slow(took)
 	case "ping":
-		return ping(ctx, c.Host, slow)
+		return ping(ctx, c.Host, c.Count, c.MaxLoss, slow)
 	case "http":
 		return m.http(ctx, c, start, slow)
 	case "dns":
@@ -91,23 +91,45 @@ func (m *Manager) probe(ctx context.Context, mon Monitor) (float64, string, erro
 	return 0, "", errors.New("Unknown check type")
 }
 
-var pingTime = regexp.MustCompile(`time[=<]([0-9.]+) ?ms`)
+var (
+	pingTime = regexp.MustCompile(`time[=<]([0-9.]+) ?ms`)
+	pingAvg  = regexp.MustCompile(`= [0-9.]+/([0-9.]+)/`)
+	pingRecv = regexp.MustCompile(`([0-9]+) packets transmitted, ([0-9]+) (packets )?received`)
+)
 
-func ping(ctx context.Context, host string, slow func(float64) error) (float64, string, error) {
+func ping(ctx context.Context, host string, count, maxLoss int, slow func(float64) error) (float64, string, error) {
 	deadline, _ := ctx.Deadline()
 	wait := int(time.Until(deadline).Seconds())
+	if count < 1 {
+		count = 1
+	}
 	if wait < 1 {
 		wait = 1
 	}
-	cmd := exec.CommandContext(ctx, "ping", "-c", "1", "-W", strconv.Itoa(wait), host)
+	// -w: the whole run must fit in the check's time limit.
+	cmd := exec.CommandContext(ctx, "ping", "-c", strconv.Itoa(count), "-i", "0.5", "-w", strconv.Itoa(wait), "-W", strconv.Itoa(min(wait, 5)), host)
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
+	out, _ := cmd.CombinedOutput()
+	sent, got := count, 0
+	if m := pingRecv.FindSubmatch(out); m != nil {
+		sent, _ = strconv.Atoi(string(m[1]))
+		got, _ = strconv.Atoi(string(m[2]))
+	}
+	if got == 0 {
 		return 0, "", errors.New("No reply to ping")
 	}
+	loss := 100 * (sent - got) / max(sent, 1)
 	took := 0.0
-	if m := pingTime.FindSubmatch(out); m != nil {
+	if m := pingAvg.FindSubmatch(out); m != nil {
 		took, _ = strconv.ParseFloat(string(m[1]), 64)
+	} else if m := pingTime.FindSubmatch(out); m != nil {
+		took, _ = strconv.ParseFloat(string(m[1]), 64)
+	}
+	if loss > maxLoss {
+		return took, "", fmt.Errorf("%d of %d pings lost (%d%%, %d%% allowed)", sent-got, sent, loss, maxLoss)
+	}
+	if count > 1 {
+		return took, fmt.Sprintf("%d of %d replies, average %.1f ms", got, sent, took), slow(took)
 	}
 	return took, fmt.Sprintf("Replied in %.1f ms", took), slow(took)
 }
@@ -128,11 +150,34 @@ func statusOK(code int, spec string) bool {
 }
 
 func (m *Manager) http(ctx context.Context, c Check, start time.Time, slow func(float64) error) (float64, string, error) {
-	req, err := http.NewRequestWithContext(ctx, c.Method, c.URL, nil)
+	var body io.Reader
+	if c.Body != "" {
+		body = strings.NewReader(c.Body)
+	}
+	req, err := http.NewRequestWithContext(ctx, c.Method, c.URL, body)
 	if err != nil {
 		return 0, "", errors.New("Invalid address")
 	}
 	req.Header.Set("User-Agent", "Valkyrie-Watchdog/1")
+	if c.Body != "" {
+		kind := c.ContentType
+		if kind == "" {
+			kind = map[bool]string{true: "json", false: "text"}[strings.HasPrefix(strings.TrimSpace(c.Body), "{") || strings.HasPrefix(strings.TrimSpace(c.Body), "[")]
+		}
+		req.Header.Set("Content-Type", map[string]string{"json": "application/json", "form": "application/x-www-form-urlencoded",
+			"text": "text/plain; charset=utf-8", "xml": "application/xml"}[kind])
+	}
+	for _, h := range c.Headers {
+		req.Header.Set(h.Name, h.Value)
+	}
+	switch c.Auth {
+	case "basic":
+		req.SetBasicAuth(c.Username, c.Secret)
+	case "bearer":
+		req.Header.Set("Authorization", "Bearer "+c.Secret)
+	case "header":
+		req.Header.Set(c.AuthHeader, c.Secret)
+	}
 	tr := &http.Transport{DisableKeepAlives: true, Proxy: nil}
 	if c.Insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
@@ -143,24 +188,113 @@ func (m *Manager) http(ctx context.Context, c Check, start time.Time, slow func(
 	}
 	res, err := cl.Do(req)
 	if err != nil {
-		if strings.Contains(err.Error(), "certificate") {
+		var cert *tls.CertificateVerificationError
+		switch {
+		case errors.As(err, &cert) || strings.Contains(err.Error(), "certificate"):
 			return 0, "", errors.New("Certificate not trusted (tick 'Accept any certificate' for self-signed ones)")
+		case ctx.Err() != nil:
+			return 0, "", errors.New("No answer in time")
+		case strings.Contains(err.Error(), "connection refused"):
+			return 0, "", errors.New("Connection refused")
+		case strings.Contains(err.Error(), "no such host"):
+			return 0, "", errors.New("Host name not found")
 		}
 		return 0, "", errors.New("No answer")
 	}
 	defer res.Body.Close()
-	var body []byte
-	if c.Keyword != "" {
-		body, _ = io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	var page []byte
+	if c.Keyword != "" || c.JSONPath != "" {
+		page, _ = io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	}
 	took := float64(time.Since(start).Microseconds()) / 1000
 	if !statusOK(res.StatusCode, c.Status) {
-		return took, "", fmt.Errorf("HTTP %d (expected %s)", res.StatusCode, c.Status)
+		hint := ""
+		if (res.StatusCode == 401 || res.StatusCode == 403) && c.Auth == "" {
+			hint = " — does it need authentication?"
+		} else if res.StatusCode == 401 || res.StatusCode == 403 {
+			hint = " — check the credentials"
+		}
+		return took, "", fmt.Errorf("HTTP %d (expected %s)%s", res.StatusCode, c.Status, hint)
 	}
-	if c.Keyword != "" && !bytes.Contains(body, []byte(c.Keyword)) {
-		return took, "", fmt.Errorf("HTTP %d but %q is not on the page", res.StatusCode, c.Keyword)
+	if c.Keyword != "" {
+		has := bytes.Contains(page, []byte(c.Keyword))
+		if !c.Absent && !has {
+			return took, "", fmt.Errorf("HTTP %d but %q is not on the page", res.StatusCode, c.Keyword)
+		}
+		if c.Absent && has {
+			return took, "", fmt.Errorf("HTTP %d but the page contains %q", res.StatusCode, c.Keyword)
+		}
 	}
-	return took, fmt.Sprintf("HTTP %d in %.0f ms", res.StatusCode, took), slow(took)
+	detail := fmt.Sprintf("HTTP %d in %.0f ms", res.StatusCode, took)
+	if c.JSONPath != "" {
+		got, err := jsonValue(page, c.JSONPath)
+		if err != nil {
+			return took, "", fmt.Errorf("HTTP %d but %s", res.StatusCode, err)
+		}
+		if c.JSONValue != "" && got != c.JSONValue {
+			return took, "", fmt.Errorf("%s is %q, expected %q", c.JSONPath, got, c.JSONValue)
+		}
+		if c.JSONValue == "" && (got == "null" || got == "false" || got == "") {
+			return took, "", fmt.Errorf("%s is %s", c.JSONPath, map[bool]string{true: "empty", false: got}[got == ""])
+		}
+		detail += fmt.Sprintf(", %s = %s", c.JSONPath, got)
+	}
+	if res.TLS != nil && len(res.TLS.PeerCertificates) > 0 {
+		left := time.Until(res.TLS.PeerCertificates[0].NotAfter)
+		days := int(left.Hours() / 24)
+		if c.CertDays > 0 && left < time.Duration(c.CertDays)*24*time.Hour {
+			if left <= 0 {
+				return took, "", errors.New("The certificate has expired")
+			}
+			return took, "", fmt.Errorf("The certificate expires in %d days (%s)", days, res.TLS.PeerCertificates[0].NotAfter.Format("2 Jan 2006"))
+		}
+		if c.CertDays > 0 {
+			detail += fmt.Sprintf(", certificate valid %d more days", days)
+		}
+	}
+	return took, detail, slow(took)
+}
+
+// jsonValue finds a value in a JSON answer by a path like data.items[0].state and gives
+// it as text (numbers as written, true/false, null; objects as JSON).
+func jsonValue(page []byte, path string) (string, error) {
+	dec := json.NewDecoder(bytes.NewReader(page))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return "", errors.New("the answer is not JSON")
+	}
+	parts := strings.FieldsFunc(strings.ReplaceAll(path, "]", ""), func(r rune) bool { return r == '.' || r == '[' })
+	for _, part := range parts {
+		switch x := v.(type) {
+		case map[string]any:
+			next, ok := x[part]
+			if !ok {
+				return "", fmt.Errorf("%s is missing from the answer", path)
+			}
+			v = next
+		case []any:
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= len(x) {
+				return "", fmt.Errorf("%s is missing from the answer", path)
+			}
+			v = x[i]
+		default:
+			return "", fmt.Errorf("%s is missing from the answer", path)
+		}
+	}
+	switch x := v.(type) {
+	case nil:
+		return "null", nil
+	case string:
+		return x, nil
+	case json.Number:
+		return x.String(), nil
+	case bool:
+		return strconv.FormatBool(x), nil
+	}
+	b, _ := json.Marshal(v)
+	return string(b), nil
 }
 
 func dnsCheck(ctx context.Context, c Check, ms func() float64) (float64, string, error) {
@@ -171,24 +305,62 @@ func dnsCheck(ctx context.Context, c Check, ms func() float64) (float64, string,
 			return (&net.Dialer{}).DialContext(ctx, network, server)
 		}}
 	}
-	network := map[string]string{"": "ip", "A": "ip4", "AAAA": "ip6"}[c.Record]
-	ips, err := r.LookupIP(ctx, network, c.Name)
-	took := ms()
-	if err != nil || len(ips) == 0 {
-		return took, "", errors.New("Name not found")
-	}
 	var list []string
-	match := c.Expect == ""
-	for _, ip := range ips {
-		list = append(list, ip.String())
-		if c.Expect != "" && ip.Equal(net.ParseIP(c.Expect)) {
-			match = true
+	var err error
+	switch c.Record {
+	case "", "A", "AAAA":
+		var ips []net.IP
+		ips, err = r.LookupIP(ctx, map[string]string{"": "ip", "A": "ip4", "AAAA": "ip6"}[c.Record], c.Name)
+		for _, ip := range ips {
+			list = append(list, ip.String())
+		}
+	case "CNAME":
+		var name string
+		name, err = r.LookupCNAME(ctx, c.Name)
+		if err == nil && strings.TrimSuffix(name, ".") != strings.TrimSuffix(c.Name, ".") {
+			list = []string{strings.TrimSuffix(name, ".")}
+		}
+	case "MX":
+		var mx []*net.MX
+		mx, err = r.LookupMX(ctx, c.Name)
+		for _, x := range mx {
+			list = append(list, fmt.Sprintf("%s (%d)", strings.TrimSuffix(x.Host, "."), x.Pref))
+		}
+	case "TXT":
+		list, err = r.LookupTXT(ctx, c.Name)
+	case "NS":
+		var ns []*net.NS
+		ns, err = r.LookupNS(ctx, c.Name)
+		for _, x := range ns {
+			list = append(list, strings.TrimSuffix(x.Host, "."))
 		}
 	}
-	if !match {
-		return took, "", fmt.Errorf("Answer %s, expected %s", strings.Join(list, ", "), c.Expect)
+	took := ms()
+	if err != nil || len(list) == 0 {
+		what := "Name not found"
+		if c.Record != "" && c.Record != "A" && c.Record != "AAAA" {
+			what = "No " + c.Record + " record"
+		}
+		return took, "", errors.New(what)
 	}
-	return took, strings.Join(list, ", "), nil
+	if c.Expect != "" {
+		match := false
+		for _, a := range list {
+			if ip := net.ParseIP(c.Expect); ip != nil {
+				match = match || ip.Equal(net.ParseIP(a))
+			} else {
+				match = match || strings.Contains(strings.ToLower(a), strings.ToLower(strings.TrimSuffix(c.Expect, ".")))
+			}
+		}
+		if !match {
+			return took, "", fmt.Errorf("Answer %s, expected %s", strings.Join(list, ", "), c.Expect)
+		}
+	}
+	text := strings.Join(list, ", ")
+	if len(text) > 200 {
+		text = text[:200] + "…"
+	}
+	return took, text, nil
 }
 
 func (m *Manager) container(ctx context.Context, c Check) (float64, string, error) {

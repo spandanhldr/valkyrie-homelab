@@ -519,6 +519,8 @@ def watchdog_smb(d):
     check(status == 200 and r.get("ok") and r.get("detail") not in ("0", "") , f"custom commands run as the administrator, not root → {r}")
     status, r = d.api("POST", "watchdog/test", {"monitor": dict(cmd, check={"kind": "disk_space", "path": "/media/usb", "free_pct": 1}), "password": pw})
     check(status == 200 and r.get("ok") and "free" in r.get("detail", ""), f"free space check of the boot USB → {r}")
+    status, r = d.api("POST", "watchdog/test", {"monitor": dict(cmd, check={"kind": "ping", "host": "127.0.0.1", "count": 3, "max_loss": 0}), "password": pw})
+    check(status == 200 and r.get("ok") and "3 of 3" in r.get("detail", ""), f"BusyBox ping with several packets → {r}")
     status, r = d.api("POST", "watchdog/save", {"monitor": mon, "old": "", "password": pw})
     if not check(status == 200, f"SMB watchdog saved for {PROJECT} → {status} {r}"):
         return

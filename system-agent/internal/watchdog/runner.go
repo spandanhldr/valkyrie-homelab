@@ -716,7 +716,7 @@ func keepSecrets(n *Node, prev Node) {
 	if (n.Type == "email" || n.Type == "http") && n.Secret == "" && n.HasSecret {
 		n.Secret = prev.Secret
 	}
-	if n.Type == "check" && n.Check != nil && prev.Check != nil && n.Check.Kind == "smb" && prev.Check.Kind == "smb" && n.Check.Secret == "" && n.HasSecret {
+	if n.Type == "check" && n.Check != nil && prev.Check != nil && n.Check.Secret == "" && n.HasSecret && sameSecretOwner(*n.Check, *prev.Check) {
 		c := *n.Check
 		c.Secret = prev.Check.Secret
 		n.Check = &c

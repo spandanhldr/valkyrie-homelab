@@ -377,7 +377,7 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 	var prev Monitor
 	if idx >= 0 {
 		prev = list[idx]
-		if mon.Check.Kind == "smb" && prev.Check.Kind == "smb" && mon.Check.Secret == "" {
+		if mon.Check.Secret == "" && sameSecretOwner(mon.Check, prev.Check) {
 			mon.Check.Secret = prev.Check.Secret
 		}
 		// Blank secrets of nodes that had one keep it (has_secret still set by the page).
@@ -395,7 +395,7 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 		}
 	}
 	mon.Defaults()
-	if mon.Check.Kind != "smb" {
+	if !mon.Check.usesSecret() {
 		mon.Check.Secret = ""
 	}
 	for i, n := range mon.Flow.Nodes {
@@ -407,7 +407,7 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 		}
 		if n.Type != "check" {
 			mon.Flow.Nodes[i].Check = nil
-		} else if n.Check != nil && n.Check.Kind != "smb" {
+		} else if n.Check != nil && !n.Check.usesSecret() {
 			c := *n.Check
 			c.Secret = ""
 			mon.Flow.Nodes[i].Check = &c
@@ -541,9 +541,9 @@ type TestResult struct {
 // blank password reuses the one saved for the same monitor.
 func (m *Manager) Test(ctx context.Context, mon Monitor) (TestResult, error) {
 	mon.Defaults()
-	if mon.Check.Kind == "smb" && mon.Check.Secret == "" {
+	if mon.Check.Secret == "" && mon.Check.usesSecret() {
 		m.mu.Lock()
-		if prev, i := m.find(mon.ID); i >= 0 && prev.Check.Kind == "smb" {
+		if prev, i := m.find(mon.ID); i >= 0 && sameSecretOwner(mon.Check, prev.Check) {
 			mon.Check.Secret = prev.Check.Secret
 		}
 		m.mu.Unlock()
