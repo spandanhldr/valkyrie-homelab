@@ -1,3 +1,4 @@
+{% include "views/watchdog_flow.html" %}
 <section id="wdView" hidden aria-labelledby="wdTitle">
 <style>
 #wdView{--up:#69d3a0;--down:#ff8f7a;--paused:#8c9aab;--pending:#f4c775}
@@ -10,7 +11,7 @@
 #wdView .wd-list{display:grid;gap:6px}#wdView .wd-row{display:grid;grid-template-columns:14px minmax(0,1.6fr) minmax(150px,1.1fr) 62px 64px auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:10px 12px;cursor:pointer}#wdView .wd-row:hover{border-color:#36506d}#wdView .wd-row:focus-visible{outline:2px solid var(--accent)}
 .wd-dot{width:11px;height:11px;border-radius:50%;background:var(--paused,#8c9aab)}.wd-dot.up{background:var(--up,#69d3a0);box-shadow:0 0 0 3px #69d3a022}.wd-dot.down{background:var(--down,#ff8f7a);box-shadow:0 0 0 3px #ff8f7a33;animation:wdpulse 1.6s infinite}.wd-dot.pending{background:var(--pending,#f4c775)}@keyframes wdpulse{50%{box-shadow:0 0 0 6px #ff8f7a11}}
 #wdView .wd-name{font-weight:650;font-size:14px;overflow-wrap:anywhere}#wdView .wd-sum{font-size:12px;color:#a6b9cc;overflow-wrap:anywhere;margin-top:2px}#wdView .wd-sub{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
-.wd-tags{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle;margin-left:6px}.wd-tag{font-size:10.5px;border:1px solid var(--line);border-radius:20px;padding:1px 7px;color:#b8c9db;background:#101a28;font-weight:600}
+.wd-tags{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle;margin-left:6px}.wd-tag{font-size:10.5px;border:1px solid var(--line);border-radius:20px;padding:1px 7px;color:#b8c9db;background:#101a28;font-weight:600}.wd-tag.fail{color:#ffb3a5;border-color:#5a2f2a}.wd-tag.ok{color:#9be3bf;border-color:#285342}.wd-tag.run{color:#8fc8f0;border-color:#2f6a9b}.wd-tag.bad{color:#ffb28b;border-color:#7a3a33}
 .wd-bar{display:flex;gap:2px;height:22px;align-items:stretch}.wd-bar i{flex:1;border-radius:2px;background:#26354a;min-width:2px}.wd-bar i.g{background:#3fae7d}.wd-bar i.p{background:#d8a64a}.wd-bar i.b{background:#d9614f}
 #wdView .wd-num{font-size:13px;text-align:right;font-variant-numeric:tabular-nums}#wdView .wd-num small{display:block;color:var(--muted);font-size:10.5px}#wdView .wd-acts{display:flex;gap:5px}
 #wdView .wd-empty{padding:30px 20px;text-align:center;border:1px dashed var(--line);border-radius:13px;color:var(--muted);font-size:13px}#wdView .wd-empty .wd-btn{margin-top:12px}
@@ -30,7 +31,7 @@
 @media(max-width:760px){#wdView .wd-row{grid-template-columns:12px minmax(0,1fr) auto;grid-template-areas:"d n a" "b b b"}#wdView .wd-row>.wd-dot{grid-area:d}#wdView .wd-row>.wd-main{grid-area:n}#wdView .wd-row>.wd-bar{grid-area:b}#wdView .wd-row>.wd-num{display:none}#wdView .wd-row>.wd-acts{grid-area:a}#wdDlgs .wd-fields,#wdDlgs .wd-fields.three{grid-template-columns:1fr 1fr}#wdDlgs .wd-tgroup{grid-template-columns:1fr}#wdDlgs .wd-tgroup>span{padding:0}}
 @media(max-width:480px){#wdDlgs .wd-fields,#wdDlgs .wd-fields.three{grid-template-columns:1fr}#wdView .wd-acts .wd-check-now{display:none}}
 </style>
-<div class="wd-head"><div><h2 id="wdTitle">Watchdog</h2><p>Watch websites, devices, containers, VMs, services, disks and shares. Get told when something goes down, and let Valkyrie restart it or keep the apps that depend on it stopped until it is back.</p></div><button type="button" class="wd-btn" id="wdRefresh">Refresh</button><button type="button" class="wd-btn primary" id="wdNew">+ New monitor</button></div>
+<div class="wd-head"><div><h2 id="wdTitle">Watchdog</h2><p>Each monitor is a small workflow: a check, then what happens <b>on failure</b> and <b>on success</b> — notifications, messages, emails, HTTP calls, commands, restarting or stopping apps, waits and conditions. No code needed.</p></div><button type="button" class="wd-btn" id="wdRefresh">Refresh</button><button type="button" class="wd-btn primary" id="wdNew">+ New monitor</button></div>
 <p class="wd-error" id="wdErr" role="status"></p>
 <div class="wd-stats" id="wdStats" aria-label="Monitor summary"></div>
 <div class="wd-tools"><input id="wdSearch" type="search" placeholder="Search monitors" aria-label="Search monitors"><select id="wdKindFilter" aria-label="Check type"><option value="">All check types</option></select></div>
@@ -39,84 +40,6 @@
 <div class="wd-events" id="wdEvents"></div>
 </section>
 <div id="wdDlgs">
-<dialog id="wdEditor" aria-labelledby="wdEdTitle"><form id="wdForm" autocomplete="off" novalidate>
- <div class="wd-dlg-head"><h3 id="wdEdTitle">New monitor</h3><button type="button" class="wd-btn small" id="wdEdClose" aria-label="Close">✕</button></div>
- <div class="wd-dlg-body">
- <fieldset><legend>What to check</legend>
-  <div class="wd-types" id="wdTypes"></div>
-  <button type="button" class="wd-btn small" id="wdTypeChange" hidden style="margin-top:8px">Change check type</button>
-  <p class="wd-hint" id="wdTypeHint"></p>
-  <div class="wd-fields" id="wdCheckFields">
-   <label class="wide" data-k="http">Address<input id="wdURL" type="url" maxlength="512" placeholder="https://jellyfin.local:8096/health"></label>
-   <label data-k="http">Method<select id="wdMethod"><option>GET</option><option>HEAD</option></select></label>
-   <label data-k="http">Accepted status codes<input id="wdStatus" maxlength="80" placeholder="200-399"></label>
-   <label class="wide" data-k="http">Page must contain (optional)<input id="wdKeyword" maxlength="200" placeholder="Jellyfin"></label>
-   <label class="wd-check" data-k="http"><input id="wdFollow" type="checkbox">Follow redirects</label>
-   <label class="wd-check" data-k="http"><input id="wdInsecure" type="checkbox">Accept any certificate (self-signed)</label>
-   <label data-k="tcp ping">Host name or IP address<input id="wdHost" maxlength="253" placeholder="192.168.1.50"></label>
-   <label data-k="tcp">Port<input id="wdPort" type="number" min="1" max="65535" placeholder="445"></label>
-   <label data-k="http tcp ping">Slower than this counts as down (ms, 0 = no limit)<input id="wdMaxMS" type="number" min="0" max="60000" value="0"></label>
-   <label data-k="dns">Name to look up<input id="wdDnsName" maxlength="253" placeholder="nas.local"></label>
-   <label data-k="dns">Record<select id="wdRecord"><option value="">A or AAAA</option><option>A</option><option>AAAA</option></select></label>
-   <label data-k="dns">DNS server (optional)<input id="wdDnsServer" maxlength="45" placeholder="Use this server's resolver"></label>
-   <label data-k="dns">Answer must include (optional)<input id="wdExpect" maxlength="45" placeholder="192.168.1.50"></label>
-   <label class="wide" data-k="container">Container<select id="wdContainer"></select></label>
-   <label class="wd-check wide" data-k="container"><input id="wdHealthy" type="checkbox">Its Docker health check must pass too</label>
-   <label class="wide" data-k="vm">Virtual machine<select id="wdVM"></select></label>
-   <label class="wide" data-k="service">Service<select id="wdService"></select></label>
-   <label class="wide" data-k="disk_space mount">Folder or mount point<input id="wdPath" list="wdMounts" maxlength="512" placeholder="/mnt/disk-nvme0n1p1"></label>
-   <label data-k="disk_space">Down when free space is below<span class="wd-inline"><input id="wdFree" type="number" min="1" max="1000000" value="10"><select id="wdFreeUnit"><option value="pct">%</option><option value="gb">GB</option></select></span></label>
-   <label class="wide" data-k="smart">Disk<select id="wdDevice"></select></label>
-   <label data-k="smb">Server (host name or IPv4)<input id="wdSmbHost" maxlength="253" placeholder="windows-pc.local"></label>
-   <label data-k="smb">Share name<input id="wdShare" maxlength="80" placeholder="Media"></label>
-   <label data-k="smb">User name<input id="wdUser" maxlength="128" placeholder="media-reader"></label>
-   <label data-k="smb">Domain (optional)<input id="wdDomain" maxlength="128" placeholder="WORKGROUP"></label>
-   <label class="wide" data-k="smb">Share password<input id="wdSecret" type="password" maxlength="512" autocomplete="new-password"></label>
-   <label class="wd-check wide" data-k="smb"><input id="wdMount" type="checkbox">Mount it on Valkyrie so containers and VMs can use it</label>
-   <label data-k="smb" data-mount>Files owned by user ID<input id="wdUID" type="number" min="1" max="65535" value="1000"></label>
-   <label data-k="smb" data-mount>and group ID<input id="wdGID" type="number" min="1" max="65535" value="1000"></label>
-   <label class="wd-check" data-k="smb" data-mount><input id="wdRO" type="checkbox" checked>Read-only</label>
-   <label class="wide" data-k="smb" data-mount>Mounted at<output id="wdMountPath">/mnt/valkyrie-network/…</output></label>
-   <label class="wide" data-k="command">Command<textarea id="wdCommand" maxlength="1000" spellcheck="false" placeholder="curl -fsS http://127.0.0.1:8080/ping"></textarea></label>
-  </div>
-  <datalist id="wdMounts"></datalist>
-  <div class="wd-hint"><button type="button" class="wd-btn small" id="wdTest">Test this check</button> <span>Runs it once without saving (needs your administrator password below). Shares are only listed, never mounted.</span></div>
-  <div class="wd-result" id="wdTestResult" hidden role="status"></div>
- </fieldset>
- <fieldset><legend>Name</legend><div class="wd-fields three">
-  <label class="wide" style="grid-column:span 2">Name<input id="wdName" maxlength="100" placeholder="Jellyfin web"></label>
-  <label>ID<input id="wdId" maxlength="48" pattern="[a-z0-9][a-z0-9_\-]{0,47}" placeholder="jellyfin-web"></label>
-  <label>Group (optional)<input id="wdGroup" list="wdGroups" maxlength="40" placeholder="Media"></label>
- </div><datalist id="wdGroups"></datalist></fieldset>
- <fieldset><legend>Timing</legend><div class="wd-fields three">
-  <label>Check every (seconds)<input id="wdInterval" type="number" min="10" max="3600" value="60"></label>
-  <label>Give up a check after (seconds)<input id="wdTimeout" type="number" min="1" max="60" value="10"></label>
-  <label>Down after failures in a row<input id="wdFailAfter" type="number" min="1" max="20" value="2"></label>
-  <label>Up after successes in a row<input id="wdRecoverAfter" type="number" min="1" max="20" value="1"></label>
- </div><p class="wd-hint">Requiring two failures in a row avoids alarms for a single dropped packet. The time limit must be shorter than the interval.</p>
-  <label class="wd-check"><input id="wdEnabled" type="checkbox" checked>Monitor is active</label></fieldset>
- <fieldset><legend>When it goes down or comes back</legend>
-  <label class="wd-check"><input id="wdNotify" type="checkbox" checked>Show it in the dashboard notifications (bell)</label>
-  <div class="wd-fields" style="margin-top:10px">
-   <label>Also send to<select id="wdHookKind"><option value="">Nowhere else</option><option value="ntfy">ntfy (phone push)</option><option value="discord">Discord</option><option value="gotify">Gotify</option><option value="json">Other (JSON webhook)</option></select></label>
-   <label data-hook>Webhook address<span class="wd-inline"><input id="wdHookURL" type="url" maxlength="512"><button type="button" class="wd-btn small" id="wdHookTest">Send test</button></span></label>
-  </div>
-  <p class="wd-hint" data-hook id="wdHookHint"></p>
-  <div class="wd-result" id="wdHookResult" hidden role="status"></div>
-  <h4 style="margin:16px 0 2px;font-size:13px">Restart when it goes down</h4>
-  <p class="wd-hint">Restarts these right away, then again every few minutes while it stays down, up to the limit per hour. After that you get one “restarts did not help” notification.</p>
-  <div class="wd-targets" id="wdRestartList"></div>
-  <div class="wd-inline"><select id="wdRestartPick" aria-label="Choose something to restart"></select><button type="button" class="wd-btn small" id="wdRestartAdd">Add</button></div>
-  <label style="margin-top:8px;max-width:220px">At most restarts per hour<input id="wdRestartLimit" type="number" min="1" max="20" value="3"></label>
-  <h4 style="margin:16px 0 2px;font-size:13px">Keep stopped while it is down</h4>
-  <p class="wd-hint">For apps that need this to work, like a container whose media folder is on a Windows share. They are stopped while it is down, started once it is up, and only the Watchdog starts them, also after a reboot. Docker's own restart policy is turned off for them. Don't guard the thing this monitor checks.</p>
-  <div class="wd-targets" id="wdGuardList"></div>
-  <div class="wd-inline"><select id="wdGuardPick" aria-label="Choose an app to keep stopped"></select><button type="button" class="wd-btn small" id="wdGuardAdd">Add</button></div>
- </fieldset>
- <p class="wd-error" id="wdFormErr" role="status"></p>
- </div>
- <div class="wd-dlg-foot"><label class="grow">Valkyrie administrator password<input id="wdPassword" type="password" autocomplete="current-password"></label><button type="button" class="wd-btn" id="wdCancel">Cancel</button><button type="submit" class="wd-btn primary" id="wdSave">Save monitor</button></div>
-</form></dialog>
 <dialog id="wdDetail" aria-labelledby="wdDTitle">
  <div class="wd-dlg-head"><span class="wd-dot" id="wdDDot"></span><h3 id="wdDTitle"></h3><button type="button" class="wd-btn small" id="wdDClose" aria-label="Close">✕</button></div>
  <div class="wd-dlg-body">
@@ -142,24 +65,9 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;};
-const KINDS={
- http:['Network','Website / HTTP','A web page or API answers with the right status'],
- tcp:['Network','TCP port','A port accepts connections, like SSH or a database'],
- ping:['Network','Ping','A device on the network answers ping'],
- dns:['Network','DNS','A name resolves, optionally to a given address'],
- container:['Valkyrie','Container','A Docker container is running (and healthy)'],
- vm:['Valkyrie','Virtual machine','A VM on this server is running'],
- service:['Valkyrie','Service','An Alpine service on this server is started'],
- disk_space:['Storage','Free space','A disk or folder keeps enough free space'],
- smart:['Storage','Disk health','A disk passes its SMART health check'],
- mount:['Storage','Mount point','A disk or share is mounted and readable'],
- smb:['Storage','Windows / SMB share','A network share is reachable; can mount it for apps'],
- command:['Custom','Command','Your own shell command exits with 0'],
-};
-const HINTS={http:'Down when the address does not answer in time, answers with another status code, or the page lacks the text you enter.',tcp:'Down when no connection can be opened to the port.',ping:'Down when the device does not answer. Some devices (Windows by default) block ping: use TCP then.',dns:'Down when the name does not resolve, or not to the address you enter.',container:'Down when the container is not running, or (if ticked) its health check fails.',vm:'Down when the VM is shut off, paused or crashed.',service:'Down when rc-service reports the service as not started.',disk_space:'Down when free space drops below the limit. Good for the boot USB stick and Docker disks.',smart:'Down when the disk reports a failing SMART self-assessment. Checks need smartmontools (installed with core).',mount:'Down when nothing is mounted at the folder or it cannot be read.',smb:'Down when the share cannot be reached with the user name and password. With mounting on, the Watchdog mounts it and keeps it mounted.',command:''};
+const KINDS=window.WD.KINDS;
 const STATE_TEXT={up:'Up',down:'Down',paused:'Paused',pending:'Waiting for the first checks'};
-const HOOK_HINT={ntfy:'Enter the topic address, like https://ntfy.sh/your-secret-topic. Install the ntfy app and subscribe to the same topic.',discord:'In Discord: channel settings → Integrations → Webhooks → New webhook → Copy webhook URL.',gotify:'Enter your Gotify server address with an application token: https://gotify.example/message?token=…',json:'Valkyrie sends a POST with JSON: {"title","message","down","server","time"}.'};
-let snap=null,targets=null,timer=null,loading=false,filter='',editing=null,idTouched=false,restart=[],guard=[],detailID='',range='24h',detailTimer=null,adminName='the administrator';
+let snap=null,timer=null,loading=false,filter='',detailID='',range='24h',detailTimer=null;
 async function api(path,body){const opt=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};const res=await authFetch('api/v1/'+path,opt);const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||(res.status===404?'Install the latest Valkyrie core update.':'Server answered '+res.status));return data;}
 const ago=t=>{if(!t)return 'never';const s=Math.max(0,Math.round(Date.now()/1000-t));return s<60?s+' s ago':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago';};
 const when=t=>new Date(t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -167,14 +75,23 @@ const pct=u=>u<0||u===undefined?'—':(u>=0.9995?'100':(u*100).toFixed(u>0.99?2:
 const ms=v=>v>0?(v<10?v.toFixed(1):Math.round(v))+' ms':'—';
 function btn(label,fn,cls='wd-btn small'){const b=el('button',cls,label);b.type='button';b.onclick=e=>{e.stopPropagation();fn();};return b;}
 function bar(cells){const b=el('div','wd-bar');b.setAttribute('aria-hidden','true');for(const v of cells||[]){const i=el('i',v<0?'':v>=1?'g':v<=0?'b':'p');b.append(i);}return b;}
-function tags(m){const t=el('span','wd-tags');const add=s=>t.append(el('span','wd-tag',s));if(m.guard?.length)add('keeps '+m.guard.length+' stopped');if(m.restart?.length)add('restarts '+m.restart.length);if(m.has_webhook)add('→ '+(m.webhook?.kind==='json'?m.webhook_host:m.webhook?.kind));if(m.mount_path)add(m.mounted?'mounted':'not mounted');return t;}
+const NODE_TAG={notify:'bell',webhook:'message',http:'HTTP',email:'email',command:'command',start:'start',stop:'stop',restart:'restart',wait:'wait',if:'if',limit:'limit',repeat:'repeat'};
+const guardsOf=m=>(m.flow?.nodes||[]).filter(n=>n.type==='guard'&&!n.disabled).flatMap(n=>n.targets||[]);
+const tLabel=t=>({project:'Docker project ',container:'container ',vm:'VM ',service:'service '}[t.kind]||'')+t.name;
+function tags(m){const t=el('span','wd-tags');const add=(s,cls)=>t.append(el('span','wd-tag'+(cls?' '+cls:''),s));const ns=(m.flow?.nodes||[]).filter(n=>n.type!=='trigger'&&!n.disabled);
+ const on=p=>{const out=new Set();const walk=id=>{for(const e of (m.flow?.edges||[]).filter(e=>e.from===id&&(id!=='trigger'||e.port===p))){const n=(m.flow.nodes||[]).find(x=>x.id===e.to);if(n&&!out.has(n.id)){out.add(n.id);walk(n.id);}}};walk('trigger');return [...out].map(id=>m.flow.nodes.find(n=>n.id===id)).filter(n=>n&&!n.disabled&&n.type!=='guard');};
+ const g=guardsOf(m);if(g.length)add('keeps '+g.length+' stopped');
+ const fail=[...new Set(on('down').map(n=>NODE_TAG[n.type]))].filter(x=>!['wait','if','limit','repeat'].includes(x)),ok=[...new Set(on('up').map(n=>NODE_TAG[n.type]))].filter(x=>!['wait','if','limit','repeat'].includes(x));
+ if(fail.length)add('✗ '+fail.join(', '),'fail');if(ok.length)add('✓ '+ok.join(', '),'ok');if(!ns.length)add('no steps');
+ if(m.running)add('running…','run');else if(m.last_run&&m.last_run.status==='failed')add('last run had errors','bad');
+ if(m.mount_path)add(m.mounted?'mounted':'not mounted');return t;}
 function eventsTable(list,withName){const box=document.createDocumentFragment();if(!list.length){box.append(el('p','wd-hint','Nothing has happened yet.'));return box;}const table=el('table'),head=el('tr');for(const c of withName?['Time','Monitor','Event','Details']:['Time','Event','Details'])head.append(el('th','',c));const th=el('thead');th.append(head);table.append(th);const tb=el('tbody');for(const e of list){const r=el('tr');r.append(el('td','',when(e.at)));if(withName)r.append(el('td','',e.name));const c=el('td');c.append(el('span','wd-pill '+(['up','down','paused'].includes(e.type)?'wd-':'wd-ev-')+e.type,e.type));const text=(e.text||'').replace(/^(Down|Up|Paused)(: |$)/,'');r.append(c,el('td','',text));tb.append(r);}table.append(tb);box.append(table);return box;}
 function render(){
  if(!snap)return;const mons=snap.monitors||[],c=snap.counts||{},stats=$('wdStats');stats.replaceChildren();
  for(const [key,label] of [['','All monitors'],['down','Down'],['up','Up'],['paused','Paused'],['pending','Waiting']]){const n=key?c[key]||0:mons.length;if(key==='pending'&&!n)continue;const b=el('button','wd-stat'+(filter===key?' on':''));b.type='button';b.append(el('span','',label),el('strong',key?'wd-'+key:'',n));b.onclick=()=>{filter=filter===key?'':key;render();};stats.append(b);}
  const ks=$('wdKindFilter');if(ks.options.length<2)for(const k of snap.kinds||Object.keys(KINDS))ks.append(new Option(KINDS[k]?.[1]||k,k));
  const q=$('wdSearch').value.trim().toLowerCase(),kind=ks.value,list=$('wdList');list.replaceChildren();
- if(!mons.length){const e=el('div','wd-empty');e.append(el('div','','No monitors yet. Add one to watch a website, a device on your network, a container or VM, a disk, or a Windows share your apps need.'),btn('+ New monitor',()=>openEditor(null),'wd-btn primary'));list.append(e);}
+ if(!mons.length){const e=el('div','wd-empty');e.append(el('div','','No monitors yet. A monitor checks something — a website, a device, a container or VM, a disk, a Windows share — and runs the steps you connect to “on failure” and “on success”.'),btn('+ New monitor',()=>openEditor(null),'wd-btn primary'));list.append(e);}
  const shown=mons.filter(m=>(!filter||m.state===filter)&&(!kind||m.check.kind===kind)&&(!q||(m.name+' '+m.summary+' '+(m.group||'')+' '+m.id).toLowerCase().includes(q)));
  if(mons.length&&!shown.length)list.append(el('div','wd-empty','No monitors match.'));
  const groups=new Map();for(const m of shown){const g=m.group||'';if(!groups.has(g))groups.set(g,[]);groups.get(g).push(m);}
@@ -189,7 +106,7 @@ function row(m){
  const sub=m.state==='down'?m.detail:m.state==='paused'?'Paused':m.state==='pending'?(m.detail||'Waiting for the first check'):(m.detail||'');
  main.append(name,el('div','wd-sum',m.summary),el('div','wd-sub '+(m.state==='down'?'wd-down':''),(sub?sub+' · ':'')+(m.action?m.action+' · ':'')+'checked '+ago(m.checked)));
  const up=el('div','wd-num',pct(m.uptime_24h));up.append(el('small','','24 h'));const rt=el('div','wd-num',ms(m.avg_ms));rt.append(el('small','','average'));
- const acts=el('div','wd-acts');const now=btn('Check now',async()=>{try{await api('watchdog/check',{id:m.id});setTimeout(refresh,1200);}catch(e){$('wdErr').textContent=e.message;}});now.classList.add('wd-check-now');if(!m.enabled)now.disabled=true;acts.append(now,btn('Edit',()=>openEditor(m)));
+ const acts=el('div','wd-acts');const now=btn('Check now',async()=>{try{await api('watchdog/check',{id:m.id});setTimeout(refresh,1200);}catch(e){$('wdErr').textContent=e.message;}});now.classList.add('wd-check-now');if(!m.enabled)now.disabled=true;acts.append(now,btn('Edit workflow',()=>openEditor(m)));
  r.append(el('span','wd-dot '+m.state),main,bar(m.bar),up,rt,acts);return r;
 }
 async function refresh(){if(loading)return;loading=true;try{snap=await api('watchdog');$('wdErr').textContent='';render();}catch(e){$('wdErr').textContent='Status refresh failed: '+e.message;}finally{loading=false;}}
@@ -203,7 +120,7 @@ function renderDetailHead(){
  const acts=$('wdDActs');acts.replaceChildren();const span=el('span','grow');
  acts.append(btn('Delete',()=>confirmAction(m,'delete'),'wd-btn danger'),span);
  if(m.check.kind==='smb'&&!m.enabled&&m.mounted)acts.append(btn('Unmount',()=>confirmAction(m,'unmount'),'wd-btn'));
- acts.append(btn('Duplicate',()=>{$('wdDetail').close();openEditor(m,true);},'wd-btn'),btn(m.enabled?'Pause':'Resume',()=>confirmAction(m,m.enabled?'pause':'resume'),'wd-btn'),btn('Check now',async()=>{try{await api('watchdog/check',{id:m.id});setTimeout(()=>{refresh();loadHistory();},1500);}catch(e){$('wdDErr').textContent=e.message;}},'wd-btn'),btn('Edit',()=>{$('wdDetail').close();openEditor(m);},'wd-btn primary'));
+ acts.append(btn('Duplicate',()=>{$('wdDetail').close();openEditor(m,true);},'wd-btn'),btn(m.enabled?'Pause':'Resume',()=>confirmAction(m,m.enabled?'pause':'resume'),'wd-btn'),btn('Check now',async()=>{try{await api('watchdog/check',{id:m.id});setTimeout(()=>{refresh();loadHistory();},1500);}catch(e){$('wdDErr').textContent=e.message;}},'wd-btn'),btn('Edit workflow',()=>{$('wdDetail').close();openEditor(m);},'wd-btn primary'));
 }
 async function loadHistory(){
  if(!detailID)return;const id=detailID;try{const h=await api('watchdog/history?id='+encodeURIComponent(id)+'&range='+range);if(id!==detailID)return;$('wdDErr').textContent='';drawHistory(h);}catch(e){$('wdDErr').textContent=e.message;}
@@ -223,73 +140,12 @@ function drawHistory(h){
 function openDetail(id){detailID=id;range='24h';for(const b of document.querySelectorAll('#wdDetail .wd-seg button'))b.classList.toggle('on',b.dataset.range===range);$('wdDErr').textContent='';$('wdDStats').replaceChildren();$('wdChart').replaceChildren();$('wdChartMax').textContent='';$('wdDEvents').replaceChildren();renderDetailHead();if(!$('wdDetail').open)$('wdDetail').showModal();loadHistory();clearInterval(detailTimer);detailTimer=setInterval(()=>{if(!document.hidden)loadHistory();},60000);}
 for(const b of document.querySelectorAll('#wdDetail .wd-seg button'))b.onclick=()=>{range=b.dataset.range;for(const x of document.querySelectorAll('#wdDetail .wd-seg button'))x.classList.toggle('on',x===b);loadHistory();};
 $('wdDClose').onclick=()=>$('wdDetail').close();$('wdDetail').onclose=()=>{detailID='';clearInterval(detailTimer);};
-// ------------------------------------------------------------ editor ---
-function buildTypes(){const box=$('wdTypes');box.replaceChildren();const groups={};for(const [k,[g,t,d]] of Object.entries(KINDS))(groups[g]=groups[g]||[]).push([k,t,d]);for(const [g,items] of Object.entries(groups)){const row=el('div','wd-tgroup'),cards=el('div','wd-tcards');row.append(el('span','',g));for(const [k,t,d] of items){const b=el('button','wd-type');b.type='button';b.dataset.kind=k;b.append(el('b','',t),el('small','',d));b.onclick=()=>setKind(k,true);cards.append(b);}row.append(cards);box.append(row);}}
-let kind='';
-function setKind(k,collapse){kind=k;for(const b of $('wdTypes').querySelectorAll('.wd-type'))b.classList.toggle('on',b.dataset.kind===k);$('wdTypes').classList.toggle('collapsed',!!(k&&collapse));$('wdTypeChange').hidden=!k||!collapse;$('wdTypeHint').textContent=k==='command'?'Runs with /bin/sh as the '+adminName+' account (never root). Exit code 0 means up; the last line of output is shown. Example: curl -fsS http://127.0.0.1:8080/ping':(HINTS[k]||'Choose what to check.');updateFields();$('wdTestResult').hidden=true;}
-function updateFields(){const mount=$('wdMount').checked;for(const row of $('wdCheckFields').querySelectorAll('[data-k]')){const hide=!row.dataset.k.split(' ').includes(kind)||(row.hasAttribute('data-mount')&&!mount);row.hidden=hide;}$('wdTest').disabled=!kind;$('wdMountPath').textContent='/mnt/valkyrie-network/'+($('wdId').value||'…');
- const hk=$('wdHookKind').value;for(const x of $('wdForm').querySelectorAll('[data-hook]'))x.hidden=!hk;$('wdHookHint').textContent=HOOK_HINT[hk]||'';$('wdHookURL').placeholder=editing&&editing.has_webhook&&editing.webhook?.kind?'Saved address on '+editing.webhook_host+' — leave blank to keep':{ntfy:'https://ntfy.sh/valkyrie-…',discord:'https://discord.com/api/webhooks/…',gotify:'https://gotify.example/message?token=…',json:'https://example.com/hook'}[hk]||'';}
-function fillSelect(sel,items,value,empty){sel.replaceChildren(new Option(empty,''));for(const [v,l] of items)sel.append(new Option(l,v));if(value&&![...sel.options].some(o=>o.value===value))sel.append(new Option(value+' (not found now)',value));sel.value=value||'';}
-const tKey=t=>JSON.stringify([t.kind,t.name,t.storage||'']);
-function tLabel(t){if(t.kind==='project'){const p=(targets?.projects||[]).find(x=>x.name===t.name&&x.storage===t.storage);return 'Project '+t.name+' · '+(p?.label||t.storage);}return {container:'Container ',vm:'VM ',service:'Service '}[t.kind]+t.name;}
-function targetOptions(forGuard){const out=[];const add=(group,kindName,list)=>{if(!list.length)return;const og=document.createElement('optgroup');og.label=group;for(const t of list)og.append(new Option(tLabel(t),tKey(t)));out.push(og);};
- add('Docker projects','project',(targets?.projects||[]).map(p=>({kind:'project',name:p.name,storage:p.storage})));add('Containers','container',(targets?.containers||[]).map(c=>({kind:'container',name:c.name})));add('Virtual machines','vm',(targets?.vms||[]).map(v=>({kind:'vm',name:v.name})));if(!forGuard)add('Services','service',(targets?.services||[]).map(s=>({kind:'service',name:s})));return out;}
-function renderTargets(){for(const [list,box,pick] of [[restart,'wdRestartList','wdRestartPick'],[guard,'wdGuardList','wdGuardPick']]){const b=$(box);b.replaceChildren();if(!list.length)b.append(el('span','wd-hint',box==='wdGuardList'?'Nothing kept stopped.':'Nothing is restarted.'));list.forEach((t,i)=>{const c=el('span','wd-chip',tLabel(t));const x=el('button','','×');x.type='button';x.setAttribute('aria-label','Remove '+tLabel(t));x.onclick=()=>{list.splice(i,1);renderTargets();};c.append(x);b.append(c);});
- const s=$(pick);s.replaceChildren(new Option(box==='wdGuardList'?'Choose an app…':'Choose something to restart…',''));for(const og of targetOptions(box==='wdGuardList'))s.append(og);}
- $('wdRestartLimit').closest('label').hidden=!restart.length;}
-function addTarget(list,pick,other){const v=$(pick).value;if(!v)return;const [k,n,s]=JSON.parse(v),t={kind:k,name:n};if(s)t.storage=s;if(list.some(x=>tKey(x)===v))return;const clash=other.findIndex(x=>tKey(x)===v);if(clash>=0)other.splice(clash,1);list.push(t);renderTargets();}
-$('wdRestartAdd').onclick=()=>addTarget(restart,'wdRestartPick',guard);$('wdGuardAdd').onclick=()=>addTarget(guard,'wdGuardPick',restart);
-const slug=s=>s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48)||'';
-async function openEditor(m,dup){
- editing=m&&!dup?m:null;idTouched=!!editing;const c=m?.check||{};
- $('wdEdTitle').textContent=editing?'Edit '+m.name:dup?'Duplicate '+m.name:'New monitor';$('wdFormErr').textContent='';$('wdTestResult').hidden=true;$('wdHookResult').hidden=true;
- const v=(id,val)=>{$(id).value=val??'';};
- v('wdName',dup?m.name+' (copy)':m?.name);v('wdId',editing?m.id:dup?slug(m.id+'-copy'):'');$('wdId').readOnly=!!editing;v('wdGroup',m?.group);
- v('wdInterval',m?.interval||60);v('wdTimeout',m?.timeout||10);v('wdFailAfter',m?.fail_after||2);v('wdRecoverAfter',m?.recover_after||1);$('wdEnabled').checked=m?m.enabled:true;
- v('wdURL',c.url);v('wdMethod',c.method||'GET');v('wdStatus',c.status||'200-399');v('wdKeyword',c.keyword);$('wdFollow').checked=!!c.follow;$('wdInsecure').checked=!!c.insecure;
- v('wdHost',c.kind==='smb'?'':c.host);v('wdPort',c.port||'');v('wdMaxMS',c.max_ms||0);v('wdDnsName',c.kind==='dns'?c.name:'');v('wdRecord',c.record||'');v('wdDnsServer',c.server);v('wdExpect',c.expect);$('wdHealthy').checked=!!c.healthy;
- v('wdPath',c.path);v('wdFree',c.free_gb||c.free_pct||10);v('wdFreeUnit',c.free_gb?'gb':'pct');
- v('wdSmbHost',c.kind==='smb'?c.host:'');v('wdShare',c.share);v('wdUser',c.username);v('wdDomain',c.domain);v('wdSecret','');$('wdSecret').placeholder=editing?.has_secret?'Leave blank to keep the saved password':'';$('wdMount').checked=c.kind==='smb'?!!c.mount:false;v('wdUID',c.uid||1000);v('wdGID',c.gid||1000);$('wdRO').checked=c.kind==='smb'?!!c.read_only:true;
- v('wdCommand',c.command);$('wdNotify').checked=m?m.notify:true;v('wdHookKind',m?.webhook?.kind||'');v('wdHookURL','');v('wdRestartLimit',m?.restart_limit||3);v('wdPassword','');
- restart=(m?.restart||[]).map(t=>({...t}));guard=(m?.guard||[]).map(t=>({...t}));
- buildTypes();setKind(c.kind||'',!!c.kind);
- const groups=new Set((snap?.monitors||[]).map(x=>x.group).filter(Boolean));$('wdGroups').replaceChildren(...[...groups].map(g=>new Option(g)));
- $('wdSave').disabled=true;renderTargets();if(!$('wdEditor').open)$('wdEditor').showModal();
- try{targets=await api('watchdog/targets');adminName=targets.admin||adminName;}catch(e){targets=targets||{};$('wdFormErr').textContent='Could not list containers, VMs and services: '+e.message;}
- fillSelect($('wdContainer'),(targets.containers||[]).map(x=>[x.name,x.name+(x.project?' · '+x.project:'')+' · '+x.state]),c.kind==='container'?c.name:'','Choose a container…');
- fillSelect($('wdVM'),(targets.vms||[]).map(x=>[x.name,x.name+' · '+x.state]),c.kind==='vm'?c.name:'','Choose a VM…');
- fillSelect($('wdService'),(targets.services||[]).map(x=>[x,x]),c.kind==='service'?c.name:'','Choose a service…');
- fillSelect($('wdDevice'),(targets.disks||[]).map(x=>[x.name,x.name+(x.label?' · '+x.label:'')]),c.device||'','Choose a disk…');
- $('wdMounts').replaceChildren(...(targets.mounts||[]).map(p=>new Option(p)));renderTargets();setKind(kind,$('wdTypes').classList.contains('collapsed'));$('wdSave').disabled=false;
-}
-function formMonitor(){
- const v=id=>$(id).value.trim(),n=id=>Number($(id).value)||0,c={kind};
- if(kind==='http')Object.assign(c,{url:v('wdURL'),method:v('wdMethod'),status:v('wdStatus')||'200-399',keyword:$('wdKeyword').value,follow:$('wdFollow').checked,insecure:$('wdInsecure').checked,max_ms:n('wdMaxMS')});
- if(kind==='tcp')Object.assign(c,{host:v('wdHost'),port:n('wdPort'),max_ms:n('wdMaxMS')});
- if(kind==='ping')Object.assign(c,{host:v('wdHost'),max_ms:n('wdMaxMS')});
- if(kind==='dns')Object.assign(c,{name:v('wdDnsName'),record:v('wdRecord'),server:v('wdDnsServer'),expect:v('wdExpect')});
- if(kind==='container')Object.assign(c,{name:v('wdContainer'),healthy:$('wdHealthy').checked});
- if(kind==='vm')c.name=v('wdVM');if(kind==='service')c.name=v('wdService');if(kind==='smart')c.device=v('wdDevice');if(kind==='mount')c.path=v('wdPath');
- if(kind==='disk_space'){c.path=v('wdPath');if(v('wdFreeUnit')==='gb')c.free_gb=n('wdFree');else c.free_pct=n('wdFree');}
- if(kind==='smb'){Object.assign(c,{host:v('wdSmbHost'),share:v('wdShare'),username:v('wdUser'),domain:v('wdDomain'),secret:$('wdSecret').value,mount:$('wdMount').checked});if(c.mount)Object.assign(c,{uid:n('wdUID'),gid:n('wdGID'),read_only:$('wdRO').checked});}
- if(kind==='command')c.command=$('wdCommand').value.trim();
- return {id:v('wdId'),name:v('wdName'),group:v('wdGroup'),enabled:$('wdEnabled').checked,interval:n('wdInterval'),timeout:n('wdTimeout'),fail_after:n('wdFailAfter'),recover_after:n('wdRecoverAfter'),check:c,notify:$('wdNotify').checked,webhook:{kind:v('wdHookKind'),url:v('wdHookKind')?v('wdHookURL'):''},guard,restart,restart_limit:n('wdRestartLimit')||3};
-}
-function local(m){if(!kind)return 'Choose what to check.';if(!m.name)return 'Enter a name.';if(!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(m.id))return 'Use an ID of lower-case letters, digits, _ or - (up to 48).';if(m.timeout>=m.interval)return 'The time limit must be shorter than the interval.';if(m.check.kind==='smb'&&!m.check.secret&&!(editing?.has_secret&&editing.check.kind==='smb'))return 'Enter the share password.';if(m.webhook.kind&&!m.webhook.url&&!(editing?.has_webhook))return 'Enter the webhook address.';return '';}
-$('wdForm').onsubmit=async e=>{e.preventDefault();const m=formMonitor(),problem=local(m);if(problem){$('wdFormErr').textContent=problem;return;}if(!$('wdPassword').value){$('wdFormErr').textContent='Enter your administrator password.';$('wdPassword').focus();return;}
- $('wdSave').disabled=true;$('wdFormErr').textContent='Saving…';try{await api('watchdog/save',{monitor:m,old:editing?editing.id:'',password:$('wdPassword').value});$('wdEditor').close();await refresh();}catch(err){$('wdFormErr').textContent=err.message;}finally{$('wdSave').disabled=false;}};
-function result(box,ok,text){const b=$(box);b.hidden=false;b.className='wd-result '+(ok?'ok':'bad');b.textContent=(ok?'✓ ':'✗ ')+text;}
-$('wdTest').onclick=async()=>{const m=formMonitor();if(!m.id)m.id=slug(m.name)||'test';if(!$('wdPassword').value){result('wdTestResult',false,'Enter your administrator password at the bottom first.');$('wdPassword').focus();return;}$('wdTest').disabled=true;result('wdTestResult',true,'Checking…');$('wdTestResult').className='wd-result';
- try{const r=await api('watchdog/test',{monitor:m,password:$('wdPassword').value});result('wdTestResult',r.ok,(r.ok?'Up':'Down')+(r.ms?' · '+ms(r.ms):'')+(r.detail?' · '+r.detail:''));}catch(err){result('wdTestResult',false,err.message);}finally{$('wdTest').disabled=false;}};
-$('wdHookTest').onclick=async()=>{const m=formMonitor();if(!m.id)m.id=slug(m.name)||'test';if(!$('wdPassword').value){result('wdHookResult',false,'Enter your administrator password at the bottom first.');return;}$('wdHookTest').disabled=true;try{const r=await api('watchdog/test',{monitor:m,webhook:true,password:$('wdPassword').value});result('wdHookResult',r.ok,r.detail);}catch(err){result('wdHookResult',false,err.message);}finally{$('wdHookTest').disabled=false;}};
-$('wdName').oninput=()=>{if(!idTouched){$('wdId').value=slug($('wdName').value);updateFields();}};$('wdId').oninput=()=>{idTouched=true;updateFields();};
-$('wdMount').onchange=updateFields;$('wdHookKind').onchange=()=>{$('wdHookResult').hidden=true;updateFields();};$('wdTypeChange').onclick=()=>setKind(kind,false);
-$('wdInterval').onchange=()=>{const i=Number($('wdInterval').value),t=$('wdTimeout');if(Number(t.value)>=i)t.value=Math.max(1,Math.min(60,i-1));};
-const closeEditor=()=>$('wdEditor').close();$('wdCancel').onclick=closeEditor;$('wdEdClose').onclick=closeEditor;$('wdEditor').onclose=()=>{$('wdPassword').value='';$('wdSecret').value='';$('wdHookURL').value='';editing=null;};
+function openEditor(m,dup){window.wdFlow.open(m,{duplicate:!!dup,groups:(snap?.monitors||[]).map(x=>x.group),onSaved:refresh});}
+window.WD=window.WD||{};window.WD.live=id=>find(id);
 // ------------------------------------------------------------ actions ---
 let pending=null;
-function plain(m){const out={};for(const k of ['id','name','group','enabled','interval','timeout','fail_after','recover_after','check','notify','webhook','guard','restart','restart_limit'])out[k]=m[k];out.check={...m.check,secret:''};out.webhook={kind:m.webhook?.kind||'',url:''};return out;}
-function confirmAction(m,action){pending={m,action};const guarded=m.guard?.length?' '+m.guard.map(tLabel).join(', ')+(m.guard.length>1?' stay':' stays')+' stopped while it is paused.':'';
+function plain(m){const out={};for(const k of ['id','name','group','enabled','interval','timeout','fail_after','recover_after','check','flow'])out[k]=structuredClone(m[k]);out.check.secret='';for(const n of out.flow.nodes){delete n.host;}return out;}
+function confirmAction(m,action){pending={m,action};const gs=guardsOf(m),guarded=gs.length?' '+gs.map(tLabel).join(', ')+(gs.length>1?' stay':' stays')+' stopped while it is paused.':'';
  $('wdCTitle').textContent={delete:'Delete ',unmount:'Unmount ',pause:'Pause ',resume:'Resume '}[action]+m.name;
  $('wdCText').textContent={delete:'Its history is deleted too. Apps it kept stopped go back to starting normally; start them yourself if you need them now.'+(m.mounted?' Pause it and unmount the share first.':''),unmount:'Stop the containers and VMs that use '+m.mount_path+' first. No files are deleted.',pause:'No checks or actions until you resume it.'+guarded+(m.mount_path?' The share stays mounted.':''),resume:'Checks start again; apps it keeps stopped start once it is up.'}[action];
  $('wdCGo').textContent=action[0].toUpperCase()+action.slice(1);$('wdCGo').className='wd-btn '+(action==='delete'?'danger':'primary');$('wdCPassword').value='';$('wdCErr').textContent='';$('wdConfirm').showModal();}
@@ -297,6 +153,6 @@ $('wdCCancel').onclick=()=>$('wdConfirm').close();$('wdConfirm').onclose=()=>{$(
 $('wdCForm').onsubmit=async e=>{e.preventDefault();if(!pending)return;const {m,action}=pending,password=$('wdCPassword').value;$('wdCGo').disabled=true;$('wdCErr').textContent='Working…';
  try{if(action==='pause'||action==='resume'){const mon=plain(m);mon.enabled=action==='resume';await api('watchdog/save',{monitor:mon,old:m.id,password});}else await api('watchdog/'+action,{id:m.id,password});$('wdConfirm').close();if(action==='delete'&&$('wdDetail').open)$('wdDetail').close();await refresh();}catch(err){$('wdCErr').textContent=err.message;}finally{$('wdCGo').disabled=false;}};
 $('wdNew').onclick=()=>openEditor(null);$('wdRefresh').onclick=refresh;$('wdSearch').oninput=render;$('wdKindFilter').onchange=render;
-window.watchdogView={open(){refresh();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh();},5000);},close(){clearInterval(timer);timer=null;for(const d of ['wdEditor','wdDetail','wdConfirm'])if($(d).open)$(d).close();}};
+window.watchdogView={open(){refresh();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh();},5000);},close(){clearInterval(timer);timer=null;for(const d of ['wdDetail','wdConfirm'])if($(d).open)$(d).close();}};
 })();
 </script>

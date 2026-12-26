@@ -1,8 +1,8 @@
-# 09 · Watchdog: monitors, alerts and automatic recovery
+# 09 · Watchdog: monitors and no-code workflows
 
 [Home](../README.md) · [Previous: File sharing](08-file-sharing.md)
 
-The Watchdog page at `https://valkyrie.local/#watchdog` watches things on your network and on Valkyrie itself. When something goes down or comes back it can tell you (dashboard bell, phone push, Discord…), restart what is broken, and keep apps that depend on it stopped until it is back. Checks run in the local system agent, keep running when no browser is open, and survive reboots. A week of history is kept.
+The Watchdog page at `https://valkyrie.local/#watchdog` watches things on your network and on Valkyrie itself. Each monitor is a small no-code **workflow**: a check, then the steps you connect to **On failure** (it went down) and **On success** (it came back) — notifications, phone pushes, chat messages, emails, HTTP calls, commands, starting, stopping or restarting apps, keeping dependent apps stopped, waits, conditions, limits and repeats. Checks and workflows run in the local system agent, keep running when no browser is open, and survive reboots. A week of history is kept.
 
 ## Install or update
 
@@ -26,48 +26,93 @@ Expected: the service is started and all three commands are found. In your brows
 - **Summary tiles** count all monitors and those down, up and paused. Click a tile to show only those.
 - **Search** and the **check type** filter narrow the list. Monitors with a **group** (for example *Media* or *Network*) are listed under it.
 - Each row shows the state dot, what is checked, the latest result, the last 24 hours as 48 half-hour bars (green: all checks passed, amber: some failed, red: all failed, dark: no checks), the 24-hour uptime and the average response time. Tags show what it acts on (`keeps 2 stopped`, `restarts 1`, `→ ntfy`, `mounted`).
-- **Click a row** for details: a 24-hour or 7-day chart of uptime and response time, the number of checks and outages, and the monitor's events. **Pause**, **Resume**, **Duplicate**, **Delete** and **Unmount** (paused SMB monitors) are there.
+- **Edit workflow** opens the [editor](#workflows-the-editor). **Click a row** for details: a 24-hour or 7-day chart of uptime and response time, the number of checks and outages, and the monitor's events. **Pause**, **Resume**, **Duplicate**, **Delete** and **Unmount** (paused SMB monitors) are there.
 - **Recent activity** lists the latest events of all monitors: down, up, paused, actions taken and errors.
 
 The page refreshes every five seconds. Saving, pausing, resuming, deleting, unmounting and **Test** need your Valkyrie administrator password; **Check now** does not.
 
-## Create a monitor
+## Workflows: the editor
 
-Select **+ New monitor** and choose what to check:
+Every monitor is a small **workflow**, built without code on a canvas (like n8n). Select **+ New monitor**, or **Edit workflow** on a row. The editor fills the screen:
 
-| Group | Check | Up when | Notes |
+- **Top bar**: the name, an optional group, **Active** (off = paused: nothing is checked and nothing runs), **Runs**, **Run now ▾** and **Save** (also Ctrl + S). ← goes back to the list and asks first if something is unsaved.
+- **Left: the steps** you can add, in three groups: *Actions*, *Apps* and *Flow*. Click one to add it after the selected step (on its first free output), or drag it onto the canvas. On a phone, **+ Add step** opens this list.
+- **The canvas**. The blue **When checked** trigger is the check itself. It has two outputs: **On success** (green: it came back up) and **On failure** (red: it went down). Drag from an output dot to a step to connect them, or drop the wire on empty canvas to pick a new step right there. The **+** beside an unconnected output does the same. Drag steps to arrange them; drag the background to move around; Ctrl + mouse wheel (or pinch) zooms; **Fit** shows everything; **Tidy up** lines the steps up left to right. Click a wire to select it and × (or Delete) removes it. Delete also removes a selected step. Wires cannot go in a circle: use a **Repeat** step to do things again.
+- **Right: the settings** of the selected step. Every action has **▶ Test this step**, which runs it once now with test values. **Turn off** keeps a step but skips it: the run passes straight on. **Duplicate** and **Delete** are there too.
+
+A new monitor starts with the trigger and one **Notification** on each output (the dashboard bell, as before). Click the trigger to choose what to check, then add steps.
+
+Saving, testing and running ask for your Valkyrie administrator password once; it is kept only while the editor is open.
+
+### What the trigger can check
+
+| Group | Check | Success when | Notes |
 | --- | --- | --- | --- |
-| Network | **Website / HTTP** | The address answers with an accepted status code (default `200-399`), in time, and (optionally) the page contains your text | GET or HEAD; redirects are followed only if ticked; certificates are verified unless **Accept any certificate** is ticked (self-signed devices) |
+| Network | **Website / HTTP** | The address answers with an accepted status code (default `200-399`), in time, and (optionally) the page contains your text | GET or HEAD; redirects followed only if ticked; certificates verified unless **Accept any certificate** is ticked |
 | Network | **TCP port** | A connection to host:port opens | SSH, databases, SMB (445), game servers |
-| Network | **Ping** | The device answers one ping | Windows blocks ping by default: use TCP 445 or 3389 for Windows PCs |
+| Network | **Ping** | The device answers one ping | Windows blocks ping by default: use TCP 445 or 3389 |
 | Network | **DNS** | The name resolves (A, AAAA or either), optionally to an address you enter, optionally asking a specific DNS server | Check your Pi-hole/AdGuard by entering its IP as the server |
-| Valkyrie | **Container** | The Docker container is running; optionally its Docker health check also passes | |
+| Valkyrie | **Container** | The Docker container is running; optionally its health check passes too | |
 | Valkyrie | **Virtual machine** | The VM is running | |
 | Valkyrie | **Service** | `rc-service <name> status` reports started | |
 | Storage | **Free space** | A folder's file system has at least the % or GB you enter free | Watch `/media/usb` (the boot stick) and your Docker/VM disks |
-| Storage | **Disk health** | `smartctl -H` reports the disk's SMART self-assessment as passed | USB adapters without SMART pass-through report an error |
+| Storage | **Disk health** | `smartctl -H` passes | USB adapters without SMART pass-through report an error |
 | Storage | **Mount point** | Something is mounted at the folder and it is readable | |
-| Storage | **Windows / SMB share** | Port 445 answers and an authenticated SMB3 listing of the share works | Can also **mount** the share at `/mnt/valkyrie-network/<ID>` for containers and VMs |
-| Custom | **Command** | Your shell command exits with 0 | Runs with `/bin/sh` as the administrator account, **never root**, in its own process group, killed at the time limit. The last line of output is shown |
+| Storage | **SMB share** | Port 445 answers and an authenticated SMB3 listing works | Can also **mount** the share at `/mnt/valkyrie-network/<ID>` for containers and VMs |
+| Custom | **Command** | Your shell command exits with 0 | Runs as the administrator account, **never root**; killed at the time limit |
 
-Then:
+**▶ Test the check** runs it once without saving (an SMB share is only listed, never mounted). **Timing**: check every 10–3600 seconds (default 60); a time limit of 1–60 seconds, shorter than the interval; **failure after** 1–20 failed checks in a row (default 2, so one lost packet raises no alarm); **success after** 1–20 good checks (default 1). For a new monitor the ID is made from the name and cannot change later.
 
-1. Use **Test this check** (enter the administrator password at the bottom first). It runs once without saving; an SMB share is only listed, never mounted. A blank SMB password while editing uses the saved one.
-2. Give it a **name**. The **ID** is filled in from the name (lower-case letters, digits, `-` and `_`) and cannot change later. A **group** is optional.
-3. **Timing**: check every 10–3600 seconds (default 60); give up a check after 1–60 seconds (must be shorter than the interval); **down after** 1–20 failures in a row (default 2, so one lost packet raises no alarm); **up after** 1–20 successes in a row (default 1).
-4. **When it goes down or comes back** — choose any combination:
-   - **Dashboard notifications (bell)**, on by default.
-   - **Also send to**: [ntfy](https://ntfy.sh) (phone push: subscribe to the same topic in the ntfy app), Discord (channel settings → Integrations → Webhooks → copy the URL), Gotify (`https://gotify.example/message?token=…`) or any other service as a JSON `POST` with `title`, `message`, `down`, `server` and `time`. **Send test** sends a test message. The address is a secret (it contains the token): it is never shown again; leave it blank when editing to keep it.
-   - **Restart when it goes down**: containers, Docker projects, VMs or services (not `valkyrie-agent`). They are restarted when the monitor goes down and again every few minutes (at least a minute, and at least *interval × down after*) while it stays down, up to **at most restarts per hour** (1–20, default 3). After that you get one *restarts did not help* notification and no more restarts until the hour has passed.
-   - **Keep stopped while it is down** (guard): saved Docker projects (not RAM-only ones), containers or VMs that need the checked thing. They are stopped while it is down or the monitor is paused, and started once it is up. Docker's own restart policy is turned off for them, and only the Watchdog starts them — also after a reboot and when you press Start on the Containers or VMs page (that is refused while the monitor is down). Several monitors can guard the same app: it starts only when all are up. Never guard the thing the monitor itself checks (it could never come up).
-5. Enter your administrator password and **Save monitor**.
+### When the branches run
 
-Up to 64 monitors and 10 restart/guard targets each are allowed. Every monitor is checked on its own: a slow or hanging check never delays the others, and editing does not wait for checks.
+- **On failure** runs when the monitor goes **down** — also for the first check after a restart or a reboot if it is down then.
+- **On success** runs when it comes **back up** after being down. It does not run for the first check, or when a paused monitor is resumed.
+- A newer change stops a run that is still going (for example in a **Wait**), and so do pausing, editing and deleting the monitor: nothing acts on an outdated state.
+- Steps after a step run one after another, top to bottom as drawn; a step that fails is logged and the run carries on (use **If → the step before succeeded** to branch on it).
+- **Runs** lists the last 20 runs. Click one to see it on the canvas: every step that ran gets ✓ or ✗ (hover for its message), the wires it took are highlighted and the rest is dimmed. **Run now ▾** runs the saved failure or success branch at once, after a confirmation — its steps really happen.
+
+### Steps
+
+| Group | Step | What it does |
+| --- | --- | --- |
+| Actions | **Notification** | A notification in the dashboard bell. Importance *automatic* means a warning on failure and good news on success |
+| Actions | **Send a message** | ntfy (phone push), Discord, Slack, Telegram, Gotify, or any service that takes a JSON `POST` (`title`, `message`, `down`, `server`, `time`) |
+| Actions | **HTTP request** | GET, POST, PUT, PATCH, DELETE or HEAD to any address, with headers, a body and an optional *Authorization* value (kept secret). A body starting with `{` is sent as JSON and the values filled into it are escaped for JSON. Success when the status matches (default `200-299`) |
+| Actions | **Send email** | Plain-text email through your SMTP server: STARTTLS (587), TLS (465) or none (25). A password is only ever sent over STARTTLS or TLS. For Gmail or Outlook use an *app password* |
+| Actions | **Run a command** | A shell command as the administrator account, never root, with a time limit of up to 10 minutes. The monitor's values are in `$WATCHDOG_NAME`, `$WATCHDOG_STATE`, `$WATCHDOG_DETAIL`, `$WATCHDOG_CHECK`, `$WATCHDOG_HOST`, `$WATCHDOG_DURATION` and `$WATCHDOG_ID` (never pasted into the command itself) |
+| Apps | **Start**, **Stop**, **Restart** | Containers, saved Docker projects, VMs or Alpine services (not `valkyrie-agent`). Stop is graceful and removes nothing; Restart starts what is not running |
+| Apps | **Keep stopped while down** | The guard: the apps you choose (saved Docker projects, containers, VMs) are stopped while the monitor is down or paused and started once it is up. Docker's own restart policy is turned off for them and only the Watchdog starts them — also after a reboot, and Start on the Containers or VMs page is refused meanwhile. It connects straight to **On failure** only, and its apps cannot also be started, stopped or restarted by the same workflow. Several monitors can guard one app: it starts only when all are up |
+| Flow | **Wait** | Waits 1 second to 24 hours before the next step |
+| Flow | **If** | Two outputs, **True** and **False**: it has been in this state for at least N minutes · it is still in this state (after a Wait) · the time is between two times (server time; 22:00–07:00 goes over midnight) · it is one of the chosen days · the step before succeeded |
+| Flow | **Limit** | **Allowed** at most N times per period (counted across runs); **Over the limit** runs once per run — for example to say that restarts did not help |
+| Flow | **Repeat while it lasts** | Runs the steps after it now, then again every interval (10 seconds to 24 hours) while the monitor stays in this state, optionally at most N times |
+
+Titles, messages, email subjects, HTTP addresses, headers and bodies can contain these values (click one under the field to insert it):
+
+| Value | Example |
+| --- | --- |
+| `{{name}}`, `{{id}}`, `{{group}}` | Windows media, windows-media, Media |
+| `{{state}}`, `{{STATE}}` | down, DOWN (up, UP on success) |
+| `{{detail}}` | SMB authentication or share access failed |
+| `{{check}}` | SMB //windows-pc.local/Media |
+| `{{host}}`, `{{time}}`, `{{since}}` | valkyrie, 2026-12-26 11:42:36, when the state began |
+| `{{duration}}` | how long the previous state lasted (on success: how long it was down) |
+
+Up to 64 monitors, 40 steps and 80 wires each, and 10 apps per step. Every monitor is checked on its own: a slow or hanging check never delays the others, and editing does not wait for checks.
+
+### Recipes
+
+- **Tell my phone**: On failure → *Send a message* (ntfy) · On success → *Send a message* (ntfy) with title `{{name}} is back after {{duration}}`.
+- **Restart, but not forever** (what *Restart when it goes down* did before): On failure → *Repeat while it lasts* (every 5 min) → *Limit* (3 per 60 min) → **Allowed** → *Restart* the container; **Over the limit** → *Notification* "restarts did not help".
+- **Only bother me if it stays down**: On failure → *Wait* 10 min → *If* "still in this state" → **True** → *Send email*.
+- **Quiet nights**: On failure → *If* time between 08:00 and 23:00 → **True** → *Send a message*; **False** → *Notification* (bell only).
+- **Home Assistant / any automation**: On failure → *HTTP request* `POST http://homeassistant.local:8123/api/webhook/nas-down` with body `{"name": "{{name}}", "detail": "{{detail}}"}`.
+- **Media on a Windows share**: below.
 
 ## Example: Jellyfin with its media on a Windows VM
 
 1. On the Windows VM, share the media folder (for example `Media`) with a dedicated password-protected user that has read-only share and NTFS permissions. Give the VM a fixed address and turn on its **Autostart** in Valkyrie. Never open SMB to the internet.
-2. In Watchdog choose **Windows / SMB share**: server `192.168.1.50` (**example: use your VM's address or host name; IPv6 addresses are not supported for SMB**), share `Media`, the Windows user and password. Tick **Mount it on Valkyrie**, keep user/group ID 1000 (match your container) and **Read-only**. Name it `Windows media` (ID `windows-media`). **Test**, then save.
+2. In Watchdog select **+ New monitor**, click the trigger and choose **SMB share**: server `192.168.1.50` (**example: use your VM's address or host name; IPv6 addresses are not supported for SMB**), share `Media`, the Windows user and password. Tick **Mount it on Valkyrie**, keep user/group ID 1000 (match your container) and **Read-only**. Name it `Windows media` (ID `windows-media`). **▶ Test the check**, then **Save**.
 3. Wait until it is **Up** and the detail view shows *Share mounted at `/mnt/valkyrie-network/windows-media`*. Over SSH on Valkyrie:
 
    ```sh
@@ -77,35 +122,40 @@ Up to 64 monitors and 10 restart/guard targets each are allowed. Every monitor i
 
    Expected: a `cifs` line and your media files. Do not deploy against an empty folder.
 4. Deploy Jellyfin to a persistent disk with the Docker installer: host folder `/mnt/valkyrie-network/windows-media` → container `/media`, read-only. Keep `/config` on the SSD and `/dev/dri:/dev/dri` for AMD VA-API.
-5. Edit the monitor and under **Keep stopped while it is down** add the Jellyfin project. Save.
+5. Edit the workflow: drag from **On failure** to empty canvas, choose **Keep stopped while down** and add the Jellyfin project. Save.
 6. Test with a non-critical library: shut the Windows VM down. After one or two checks the monitor is **Down** and Jellyfin is stopped. Start Windows: once the share answers, the Watchdog starts Jellyfin again.
 
 More ideas: a **Free space** monitor for `/media/usb` at 15 %; **Disk health** for each data disk; **Website** monitors for your apps with **Restart** of their container; a **Ping** of your router; a **Container** monitor with *health check must pass* that restarts it.
 
 ## Pause, unmount, delete
 
-- **Pause** stops checks and actions; guarded apps are stopped and stay stopped. A mounted share stays mounted. **Resume** starts checking again.
+- **Pause** (or **Active** off in the editor) stops checks and workflows, and stops a run still going; guarded apps are stopped and stay stopped. A mounted share stays mounted. **Resume** starts checking again.
 - **Unmount** (SMB, only when paused): stop the containers and VMs using the share first. An unmount is never forced and no files are deleted.
 - **Delete** also deletes the monitor's history. Apps it guarded go back to starting normally; start them yourself if needed. A monitor whose share is still mounted must be paused and unmounted first.
 - To change an SMB monitor's server, share, user, password, IDs or read-only setting while it is mounted: pause, unmount, edit, resume.
 
 ## Storage, persistence and security
 
-- Monitors are stored in the root-only `/etc/valkyrie-agent/watchdog.json` (mode 0600) and saved to the boot USB with `lbu commit`. This file holds SMB passwords and webhook addresses: they are never returned by the API or shown on the page, and are not in the Git repository. Protect the boot USB and its backups like other credentials.
-- History (5-minute summaries for 7 days, and the latest 1000 events) is kept in RAM at `/var/lib/valkyrie-agent/watchdog-history.json.gz` (saved every minute) and on the boot USB at `/media/usb/valkyrie-agent/watchdog-history.json.gz` (every 30 minutes and when the agent stops), so it survives reboots. After a power cut up to 30 minutes of history can be missing.
+- Monitors are stored in the root-only `/etc/valkyrie-agent/watchdog.json` (mode 0600) and saved to the boot USB with `lbu commit`. This file holds SMB passwords, webhook addresses, email passwords and HTTP *Authorization* values: they are never returned by the API or shown on the page (the editor shows *Saved — hidden* with **Replace** and **Remove**), and are not in the Git repository. Protect the boot USB and its backups like other credentials.
+- History (5-minute summaries for 7 days, the latest 1000 events, and the last 20 workflow runs of each monitor with every step) is kept in RAM at `/var/lib/valkyrie-agent/watchdog-history.json.gz` (saved every minute) and on the boot USB at `/media/usb/valkyrie-agent/watchdog-history.json.gz` (every 30 minutes and when the agent stops), so it survives reboots. After a power cut up to 30 minutes of history can be missing.
 - After a reboot nothing guarded is started until a fresh check passes. VM autostart waits until the Watchdog has loaded.
 - During a disk move (Disks → Move to another disk…) the Watchdog does not stop or restart anything; it waits for the move to finish.
-- Custom commands run as the administrator account with that account's groups only, never as root. Anyone with the administrator password can already run commands as that account in the terminal.
+- Custom checks and **Run a command** steps run as the administrator account with that account's groups only, never as root. The monitor's values reach a command only as environment variables, so text from a web page or error message can never become part of the command. Anyone with the administrator password can already run commands as that account in the terminal.
 
-## Upgrading from the first Watchdog
+## Upgrading from earlier Watchdog versions
 
-Rules from the first Watchdog (SMB, TCP, HTTP, mount) are converted on the first start of the new agent: the same check and interval, **down after 1** and **up after 1** failures (as before), the bell on, HTTP accepting `200-299` only, SMB still mounted, and the guarded project kept as a guard. Nothing needs to be done. The agent log shows `watchdog: N rule(s) converted to monitors`. Update **core and homepage together**: the old page cannot read the new format.
+Nothing needs to be done; update **core and homepage together** (the old page cannot read the new format). On the first start the agent converts saved monitors into workflows that behave the same, and logs `watchdog: N monitor(s) converted to workflows`:
+
+- The bell → a *Notification* on each output; the webhook → a *Send a message* step on each output (its address is kept).
+- *Keep stopped while it is down* → a *Keep stopped while down* step on **On failure**.
+- *Restart when it goes down* with *at most N restarts per hour* → *Repeat while it lasts* (every minute, or *interval × down after* if longer) → *Limit* (N per 60 minutes) → *Restart*, and on **Over the limit** a "restarts did not help" notification (and message).
+- Rules from the very first Watchdog (one dependency guarding one project) become monitors that fail and recover after one check, with the bell and the guard.
 
 ## What is tested
 
-- Unit tests (`go test ./internal/watchdog`, also run by the installer on your server): down/up thresholds, guards (two monitors guarding one app, pause, disk move, reboot), restart limits and the single give-up notification, validation of every check type, secrets never returned and kept when left blank, conversion of old rules, HTTP/TCP/DNS/container/free-space/mount checks, custom commands running as an unprivileged account and being killed at the time limit, webhook formats for ntfy/Discord/Gotify/JSON, 7-day history and its files, slow checks blocking nothing, and **Test** never mounting.
-- The [Alpine workflow](../.github/workflows/alpine.yml) on a real diskless Alpine server after a reboot: an SMB monitor (the server's own Samba share) guarding a Compose project — mount, files readable, password never returned, Docker restart policy off, project stopped and manual start refused when Samba stops, a *CI share is DOWN* notification, project started again when Samba returns, history with the outage, then pause, unmount and delete with their safeguards. It also tests a wrong share password, a custom command running as the administrator and not root, and a free-space check of the boot USB.
-- The page is tested in Chromium with fixture data, and was checked against the agent in a local test stack (all twelve check types, guard and restart actions, pause, resume, delete). Still check on your own server: a Windows VM as the SMB server, SMART on your disks and your webhook service.
+- Unit tests (`go test ./internal/watchdog`, also run by the installer on your server): thresholds; branches running on changes and not for the first result; a change, pause or edit cancelling a waiting run; Wait, If (all conditions), Limit (across runs, *over the limit* once per run), Repeat, turned-off steps; HTTP requests (JSON escaping, query escaping, headers, Authorization, status codes, clear error messages); email through a test SMTP server (no header injection, STARTTLS required before a password); commands as an unprivileged account with the values as environment variables; testing single steps with saved secrets; manual runs; runs kept in the history file; workflow validation (circles, unknown outputs, guards wired elsewhere, guard and restart of the same app, limits); secrets never returned, kept when left blank and removed on request; conversion of both earlier formats; guards (two monitors, pause, disk move, reboot); all check types; webhooks for every service; 7-day history; slow checks blocking nothing.
+- The [Alpine workflow](../.github/workflows/alpine.yml) on a real diskless Alpine server after a reboot: an SMB monitor (the server's own Samba share) whose workflow guards a Compose project — mount, files readable, password never returned, Docker restart policy off, project stopped and manual start refused when Samba stops, the failure branch and a *CI share is DOWN* notification, project started again when Samba returns, then the success branch: a command run as the administrator (not root) with the monitor's values, and a *CI share is UP* notification; history and runs, then pause, unmount and delete with their safeguards. It also tests a wrong share password, a custom check command and a free-space check of the boot USB.
+- The page and the editor are tested in Chromium with fixture data (adding steps from the palette, by dragging and from a dropped wire; connecting; refusing circles; testing a step; saving; hidden secrets; removing wires; runs on the canvas; Run now; phone width). They were also checked against the agent in a local test stack, including the conversion of 11 real monitors. Still check on your own server: a Windows VM as the SMB server, SMART on your disks, and your webhook, email and HTTP services.
 
 ## Troubleshooting
 
@@ -123,6 +173,10 @@ doas lbu status
 | Saving reports that `lbu commit` failed | Fix the boot USB, then run `doas lbu commit`. Do not reboot with unsaved monitors |
 | A guarded app does not start | Open its monitor: it starts only when every monitor guarding it is up and not paused |
 | Pressing Start on a container or VM is refused | It is guarded and its monitor is down or paused: fix the dependency or remove the guard |
+| A step shows ✗ in **Runs** | Hover it for the reason, fix the step and use **▶ Test this step** |
+| *That would make a circle* | Wires cannot loop back; use **Repeat while it lasts** |
+| Email: *the server does not offer STARTTLS* or *sign-in refused* | Check the port and security (587 STARTTLS, 465 TLS); Gmail and Outlook need an app password |
+| HTTP request: *its certificate is not trusted* | Tick **Accept any certificate** for a device with a self-signed certificate |
 | Ping to a Windows PC fails | Windows blocks ping by default; use a TCP check on port 445 or 3389 |
 | Disk health reports an error | Check `doas smartctl -H /dev/<disk>`; many USB enclosures do not pass SMART through |
 | Webhook test fails | The message shows the service's answer; check the address and token |

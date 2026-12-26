@@ -242,7 +242,7 @@ func (a *Agent) watchdogTargets(ctx context.Context) map[string]any {
 		}
 	}
 	return map[string]any{"projects": projects, "containers": containers, "vms": vms, "services": services, "disks": disks,
-		"mounts": mounts, "admin": a.Admin, "kinds": watchdog.Kinds}
+		"mounts": mounts, "admin": a.Admin, "kinds": watchdog.Kinds, "nodes": watchdog.NodeTypes}
 }
 
 // ---------------------------------------------------------------- routes ---
@@ -271,27 +271,23 @@ func (a *Agent) WatchdogRoutes(s *rpc.Server) {
 			Old      string           `json:"old"`
 			Password string           `json:"password"`
 		}
-		if !a.checked(w, r, 32768, &b, &b.Password) {
+		if !a.checked(w, r, 262144, &b, &b.Password) {
 			return
 		}
 		reply(w, a.Watchdog.Save(r.Context(), b.Monitor, b.Old))
 	})
-	// Trying a check runs it (a custom command too), so it needs the password like saving.
+	// Trying a check or an action node runs it (a command too), so it needs the password.
 	s.Handle("POST /v1/watchdog/test", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Monitor  watchdog.Monitor `json:"monitor"`
-			Webhook  bool             `json:"webhook"`
+			Node     string           `json:"node"`
 			Password string           `json:"password"`
 		}
-		if !a.checked(w, r, 32768, &b, &b.Password) {
+		if !a.checked(w, r, 262144, &b, &b.Password) {
 			return
 		}
-		if b.Webhook {
-			if err := a.Watchdog.TestWebhook(r.Context(), b.Monitor.ID, b.Monitor.Webhook); err != nil {
-				rpc.JSON(w, 200, watchdog.TestResult{OK: false, Detail: err.Error()})
-				return
-			}
-			rpc.JSON(w, 200, watchdog.TestResult{OK: true, Detail: "Test message sent"})
+		if b.Node != "" {
+			rpc.JSON(w, 200, a.Watchdog.TestNode(r.Context(), b.Monitor, b.Node))
 			return
 		}
 		res, err := a.Watchdog.Test(r.Context(), b.Monitor)
@@ -300,6 +296,23 @@ func (a *Agent) WatchdogRoutes(s *rpc.Server) {
 			return
 		}
 		rpc.JSON(w, 200, res)
+	})
+	// Running a saved workflow's branch by hand (it may restart or stop things).
+	s.Handle("POST /v1/watchdog/run", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			ID       string `json:"id"`
+			Branch   string `json:"branch"`
+			Password string `json:"password"`
+		}
+		if !a.checked(w, r, 2048, &b, &b.Password) {
+			return
+		}
+		lg, err := a.Watchdog.RunNow(b.ID, b.Branch)
+		if err != nil {
+			rpc.JSON(w, 400, rpc.Error(err.Error()))
+			return
+		}
+		rpc.JSON(w, 200, map[string]any{"ok": true, "run": lg.ID})
 	})
 	for _, op := range []string{"delete", "unmount"} {
 		op := op

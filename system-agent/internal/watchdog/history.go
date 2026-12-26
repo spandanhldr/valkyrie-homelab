@@ -35,12 +35,15 @@ type Event struct {
 }
 
 type history struct {
-	Saved   int64               `json:"saved"`
-	Buckets map[string][]bucket `json:"buckets"`
-	Events  []Event             `json:"events"` // newest first
+	Saved   int64                `json:"saved"`
+	Buckets map[string][]bucket  `json:"buckets"`
+	Events  []Event              `json:"events"` // newest first
+	Runs    map[string][]*RunLog `json:"runs"`   // workflow runs per monitor, newest first
 }
 
-func newHistory() *history { return &history{Buckets: map[string][]bucket{}, Events: []Event{}} }
+func newHistory() *history {
+	return &history{Buckets: map[string][]bucket{}, Events: []Event{}, Runs: map[string][]*RunLog{}}
+}
 
 func (h *history) add(id string, at int64, ok bool, ms float64) {
 	t := at - at%bucketSec
@@ -92,6 +95,11 @@ func (h *history) prune(now int64, ids map[string]bool) {
 		j--
 	}
 	h.Events = h.Events[:j]
+	for id := range h.Runs {
+		if !ids[id] {
+			delete(h.Runs, id)
+		}
+	}
 }
 
 // Point is one step of a chart: the share of good checks and the response times.
@@ -213,6 +221,16 @@ func loadHistory(path string) *history {
 	}
 	if h.Events == nil {
 		h.Events = []Event{}
+	}
+	if h.Runs == nil {
+		h.Runs = map[string][]*RunLog{}
+	}
+	for _, list := range h.Runs {
+		for _, r := range list {
+			if r.Status == "running" { // the agent stopped during the run
+				r.Status, r.Ended = "cancelled", h.Saved
+			}
+		}
 	}
 	return h
 }

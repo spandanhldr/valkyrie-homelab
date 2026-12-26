@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -51,25 +50,28 @@ type Manager struct {
 	dirty    bool
 	wake     chan struct{}
 	inflight map[string]bool
+	runs     map[string]*activeRun // the running workflow of each monitor
+	limits   map[string][]int64    // limit nodes: when they let a run pass
+	runSeq   int64
+	root     context.Context
+	wg       sync.WaitGroup // workflow runs (tests wait for them)
 }
 
 type state struct {
-	State       string // pending, up, down, paused
-	Detail      string
-	Checked     int64
-	MS          float64
-	Since       int64
-	Fails, Oks  int
-	Action      string
-	Restarts    []int64
-	LastRestart int64
-	GaveUp      bool
+	State      string // pending, up, down, paused
+	Detail     string
+	Checked    int64
+	MS         float64
+	Since      int64
+	Fails, Oks int
+	Action     string
 }
 
 func New() *Manager {
 	m := &Manager{File: "/etc/valkyrie-agent/watchdog.json", HistoryFile: "/var/lib/valkyrie-agent/watchdog-history.json.gz",
 		HistoryUSB: "/media/usb/valkyrie-agent/watchdog-history.json.gz", MountRoot: MountRoot,
-		status: map[string]*state{}, hist: newHistory(), wake: make(chan struct{}, 1), inflight: map[string]bool{}}
+		status: map[string]*state{}, hist: newHistory(), wake: make(chan struct{}, 1), inflight: map[string]bool{},
+		runs: map[string]*activeRun{}, limits: map[string][]int64{}}
 	m.Probe = m.probe
 	m.Send = send
 	return m
@@ -85,7 +87,7 @@ func (m *Manager) Load() error {
 		if err := m.persist(list); err != nil {
 			return err
 		}
-		log.Printf("watchdog: %d rule(s) converted to monitors", len(list))
+		log.Printf("watchdog: %d monitor(s) converted to workflows", len(list))
 	}
 	h := loadHistory(m.HistoryFile)
 	if u := loadHistory(m.HistoryUSB); u != nil && (h == nil || u.Saved > h.Saved) {
@@ -101,7 +103,7 @@ func (m *Manager) Load() error {
 }
 
 func (m *Manager) persist(list []Monitor) error {
-	b, err := json.MarshalIndent(file{Version: 2, Monitors: list}, "", "  ")
+	b, err := json.MarshalIndent(file{Version: 3, Monitors: list}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -162,23 +164,23 @@ func (m *Manager) current(mon Monitor) bool {
 
 type Item struct {
 	Monitor
-	Summary     string    `json:"summary"`
-	State       string    `json:"state"`
-	Detail      string    `json:"detail"`
-	Checked     int64     `json:"checked"`
-	MS          float64   `json:"ms"`
-	Since       int64     `json:"since"`
-	Action      string    `json:"action"`
-	Fails       int       `json:"fails"`
-	HasSecret   bool      `json:"has_secret"`
-	HasWebhook  bool      `json:"has_webhook"`
-	WebhookHost string    `json:"webhook_host,omitempty"`
-	MountPath   string    `json:"mount_path,omitempty"`
-	Mounted     bool      `json:"mounted"`
-	Uptime24    float64   `json:"uptime_24h"` // -1: no checks
-	Uptime7     float64   `json:"uptime_7d"`
-	AvgMS       float64   `json:"avg_ms"`
-	Bar         []float64 `json:"bar"` // last 24 hours in half hours: share of good checks, -1 none
+	Summary   string    `json:"summary"`
+	State     string    `json:"state"`
+	Detail    string    `json:"detail"`
+	Checked   int64     `json:"checked"`
+	MS        float64   `json:"ms"`
+	Since     int64     `json:"since"`
+	Action    string    `json:"action"`
+	Fails     int       `json:"fails"`
+	HasSecret bool      `json:"has_secret"`
+	Running   bool      `json:"running"`  // its workflow is running
+	LastRun   *RunLog   `json:"last_run"` // without steps
+	MountPath string    `json:"mount_path,omitempty"`
+	Mounted   bool      `json:"mounted"`
+	Uptime24  float64   `json:"uptime_24h"` // -1: no checks
+	Uptime7   float64   `json:"uptime_7d"`
+	AvgMS     float64   `json:"avg_ms"`
+	Bar       []float64 `json:"bar"` // last 24 hours in half hours: share of good checks, -1 none
 }
 
 type Snapshot struct {
@@ -188,15 +190,29 @@ type Snapshot struct {
 	Kinds    []string       `json:"kinds"`
 }
 
-func public(mon Monitor) (Monitor, bool, bool, string) {
-	hasSecret, hasHook, host := mon.Check.Secret != "", mon.Webhook.URL != "", ""
-	if u, err := url.Parse(mon.Webhook.URL); err == nil {
-		host = u.Host
+// public removes secrets: the SMB password, webhook addresses (they hold tokens), email
+// passwords and HTTP Authorization values. has_secret says one is saved; the webhook's
+// host is shown in its place.
+func public(mon Monitor) (Monitor, bool) {
+	hasSecret := mon.Check.Secret != ""
+	mon.Check.Secret = ""
+	nodes := make([]Node, len(mon.Flow.Nodes))
+	for i, n := range mon.Flow.Nodes {
+		n.Targets = append([]Target{}, n.Targets...)
+		n.Headers = append([]Header{}, n.Headers...)
+		n.Days = append([]int{}, n.Days...)
+		if n.Type == "webhook" {
+			n.HasSecret, n.Host = n.URL != "", hostOf(n.URL)
+			n.URL = ""
+		}
+		if n.Secret != "" {
+			n.HasSecret, n.Secret = true, ""
+		}
+		nodes[i] = n
 	}
-	mon.Check.Secret, mon.Webhook.URL = "", ""
-	mon.Guard = append([]Target{}, mon.Guard...)
-	mon.Restart = append([]Target{}, mon.Restart...)
-	return mon, hasSecret, hasHook, host
+	mon.Flow.Nodes = nodes
+	mon.Flow.Edges = append([]Edge{}, mon.Flow.Edges...)
+	return mon, hasSecret
 }
 
 func (m *Manager) Snapshot() Snapshot {
@@ -205,9 +221,14 @@ func (m *Manager) Snapshot() Snapshot {
 	now := time.Now().Unix()
 	s := Snapshot{Monitors: []Item{}, Counts: map[string]int{"up": 0, "down": 0, "paused": 0, "pending": 0}, Kinds: Kinds}
 	for _, mon := range m.monitors {
-		pub, hasSecret, hasHook, host := public(mon)
-		it := Item{Monitor: pub, Summary: mon.Check.Summary(), HasSecret: hasSecret, HasWebhook: hasHook, WebhookHost: host, State: "pending",
-			Detail: "Waiting for the first check"}
+		pub, hasSecret := public(mon)
+		it := Item{Monitor: pub, Summary: mon.Check.Summary(), HasSecret: hasSecret, State: "pending", Detail: "Waiting for the first check"}
+		if runs := m.hist.Runs[mon.ID]; len(runs) > 0 {
+			last := *runs[0]
+			last.Steps = nil
+			it.LastRun = &last
+		}
+		it.Running = m.runs[mon.ID] != nil
 		if st := m.status[mon.ID]; st != nil && st.State != "" {
 			it.State, it.Detail, it.Checked, it.MS, it.Since, it.Action, it.Fails = st.State, st.Detail, st.Checked, st.MS, st.Since, st.Action, st.Fails
 		}
@@ -251,7 +272,13 @@ func (m *Manager) History(id, span string) (map[string]any, error) {
 			events = append(events, e)
 		}
 	}
-	return map[string]any{"points": m.hist.series(id, now, length, step), "step": step, "uptime": up, "avg_ms": avg, "events": events}, nil
+	runs := []RunLog{}
+	for _, r := range m.hist.Runs[id] {
+		c := *r
+		c.Steps = append([]Step{}, r.Steps...)
+		runs = append(runs, c)
+	}
+	return map[string]any{"points": m.hist.series(id, now, length, step), "step": step, "uptime": up, "avg_ms": avg, "events": events, "runs": runs}, nil
 }
 
 // ---------------------------------------------------------------- guards ---
@@ -262,7 +289,7 @@ func (m *Manager) GuardedTarget(t Target) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, mon := range m.monitors {
-		for _, g := range mon.Guard {
+		for _, g := range mon.Flow.Guards() {
 			if g.Key() == t.Key() {
 				return true
 			}
@@ -278,7 +305,7 @@ func (m *Manager) ReadyTarget(t Target) error {
 	defer m.mu.Unlock()
 	now := time.Now().Unix()
 	for _, mon := range m.monitors {
-		for _, g := range mon.Guard {
+		for _, g := range mon.Flow.Guards() {
 			if g.Key() != t.Key() {
 				continue
 			}
@@ -313,7 +340,8 @@ func (m *Manager) ContainerReady(name string) error {
 func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 	m.op.Lock()
 	defer m.op.Unlock()
-	mon.Defaults()
+	mon.Flow.Nodes = append([]Node{}, mon.Flow.Nodes...) // never change the caller's copy
+	mon.Flow.Edges = append([]Edge{}, mon.Flow.Edges...)
 	m.mu.Lock()
 	list := append([]Monitor{}, m.monitors...)
 	m.mu.Unlock()
@@ -335,8 +363,11 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 		if mon.Check.Kind == "smb" && prev.Check.Kind == "smb" && mon.Check.Secret == "" {
 			mon.Check.Secret = prev.Check.Secret
 		}
-		if mon.Webhook.Kind != "" && mon.Webhook.URL == "" {
-			mon.Webhook.URL = prev.Webhook.URL
+		// Blank secrets of nodes that had one keep it (has_secret still set by the page).
+		for i := range mon.Flow.Nodes {
+			if p, ok := prev.Flow.node(mon.Flow.Nodes[i].ID); ok && p.Type == mon.Flow.Nodes[i].Type {
+				keepSecrets(&mon.Flow.Nodes[i], p)
+			}
 		}
 		pc, nc := prev.Check, mon.Check
 		if pc.Kind == "smb" && pc.Mount && (nc.Kind != "smb" || !nc.Mount || nc.Host != pc.Host || nc.Share != pc.Share || nc.UID != pc.UID ||
@@ -346,11 +377,17 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 			}
 		}
 	}
+	mon.Defaults()
 	if mon.Check.Kind != "smb" {
 		mon.Check.Secret = ""
 	}
-	if mon.Webhook.Kind == "" {
-		mon.Webhook.URL = ""
+	for i, n := range mon.Flow.Nodes {
+		if n.Type != "email" && n.Type != "http" {
+			mon.Flow.Nodes[i].Secret = ""
+		}
+		if n.Type != "webhook" && n.Type != "http" {
+			mon.Flow.Nodes[i].URL = ""
+		}
 	}
 	if err := mon.Validate(); err != nil {
 		return err
@@ -359,22 +396,28 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 		return fmt.Errorf("At most %d monitors.", MaxMonitors)
 	}
 	before, known := map[string]bool{}, map[string]bool{}
-	for _, t := range prev.Guard {
-		before[t.Key()], known[t.Key()] = true, true
+	for _, t := range prev.Flow.Guards() {
+		before[t.Key()] = true
 	}
-	for _, t := range prev.Restart {
-		known[t.Key()] = true
+	for _, n := range prev.Flow.Nodes {
+		for _, t := range n.Targets {
+			known[t.Key()] = true
+		}
 	}
 	// Only new targets must exist: pausing or editing a monitor whose app was removed
 	// meanwhile still works.
-	for _, t := range append(append([]Target{}, mon.Guard...), mon.Restart...) {
+	var all []Target
+	for _, n := range mon.Flow.Nodes {
+		all = append(all, n.Targets...)
+	}
+	for _, t := range all {
 		if m.TargetExists != nil && !known[t.Key()] {
 			if err := m.TargetExists(t); err != nil {
 				return fmt.Errorf("%s: %v", t.Label(), err)
 			}
 		}
 	}
-	for _, t := range mon.Guard {
+	for _, t := range mon.Flow.Guards() {
 		if before[t.Key()] {
 			continue
 		}
@@ -398,7 +441,13 @@ func (m *Manager) Save(ctx context.Context, mon Monitor, old string) error {
 	m.mu.Lock()
 	m.monitors = list
 	delete(m.status, mon.ID)
+	for k := range m.limits {
+		if strings.HasPrefix(k, mon.ID+"/") {
+			delete(m.limits, k)
+		}
+	}
 	m.mu.Unlock()
+	m.cancelRuns(mon.ID) // a run of the old workflow stops
 	m.signal()
 	return m.commit(ctx)
 }
@@ -422,10 +471,12 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	if err := m.persist(list); err != nil {
 		return err
 	}
+	m.cancelRuns(id)
 	m.mu.Lock()
 	m.monitors = list
 	delete(m.status, id)
 	delete(m.hist.Buckets, id)
+	delete(m.hist.Runs, id)
 	m.dirty = true
 	m.mu.Unlock()
 	return m.commit(ctx)
@@ -493,7 +544,7 @@ func (m *Manager) Unmount(ctx context.Context, id string) error {
 		return errors.New("Wait for the current job.")
 	}
 	if m.TargetRunning != nil {
-		for _, t := range mon.Guard {
+		for _, t := range mon.Flow.Guards() {
 			if running, err := m.TargetRunning(ctx, t); err != nil || running {
 				return errors.New("Wait for " + t.Label() + " to stop.")
 			}
@@ -518,6 +569,9 @@ func (m *Manager) Unmount(ctx context.Context, id string) error {
 // ----------------------------------------------------------------- loop ---
 
 func (m *Manager) Run(ctx context.Context) {
+	m.mu.Lock()
+	m.root = ctx
+	m.mu.Unlock()
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	lastRAM, lastUSB := time.Now(), time.Now()
@@ -654,18 +708,16 @@ func (m *Manager) reconcile(ctx context.Context, mon Monitor) {
 		m.dirty = true
 	}
 	changed := st.State != prev && !(prev == "pending" && st.State == "pending")
+	prevSince := st.Since
 	if changed {
 		st.Since = now
-		if st.State == "up" {
-			st.GaveUp = false
-		}
 	}
 	cur := *st
 	m.mu.Unlock()
 	if changed && (cur.State == "down" || cur.State == "up" || cur.State == "paused") && !(prev == "pending" && cur.State == "up") {
-		m.changed(mon, prev, cur)
+		m.changed(mon, prev, cur, prevSince)
 	}
-	m.act(ctx, mon, cur, changed)
+	m.act(ctx, mon, cur)
 }
 
 func (m *Manager) event(mon Monitor, typ, text string) {
@@ -684,45 +736,29 @@ func (m *Manager) setAction(mon Monitor, text string) {
 	m.mu.Unlock()
 }
 
-// changed reports a state change: the activity log, the bell and the webhook.
-func (m *Manager) changed(mon Monitor, prev string, cur state) {
+// changed logs a state change and runs the workflow's branch: failure when it went
+// down, success when it came back. Pausing cancels a running workflow.
+func (m *Manager) changed(mon Monitor, prev string, cur state, prevSince int64) {
 	text := map[string]string{"down": "Down: ", "up": "Up again: ", "paused": "Paused"}[cur.State]
 	if cur.State != "paused" {
 		text += cur.Detail
 	}
 	m.event(mon, cur.State, text)
-	if cur.State == "paused" || prev == "paused" && cur.State == "up" {
-		return
+	switch {
+	case cur.State == "paused":
+		m.cancelRuns(mon.ID)
+	case cur.State == "down":
+		m.startRun(mon, "down", false, prevSince)
+	case cur.State == "up" && prev == "down":
+		m.startRun(mon, "up", false, prevSince)
 	}
-	title := mon.Name + " is " + strings.ToUpper(cur.State)
-	if mon.Notify && m.Notify != nil {
-		level := "warn"
-		if cur.State == "up" {
-			level = "ok"
-		}
-		m.Notify(level, "watchdog-"+mon.ID, title, cur.Detail)
-	}
-	m.hook(mon, title, cur.Detail, cur.State == "down")
-}
-
-func (m *Manager) hook(mon Monitor, title, body string, bad bool) {
-	if mon.Webhook.Kind == "" || mon.Webhook.URL == "" || m.Send == nil {
-		return
-	}
-	go func() {
-		c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if err := m.Send(c, mon.Webhook, title, body, bad); err != nil {
-			m.event(mon, "error", "Webhook failed: "+err.Error())
-		}
-	}()
 }
 
 // act keeps guarded targets in line with the state and restarts targets when down.
-func (m *Manager) act(ctx context.Context, mon Monitor, cur state, changed bool) {
+func (m *Manager) act(ctx context.Context, mon Monitor, cur state) {
 	var notes []string
-	if len(mon.Guard) > 0 && m.TargetRunning != nil {
-		for _, t := range mon.Guard {
+	if guards := mon.Flow.Guards(); len(guards) > 0 && m.TargetRunning != nil {
+		for _, t := range guards {
 			running, err := m.TargetRunning(ctx, t)
 			if err != nil {
 				notes = append(notes, t.Label()+": cannot tell if it runs ("+err.Error()+")")
@@ -758,56 +794,6 @@ func (m *Manager) act(ctx context.Context, mon Monitor, cur state, changed bool)
 			}
 		}
 	}
-	if cur.State == "down" && len(mon.Restart) > 0 && m.TargetRestart != nil {
-		now := time.Now().Unix()
-		every := int64(max(60, mon.Interval*mon.FailAfter))
-		m.mu.Lock()
-		st := m.status[mon.ID]
-		recent := st.Restarts[:0]
-		for _, t := range st.Restarts {
-			if now-t < 3600 {
-				recent = append(recent, t)
-			}
-		}
-		st.Restarts = recent
-		due := changed || now-st.LastRestart >= every
-		allowed := len(st.Restarts) < mon.RestartLimit
-		gaveUp := st.GaveUp
-		if due && allowed {
-			st.Restarts = append(st.Restarts, now)
-			st.LastRestart = now
-		}
-		if due && !allowed {
-			st.GaveUp = true
-		}
-		m.mu.Unlock()
-		switch {
-		case due && allowed:
-			for _, t := range mon.Restart {
-				if m.StopBlocked != nil && m.StopBlocked() != "" {
-					notes = append(notes, t.Label()+": waiting for "+m.StopBlocked())
-					continue
-				}
-				if err := m.TargetRestart(ctx, t); err != nil {
-					m.event(mon, "error", "Restarting "+t.Label()+" failed: "+err.Error())
-					notes = append(notes, "Restart of "+t.Label()+" failed")
-					continue
-				}
-				m.event(mon, "action", "Restarted "+t.Label())
-				notes = append(notes, "Restarted "+t.Label())
-			}
-		case due && !gaveUp:
-			text := fmt.Sprintf("Gave up: restarted %d times in the last hour and it is still down", mon.RestartLimit)
-			m.event(mon, "error", text)
-			if mon.Notify && m.Notify != nil {
-				m.Notify("error", "watchdog-"+mon.ID+"-gave-up", mon.Name+": restarts did not help", text)
-			}
-			m.hook(mon, mon.Name+": restarts did not help", text, true)
-			notes = append(notes, "Gave up restarting for this hour")
-		case !allowed:
-			notes = append(notes, "Gave up restarting for this hour")
-		}
-	}
 	m.setAction(mon, strings.Join(notes, " · "))
 }
 
@@ -826,6 +812,10 @@ func send(ctx context.Context, w Webhook, title, body string, bad bool) error {
 		payload, _ = json.Marshal(map[string]string{"content": "**" + title + "** (" + host + ")\n" + body})
 	case "gotify":
 		payload, _ = json.Marshal(map[string]any{"title": title + " (" + host + ")", "message": body, "priority": map[bool]int{true: 8, false: 4}[bad]})
+	case "slack":
+		payload, _ = json.Marshal(map[string]string{"text": "*" + title + "* (" + host + ")\n" + body})
+	case "telegram":
+		payload, _ = json.Marshal(map[string]string{"text": title + " (" + host + ")\n" + body})
 	default:
 		payload, _ = json.Marshal(map[string]any{"title": title, "message": body, "down": bad, "server": host, "time": time.Now().UTC().Format(time.RFC3339)})
 	}
@@ -846,26 +836,4 @@ func send(ctx context.Context, w Webhook, title, body string, bad bool) error {
 		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
 	}
 	return nil
-}
-
-// Notification test from the editor: sends a test message to the webhook.
-func (m *Manager) TestWebhook(ctx context.Context, id string, w Webhook) error {
-	if w.URL == "" {
-		m.mu.Lock()
-		if prev, i := m.find(id); i >= 0 && prev.Webhook.Kind != "" {
-			w.URL = prev.Webhook.URL
-		}
-		m.mu.Unlock()
-	}
-	probe := Monitor{ID: "test", Name: "Test", Interval: 30, Timeout: 10, FailAfter: 1, RecoverAfter: 1, RestartLimit: 1, Webhook: w,
-		Check: Check{Kind: "ping", Host: "127.0.0.1"}}
-	if err := probe.Validate(); err != nil {
-		return err
-	}
-	if w.Kind == "" {
-		return errors.New("Choose a webhook service.")
-	}
-	c, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	return m.Send(c, w, "Valkyrie test message", "If you can read this, the Watchdog's webhook works.", false)
 }

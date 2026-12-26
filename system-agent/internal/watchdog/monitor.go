@@ -89,28 +89,35 @@ type Check struct {
 	Command string `json:"command,omitempty"` // run as the administrator account; exit 0 = up
 }
 
-// Webhook sends down and up messages to a chat or push service.
+// Webhook is the previous version's single webhook (converted to a webhook node).
 type Webhook struct {
-	Kind string `json:"kind"`          // "" (none), json, ntfy, discord, gotify
-	URL  string `json:"url,omitempty"` // holds tokens: never returned by the API
+	Kind string `json:"kind"`
+	URL  string `json:"url,omitempty"`
 }
 
 // Monitor is one saved watchdog.
 type Monitor struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Group        string   `json:"group,omitempty"`
-	Enabled      bool     `json:"enabled"`
-	Interval     int      `json:"interval"`      // seconds between checks
-	Timeout      int      `json:"timeout"`       // seconds one check may take
-	FailAfter    int      `json:"fail_after"`    // failed checks in a row before it is down
-	RecoverAfter int      `json:"recover_after"` // good checks in a row before it is up again
-	Check        Check    `json:"check"`
-	Notify       bool     `json:"notify"` // dashboard bell
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Group        string `json:"group,omitempty"`
+	Enabled      bool   `json:"enabled"`
+	Interval     int    `json:"interval"`      // seconds between checks
+	Timeout      int    `json:"timeout"`       // seconds one check may take
+	FailAfter    int    `json:"fail_after"`    // failed checks in a row before it is down
+	RecoverAfter int    `json:"recover_after"` // good checks in a row before it is up again
+	Check        Check  `json:"check"`
+	Flow         Flow   `json:"flow"` // what happens on success and on failure
+}
+
+// legacyMonitor is the previous version's format (version 2): fixed actions instead of a
+// workflow.
+type legacyMonitor struct {
+	Monitor
+	Notify       bool     `json:"notify"`
 	Webhook      Webhook  `json:"webhook"`
-	Guard        []Target `json:"guard"`         // kept stopped while down, started when up
-	Restart      []Target `json:"restart"`       // restarted when it goes down
-	RestartLimit int      `json:"restart_limit"` // restarts per hour before giving up
+	Guard        []Target `json:"guard"`
+	Restart      []Target `json:"restart"`
+	RestartLimit int      `json:"restart_limit"`
 }
 
 func safeText(s string, n int) bool { return len(s) <= n && !strings.ContainsAny(s, "\r\n\x00") }
@@ -127,14 +134,15 @@ func (m *Monitor) Defaults() {
 	if m.RecoverAfter == 0 {
 		m.RecoverAfter = 1
 	}
-	if m.RestartLimit == 0 {
-		m.RestartLimit = 3
+	if len(m.Flow.Nodes) == 0 {
+		m.Flow = DefaultFlow()
 	}
-	if m.Guard == nil {
-		m.Guard = []Target{}
+	if m.Flow.Edges == nil {
+		m.Flow.Edges = []Edge{}
 	}
-	if m.Restart == nil {
-		m.Restart = []Target{}
+	for i := range m.Flow.Nodes {
+		m.Flow.Nodes[i].defaults()
+		m.Flow.Nodes[i].HasSecret, m.Flow.Nodes[i].Host = false, ""
 	}
 	if m.Check.Kind == "http" {
 		if m.Check.Method == "" {
@@ -190,42 +198,10 @@ func (m Monitor) Validate() error {
 	if m.FailAfter < 1 || m.FailAfter > 20 || m.RecoverAfter < 1 || m.RecoverAfter > 20 {
 		return errors.New("Down after and up after must be 1 to 20 checks.")
 	}
-	if m.RestartLimit < 1 || m.RestartLimit > 20 {
-		return errors.New("Allow 1 to 20 restarts per hour.")
+	if err := m.Check.validate(); err != nil {
+		return err
 	}
-	if len(m.Guard) > maxTargets || len(m.Restart) > maxTargets {
-		return fmt.Errorf("At most %d targets each.", maxTargets)
-	}
-	seen := map[string]bool{}
-	for _, t := range m.Guard {
-		if err := validTarget(t, true); err != nil {
-			return err
-		}
-		seen[t.Key()] = true
-	}
-	for _, t := range m.Restart {
-		if err := validTarget(t, false); err != nil {
-			return err
-		}
-		if seen[t.Key()] {
-			return errors.New(t.Label() + " is both guarded and restarted: choose one.")
-		}
-		seen[t.Key()] = true
-	}
-	switch m.Webhook.Kind {
-	case "":
-		if m.Webhook.URL != "" {
-			return errors.New("Choose the webhook's service.")
-		}
-	case "json", "ntfy", "discord", "gotify":
-		u, err := url.Parse(m.Webhook.URL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || len(m.Webhook.URL) > 512 || !safeText(m.Webhook.URL, 512) {
-			return errors.New("Enter the webhook as an http(s) URL without a user name or password in it.")
-		}
-	default:
-		return errors.New("Unknown webhook service.")
-	}
-	return m.Check.validate()
+	return m.Flow.validate()
 }
 
 func validPath(p string) bool {
@@ -394,7 +370,6 @@ type rule struct {
 // check, up after one good one, the project guarded, a notification on changes.
 func convert(r rule) Monitor {
 	m := Monitor{ID: r.ID, Name: r.Name, Enabled: r.Enabled, Interval: r.Interval, FailAfter: 1, RecoverAfter: 1,
-		Notify: true, Guard: []Target{}, Restart: []Target{}, RestartLimit: 3,
 		Check: Check{Kind: r.Kind, Host: r.Host, Port: r.Port, URL: r.URL, Path: r.Path, Share: r.Share, Username: r.Username,
 			Domain: r.Domain, Secret: r.Secret, ReadOnly: r.ReadOnly, UID: r.UID, GID: r.GID}}
 	switch r.Kind {
@@ -403,9 +378,11 @@ func convert(r rule) Monitor {
 	case "smb":
 		m.Check.Mount = true
 	}
+	var guard []Target
 	if r.Project != "" {
-		m.Guard = []Target{{Kind: "project", Name: r.Project, Storage: r.Storage}}
+		guard = []Target{{Kind: "project", Name: r.Project, Storage: r.Storage}}
 	}
+	m.Flow = fromLegacy(true, Webhook{}, guard, nil, 3, r.Interval, 1)
 	return m
 }
 
@@ -430,14 +407,36 @@ func readFile(path string) ([]Monitor, bool, error) {
 		}
 		converted = true
 	} else {
-		var f file
-		if err := json.Unmarshal(b, &f); err != nil {
+		var head struct {
+			Version int `json:"version"`
+		}
+		if err := json.Unmarshal(b, &head); err != nil {
 			return nil, false, err
 		}
-		if f.Version != 2 {
-			return nil, false, fmt.Errorf("unknown watchdog file version %d", f.Version)
+		switch head.Version {
+		case 2:
+			var f struct {
+				Monitors []legacyMonitor `json:"monitors"`
+			}
+			if err := json.Unmarshal(b, &f); err != nil {
+				return nil, false, err
+			}
+			for _, l := range f.Monitors {
+				mon := l.Monitor
+				mon.Defaults() // a converted rule's timing
+				mon.Flow = fromLegacy(l.Notify, l.Webhook, l.Guard, l.Restart, l.RestartLimit, mon.Interval, mon.FailAfter)
+				out = append(out, mon)
+			}
+			converted = true
+		case 3:
+			var f file
+			if err := json.Unmarshal(b, &f); err != nil {
+				return nil, false, err
+			}
+			out = f.Monitors
+		default:
+			return nil, false, fmt.Errorf("unknown watchdog file version %d", head.Version)
 		}
-		out = f.Monitors
 	}
 	if len(out) > MaxMonitors {
 		return nil, false, errors.New("too many monitors")

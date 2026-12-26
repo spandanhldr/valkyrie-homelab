@@ -48,9 +48,16 @@ class HomepageTests(unittest.TestCase):
 
     def test_watchdog_page(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
-        for item in (b'href="#watchdog"', b'id="wdView"', b'id="wdForm"', b'id="wdEditor"', b'id="wdDetail"', b'id="wdCPassword"',
-                     b'watchdog/save', b'watchdog/test', b'watchdog/history', b'watchdog/targets', b"window.watchdogView.open()"):
+        for item in (b'href="#watchdog"', b'id="wdView"', b'id="wfEditor"', b'id="wfCanvas"', b'id="wfPalette"', b'id="wdDetail"', b'id="wdCPassword"',
+                     b'watchdog/save', b'watchdog/test', b'watchdog/run', b'watchdog/history', b'watchdog/targets', b"window.watchdogView.open()"):
             self.assertIn(item, page)
+        # Template placeholders reach the page untouched (not eaten by Django).
+        self.assertIn(b"'{{name}} is {{STATE}}'", page)
+        self.assertNotIn(b'{% verbatim', page)
+        # Every step the agent runs is offered.
+        steps = page.split(b'const NODES={', 1)[1].split(b'};', 1)[0]
+        for t in (b'notify:', b'webhook:', b'http:', b'email:', b'command:', b'start:', b'stop:', b'restart:', b'guard:', b'wait:', b'if:', b'limit:', b'repeat:'):
+            self.assertIn(t, steps)
         # Every check type the agent supports is offered.
         for kind in (b'http:', b'tcp:', b'ping:', b'dns:', b'container:', b'vm:', b'service:', b'disk_space:', b'smart:', b'mount:', b'smb:', b'command:'):
             self.assertIn(kind, page.split(b'const KINDS=', 1)[1].split(b'};', 1)[0])

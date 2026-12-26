@@ -86,7 +86,7 @@ func (m *Manager) probe(ctx context.Context, mon Monitor) (float64, string, erro
 		}
 		return ms(), "Share reachable", nil
 	case "command":
-		return m.command(ctx, c.Command, ms)
+		return m.command(ctx, c.Command, nil, ms)
 	}
 	return 0, "", errors.New("Unknown check type")
 }
@@ -267,7 +267,7 @@ func smart(ctx context.Context, device string) (float64, string, error) {
 
 // command runs a custom check as the administrator account (the same rights as its
 // terminal), never as root, in its own process group so a timeout ends all of it.
-func (m *Manager) command(ctx context.Context, command string, ms func() float64) (float64, string, error) {
+func (m *Manager) command(ctx context.Context, command string, env []string, ms func() float64) (float64, string, error) {
 	if m.CommandUser == "" {
 		return 0, "", errors.New("No administrator account to run commands as")
 	}
@@ -295,7 +295,7 @@ func (m *Manager) command(ctx context.Context, command string, ms func() float64
 	}
 	cmd := exec.Command("/bin/sh", "-c", command)
 	cmd.Dir = home
-	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "HOME=" + home, "USER=" + u.Username, "LC_ALL=C"}
+	cmd.Env = append([]string{"PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "HOME=" + home, "USER=" + u.Username, "LC_ALL=C"}, env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: groups}}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &limitBuf{b: &out, n: 4096}, &limitBuf{b: &out, n: 4096}

@@ -50,7 +50,7 @@ class ApiTests(unittest.TestCase):
         routes = {('GET', '/v1/watchdog'): (200, {'monitors': [], 'events': []}),
                   ('GET', '/v1/watchdog/targets'): (200, {'vms': []}),
                   ('GET', '/v1/watchdog/history?id=media&range=7d'): (200, {'points': []}),
-                  ('POST', '/v1/watchdog/save'): record, ('POST', '/v1/watchdog/delete'): record, ('POST', '/v1/watchdog/test'): record,
+                  ('POST', '/v1/watchdog/save'): record, ('POST', '/v1/watchdog/delete'): record, ('POST', '/v1/watchdog/test'): record, ('POST', '/v1/watchdog/run'): record,
                   ('POST', '/v1/watchdog/check'): record, ('POST', '/v1/watchdog/unmount'): record}
         a, b = self.client(routes)
         with a, b, TestClient(main.app) as c:
@@ -62,14 +62,18 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.post('/v1/watchdog/save', json={'monitor': {}, 'old': '', 'password': 'pw'}).status_code, 200)
             self.assertEqual(c.post('/v1/watchdog/save', json={'monitor': {}}).status_code, 400)
             self.assertEqual(c.post('/v1/watchdog/save', json={'rule': {}, 'old': '', 'password': 'pw'}).status_code, 400)
-            self.assertEqual(c.post('/v1/watchdog/test', json={'monitor': {}, 'webhook': True, 'password': 'pw'}).status_code, 200)
-            self.assertEqual(c.post('/v1/watchdog/test', json={'monitor': {}, 'webhook': 'yes', 'password': 'pw'}).status_code, 400)
+            self.assertEqual(c.post('/v1/watchdog/test', json={'monitor': {}, 'node': 'n1', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(c.post('/v1/watchdog/test', json={'monitor': {}, 'node': 5, 'password': 'pw'}).status_code, 400)
+            self.assertEqual(c.post('/v1/watchdog/run', json={'id': 'media', 'branch': 'down', 'password': 'pw'}).status_code, 200)
+            self.assertEqual(c.post('/v1/watchdog/run', json={'id': 'media', 'branch': 'sideways', 'password': 'pw'}).status_code, 400)
+            self.assertEqual(c.post('/v1/watchdog/run', json={'id': 'media', 'branch': 'up'}).status_code, 400)
             for action in ('delete', 'unmount'):
                 self.assertEqual(c.post('/v1/watchdog/'+action, json={'id': 'media'}).status_code, 400)
                 self.assertEqual(c.post('/v1/watchdog/'+action, json={'id': 'media', 'password': 'pw'}).status_code, 200)
             self.assertEqual(c.post('/v1/watchdog/check', json={'id': 'media'}).status_code, 200)
-        self.assertEqual(len(sent), 5)
-        self.assertEqual(sent[1], {'monitor': {}, 'webhook': True, 'password': 'pw'})
+        self.assertEqual(len(sent), 6)
+        self.assertEqual(sent[1], {'monitor': {}, 'node': 'n1', 'password': 'pw'})
+        self.assertIn({'id': 'media', 'branch': 'down', 'password': 'pw'}, sent)
 
     def test_agent_outage(self):
         with patch.object(agent, 'call', side_effect=OSError), patch.object(discovery, 'run'), TestClient(main.app) as c:

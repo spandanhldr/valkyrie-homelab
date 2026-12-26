@@ -496,8 +496,16 @@ def watchdog_smb(d):
     with open("/mnt/data2/share/ci-watchdog.txt", "w") as f:
         f.write("valkyrie-watchdog")
     mon = {"id": "cismb", "name": "CI share", "enabled": True, "interval": 10, "timeout": 8, "fail_after": 1, "recover_after": 1,
-           "notify": True, "webhook": {"kind": ""}, "restart": [], "restart_limit": 3,
-           "guard": [{"kind": "project", "name": PROJECT, "storage": STORE2}],
+           # The workflow: on failure a notification and the guard; on success a command
+           # (as the administrator account) and a notification.
+           "flow": {"nodes": [{"id": "trigger", "type": "trigger", "x": 80, "y": 200},
+                              {"id": "bell", "type": "notify", "x": 420, "y": 300, "level": "auto"},
+                              {"id": "guard", "type": "guard", "x": 420, "y": 420, "targets": [{"kind": "project", "name": PROJECT, "storage": STORE2}]},
+                              {"id": "cmd", "type": "command", "x": 420, "y": 60, "timeout": 20,
+                               "command": "echo \"$(id -u) $WATCHDOG_NAME $WATCHDOG_STATE\" > /tmp/ci-watchdog-up.txt; echo written"},
+                              {"id": "ok", "type": "notify", "x": 740, "y": 60, "level": "auto"}],
+                    "edges": [{"from": "trigger", "port": "down", "to": "bell"}, {"from": "trigger", "port": "down", "to": "guard"},
+                              {"from": "trigger", "port": "up", "to": "cmd"}, {"from": "cmd", "port": "next", "to": "ok"}]},
            "check": {"kind": "smb", "host": "127.0.0.1", "share": "cishare", "username": "ciuser", "domain": "",
                      "secret": "ci-share-pass1", "read_only": True, "uid": 1000, "gid": 1000, "mount": True}}
     status, r = d.api("POST", "watchdog/save", {"monitor": dict(mon, id="../x"), "old": "", "password": pw})
@@ -547,6 +555,27 @@ def watchdog_smb(d):
     status, h = d.api("GET", "watchdog/history?id=cismb&range=24h")
     check(status == 200 and sum(p["n"] for p in h.get("points", [])) >= 3 and any(e["type"] == "down" for e in h.get("events", [])),
           f"history records the checks and the outage → {status}")
+    # The success branch ran: its command as the administrator (not root), then the bell.
+    runs = h.get("runs", []) if status == 200 else []
+    up_run = next((r for r in runs if r["branch"] == "up"), None)
+    for _ in range(30):
+        if up_run and up_run.get("status") != "running":
+            break
+        time.sleep(1)
+        status, h = d.api("GET", "watchdog/history?id=cismb&range=24h")
+        up_run = next((r for r in h.get("runs", []) if r["branch"] == "up"), None)
+    try:
+        written = open("/tmp/ci-watchdog-up.txt").read().strip().split(" ", 1)
+    except OSError as e:
+        written = [str(e)]
+    check(up_run is not None and up_run.get("status") == "done" and [s["node"] for s in up_run.get("steps", [])] == ["cmd", "ok"],
+          f"success branch ran command then notification → {up_run}")
+    check(len(written) == 2 and written[0].isdigit() and written[0] != "0" and written[1] == "CI share up",
+          f"workflow command ran as the administrator with the monitor's values ({written})")
+    down_run = next((r for r in h.get("runs", []) if r["branch"] == "down"), None)
+    check(down_run is not None and {s["node"] for s in down_run.get("steps", [])} >= {"bell", "guard"}, f"failure branch ran → {down_run}")
+    status, n = d.api("GET", "notifications")
+    check(any(x.get("title", "").startswith("CI share is UP") for x in n.get("items", [])), "notification: CI share is UP")
 
     # Pause (stops the project), unmount (never while the monitor runs), delete.
     status, r = d.api("POST", "watchdog/unmount", {"id": "cismb", "password": pw})

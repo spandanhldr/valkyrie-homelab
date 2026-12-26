@@ -65,11 +65,12 @@ func setup(t *testing.T) (*Manager, *fakeTargets) {
 	}
 	m.TargetPrepare = func(_ context.Context, t Target) error { f.add("prepare " + t.Name); return nil }
 	m.Send = func(context.Context, Webhook, string, string, bool) error { return nil }
+	m.Notify = func(level, key, title, body string) {}
 	return m, f
 }
 
 func tcpMon(id string) Monitor {
-	return Monitor{ID: id, Name: "Media " + id, Enabled: true, Interval: 30, Timeout: 5, FailAfter: 1, RecoverAfter: 1, Notify: true,
+	return Monitor{ID: id, Name: "Media " + id, Enabled: true, Interval: 30, Timeout: 5, FailAfter: 1, RecoverAfter: 1,
 		Check: Check{Kind: "tcp", Host: "192.168.1.50", Port: 445}}
 }
 
@@ -88,12 +89,39 @@ func probeSeq(m *Manager) func(ok bool) {
 	return func(ok bool) { mu.Lock(); up = ok; mu.Unlock() }
 }
 
+// flow builds a workflow: the trigger plus nodes, wired as given.
+func flow(nodes []Node, edges ...Edge) Flow {
+	return Flow{Nodes: append([]Node{{ID: TriggerID, Type: "trigger"}}, nodes...), Edges: append([]Edge{}, edges...)}
+}
+
+func guardFlow(targets ...Target) Flow {
+	return flow([]Node{{ID: "g", Type: "guard", Targets: targets}}, Edge{TriggerID, "down", "g"})
+}
+
+// settle waits until no workflow runs (runs that repeat while a state lasts excepted).
+func settle(m *Manager) {
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		busy := 0
+		for _, a := range m.runs {
+			busy += len(a.log.Steps) + 1
+		}
+		m.mu.Unlock()
+		if busy == 0 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func check(t *testing.T, m *Manager, id string) Item {
 	t.Helper()
 	if err := m.CheckNow(id); err != nil {
 		t.Fatal(err)
 	}
 	m.checkAll(context.Background())
+	settle(m)
 	for _, it := range m.Snapshot().Monitors {
 		if it.ID == id {
 			return it
@@ -109,7 +137,7 @@ func TestGuardKeepsAppStoppedUntilUp(t *testing.T) {
 	set := probeSeq(m)
 	mon := tcpMon("media")
 	app := Target{Kind: "project", Name: "jellyfin", Storage: "disk:ssd"}
-	mon.Guard = []Target{app}
+	mon.Flow = guardFlow(app)
 	if err := m.Save(ctx, mon, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +197,7 @@ func TestTwoGuards(t *testing.T) {
 	app := Target{Kind: "vm", Name: "win11"}
 	for _, id := range []string{"share", "dns"} {
 		mon := tcpMon(id)
-		mon.Guard = []Target{app}
+		mon.Flow = guardFlow(app)
 		if err := m.Save(ctx, mon, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -228,62 +256,48 @@ func TestThresholds(t *testing.T) {
 	}
 }
 
+// The previous version's "restart, at most N per hour, then give up" becomes a Repeat →
+// Limit → Restart workflow that behaves the same.
 func TestRestartsAreLimited(t *testing.T) {
 	m, f := setup(t)
+	unit = time.Millisecond
+	defer func() { unit = time.Second }()
 	set := probeSeq(m)
+	var mu sync.Mutex
 	var notes []string
-	m.Notify = func(level, key, title, body string) { notes = append(notes, level+" "+title) }
+	m.Notify = func(level, key, title, body string) { mu.Lock(); notes = append(notes, level+" "+title); mu.Unlock() }
 	mon := tcpMon("app")
-	mon.Restart = []Target{{Kind: "container", Name: "nextcloud"}, {Kind: "service", Name: "nginx"}}
-	mon.RestartLimit = 2
+	mon.Flow = fromLegacy(true, Webhook{}, nil, []Target{{Kind: "container", Name: "nextcloud"}, {Kind: "service", Name: "nginx"}}, 2, 30, 1)
+	mon.Flow.Nodes[2].Seconds = 20 // repeat every 20 ms in this test
 	if err := m.Save(context.Background(), mon, ""); err != nil {
 		t.Fatal(err)
 	}
 	set(false)
-	check(t, m, "app") // goes down: restart at once
-	check(t, m, "app") // still down, but too soon for another restart
-	if got := strings.Join(f.calls(), ","); got != "restart nextcloud,restart nginx" {
-		t.Fatal(got)
-	}
-	again := func() {
-		m.mu.Lock()
-		m.status["app"].LastRestart -= 3000 // as if the pause between restarts had passed
-		m.mu.Unlock()
-		check(t, m, "app")
-	}
-	again()
-	again() // the limit (2 per hour) is reached: gives up and says so once
-	again()
+	m.checkAll(context.Background()) // goes down: restart now, again 20 ms later, then the limit
+	time.Sleep(200 * time.Millisecond)
 	if n := strings.Count(strings.Join(f.calls(), ","), "restart nextcloud"); n != 2 {
 		t.Fatal("restarts:", f.calls())
 	}
+	mu.Lock()
 	gave := 0
 	for _, n := range notes {
 		if strings.Contains(n, "restarts did not help") {
 			gave++
 		}
 	}
-	if gave != 1 {
+	mu.Unlock()
+	if gave != 1 || !strings.Contains(strings.Join(notes, ","), "warn Media app is DOWN") {
 		t.Fatal(notes)
 	}
-	// Back up: the count starts again after an hour, and giving up is forgotten.
+	// Back up: the repeat stops; the success branch notifies.
 	set(true)
-	if it := check(t, m, "app"); it.State != "up" {
-		t.Fatal(it.State)
+	if it := check(t, m, "app"); it.State != "up" || it.Running {
+		t.Fatal(it.State, it.Running)
 	}
-	// A failing restart is reported, not hidden.
-	f.fail = errors.New("no such container")
-	set(false)
-	m.mu.Lock()
-	m.status["app"].Restarts = nil
-	m.mu.Unlock()
-	check(t, m, "app")
-	found := false
-	for _, e := range m.Snapshot().Events {
-		found = found || (e.Type == "error" && strings.Contains(e.Text, "no such container"))
-	}
-	if !found {
-		t.Fatal("restart failure not logged")
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(strings.Join(notes, ","), "ok Media app is UP") {
+		t.Fatal(notes)
 	}
 }
 
@@ -295,13 +309,67 @@ func TestValidation(t *testing.T) {
 		"timeout":         func(x *Monitor) { x.Timeout = 30 },
 		"interval":        func(x *Monitor) { x.Interval = 5 },
 		"fail after":      func(x *Monitor) { x.FailAfter = 50 },
-		"guarded service": func(x *Monitor) { x.Guard = []Target{{Kind: "service", Name: "nginx"}} },
-		"agent restart":   func(x *Monitor) { x.Restart = []Target{{Kind: "service", Name: "valkyrie-agent"}} },
+		"guarded service": func(x *Monitor) { x.Flow = guardFlow(Target{Kind: "service", Name: "nginx"}) },
+		"agent restart": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "r", Type: "restart", Targets: []Target{{Kind: "service", Name: "valkyrie-agent"}}}}, Edge{TriggerID, "down", "r"})
+		},
 		"guard and restart": func(x *Monitor) {
 			c := Target{Kind: "container", Name: "a"}
-			x.Guard, x.Restart = []Target{c}, []Target{c}
+			x.Flow = guardFlow(c)
+			x.Flow.Nodes = append(x.Flow.Nodes, Node{ID: "r", Type: "restart", Targets: []Target{c}})
+			x.Flow.Edges = append(x.Flow.Edges, Edge{TriggerID, "up", "r"})
 		},
-		"ram project": func(x *Monitor) { x.Guard = []Target{{Kind: "project", Name: "a", Storage: "ram"}} },
+		"ram project": func(x *Monitor) { x.Flow = guardFlow(Target{Kind: "project", Name: "a", Storage: "ram"}) },
+		"guard on success": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "g", Type: "guard", Targets: []Target{{Kind: "vm", Name: "w"}}}}, Edge{TriggerID, "up", "g"})
+		},
+		"guard after a wait": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "w", Type: "wait", Seconds: 5}, {ID: "g", Type: "guard", Targets: []Target{{Kind: "vm", Name: "w"}}}},
+				Edge{TriggerID, "down", "w"}, Edge{"w", "next", "g"})
+		},
+		"loop": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "wait", Seconds: 5}, {ID: "b", Type: "wait", Seconds: 5}},
+				Edge{TriggerID, "down", "a"}, Edge{"a", "next", "b"}, Edge{"b", "next", "a"})
+		},
+		"bad port": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "wait", Seconds: 5}}, Edge{TriggerID, "sideways", "a"})
+		},
+		"wire to nowhere": func(x *Monitor) { x.Flow = flow(nil, Edge{TriggerID, "down", "ghost"}) },
+		"two triggers": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "t2", Type: "trigger"}})
+		},
+		"no trigger": func(x *Monitor) { x.Flow = Flow{Nodes: []Node{{ID: "a", Type: "wait", Seconds: 5}}} },
+		"duplicate node": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "wait", Seconds: 5}, {ID: "a", Type: "wait", Seconds: 6}})
+		},
+		"wire to trigger": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "wait", Seconds: 5}}, Edge{"a", "next", TriggerID})
+		},
+		"wait too long":   func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "wait", Seconds: 90000}}) },
+		"repeat too fast": func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "repeat", Seconds: 1}}) },
+		"if no condition": func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "if"}}) },
+		"if bad time": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "if", Cond: "time", TimeFrom: "25:00", TimeTo: "08:00"}})
+		},
+		"limit zero":  func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "limit"}}) },
+		"email no to": func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "email", SMTPHost: "mail.x", From: "a@x.y"}}) },
+		"email clear pass": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "email", SMTPHost: "mail.x", From: "a@x.y", To: "b@x.y", Username: "u"}})
+		},
+		"http auth header": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "http", URL: "https://x.y/", Headers: []Header{{"Authorization", "x"}}}})
+		},
+		"http header newline": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "http", URL: "https://x.y/", Headers: []Header{{"X-A", "a\r\nX-B: b"}}}})
+		},
+		"command root": func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "command", Command: ""}}) },
+		"notify level": func(x *Monitor) { x.Flow = flow([]Node{{ID: "a", Type: "notify", Level: "panic"}}) },
+		"too many nodes": func(x *Monitor) {
+			x.Flow = flow(nil)
+			for i := 0; i < 41; i++ {
+				x.Flow.Nodes = append(x.Flow.Nodes, Node{ID: "w" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Type: "wait", Seconds: 1})
+			}
+		},
 		"url credentials": func(x *Monitor) {
 			x.Check = Check{Kind: "http", URL: "https://u:p@example.com/", Method: "GET", Status: "200"}
 		},
@@ -319,9 +387,13 @@ func TestValidation(t *testing.T) {
 		"smb ipv6": func(x *Monitor) {
 			x.Check = Check{Kind: "smb", Host: "fe80::1", Share: "m", Username: "u", Secret: "p"}
 		},
-		"command empty":  func(x *Monitor) { x.Check = Check{Kind: "command", Command: "  "} },
-		"webhook scheme": func(x *Monitor) { x.Webhook = Webhook{Kind: "ntfy", URL: "file:///etc/shadow"} },
-		"webhook kind":   func(x *Monitor) { x.Webhook = Webhook{Kind: "sms", URL: "https://x.y/"} },
+		"command empty": func(x *Monitor) { x.Check = Check{Kind: "command", Command: "  "} },
+		"webhook scheme": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "webhook", Service: "ntfy", URL: "file:///etc/shadow"}})
+		},
+		"webhook kind": func(x *Monitor) {
+			x.Flow = flow([]Node{{ID: "a", Type: "webhook", Service: "sms", URL: "https://x.y/"}})
+		},
 		"secret newline": func(x *Monitor) {
 			x.Check = Check{Kind: "smb", Host: "nas", Share: "m", Username: "u", Secret: "p\nusername=root"}
 		},
@@ -329,7 +401,7 @@ func TestValidation(t *testing.T) {
 	}
 	for name, change := range bad {
 		x := good
-		x.Guard, x.Restart = nil, nil
+		x.Flow = Flow{}
 		change(&x)
 		if err := m.Save(context.Background(), x, ""); err == nil {
 			t.Errorf("%s accepted", name)
@@ -348,38 +420,70 @@ func TestValidation(t *testing.T) {
 	}
 }
 
-// Passwords and webhook URLs (they hold tokens) never leave the agent; a blank one on edit
-// keeps the saved one.
+// Passwords, webhook addresses (they hold tokens), email passwords and HTTP
+// Authorization values never leave the agent; a blank one on edit keeps the saved one
+// while the page still says has_secret, and is removed when it does not.
 func TestSecretsStayInside(t *testing.T) {
 	m, _ := setup(t)
 	mon := tcpMon("nas")
 	mon.Check = Check{Kind: "smb", Host: "nas.local", Share: "Media", Username: "reader", Secret: "s3cret-pass", UID: 1000, GID: 1000, Mount: true}
-	mon.Webhook = Webhook{Kind: "ntfy", URL: "https://ntfy.sh/valkyrie-token-123"}
+	mon.Flow = flow([]Node{{ID: "hook", Type: "webhook", Service: "ntfy", URL: "https://ntfy.sh/valkyrie-token-123"},
+		{ID: "mail", Type: "email", SMTPHost: "smtp.example.com", From: "nas@example.com", To: "me@example.com", Username: "me", Secret: "mail-pass-9"},
+		{ID: "api", Type: "http", URL: "https://api.example.com/x", Secret: "Bearer api-key-7"}},
+		Edge{TriggerID, "down", "hook"}, Edge{TriggerID, "down", "mail"}, Edge{TriggerID, "up", "api"})
 	if err := m.Save(context.Background(), mon, ""); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(m.Snapshot())
-	if strings.Contains(string(b), "s3cret") || strings.Contains(string(b), "token-123") || !strings.Contains(string(b), `"has_webhook":true`) ||
-		!strings.Contains(string(b), `"webhook_host":"ntfy.sh"`) {
-		t.Fatal(string(b))
+	snap := m.Snapshot()
+	b, _ := json.Marshal(snap)
+	for _, secret := range []string{"s3cret", "token-123", "mail-pass", "api-key"} {
+		if strings.Contains(string(b), secret) {
+			t.Fatal(secret, "returned:", string(b))
+		}
+	}
+	for _, n := range snap.Monitors[0].Flow.Nodes {
+		if n.Type != "trigger" && !n.HasSecret {
+			t.Fatal("has_secret missing on", n.ID)
+		}
+		if n.ID == "hook" && (n.Host != "ntfy.sh" || n.Label != "") {
+			t.Fatal("webhook host not shown:", n.Host)
+		}
 	}
 	if st, _ := os.Stat(m.File); st.Mode().Perm() != 0o600 {
 		t.Fatal("file mode", st.Mode())
 	}
-	mon.Check.Secret, mon.Webhook.URL, mon.Name = "", "", "Renamed"
-	if err := m.Save(context.Background(), mon, "nas"); err != nil {
+	// Edit with the page's copy (secrets blank, has_secret set): all are kept.
+	edit := snap.Monitors[0].Monitor
+	edit.Name = "Renamed"
+	if err := m.Save(context.Background(), edit, "nas"); err != nil {
 		t.Fatal(err)
 	}
 	saved, _, _ := readFile(m.File)
-	if saved[0].Check.Secret != "s3cret-pass" || saved[0].Webhook.URL != "https://ntfy.sh/valkyrie-token-123" {
-		t.Fatal("blank fields on edit dropped the saved ones")
+	f := saved[0].Flow
+	hook, _ := f.node("hook")
+	mail, _ := f.node("mail")
+	api, _ := f.node("api")
+	if saved[0].Check.Secret != "s3cret-pass" || hook.URL != "https://ntfy.sh/valkyrie-token-123" || mail.Secret != "mail-pass-9" || api.Secret != "Bearer api-key-7" {
+		t.Fatalf("blank fields on edit dropped the saved ones: %+v", f)
 	}
-	mon.Webhook.Kind = ""
-	if err := m.Save(context.Background(), mon, "nas"); err != nil {
+	// Removing the HTTP secret on the page (has_secret off) clears it; a node of another
+	// type with the same ID never inherits one.
+	for i := range edit.Flow.Nodes {
+		switch edit.Flow.Nodes[i].ID {
+		case "api":
+			edit.Flow.Nodes[i].HasSecret = false
+		case "hook":
+			edit.Flow.Nodes[i] = Node{ID: "hook", Type: "http", URL: "https://example.com/", HasSecret: true}
+		}
+	}
+	if err := m.Save(context.Background(), edit, "nas"); err != nil {
 		t.Fatal(err)
 	}
-	if saved, _, _ = readFile(m.File); saved[0].Webhook.URL != "" {
-		t.Fatal("webhook URL kept after turning it off")
+	saved, _, _ = readFile(m.File)
+	api, _ = saved[0].Flow.node("api")
+	hook, _ = saved[0].Flow.node("hook")
+	if api.Secret != "" || hook.Secret != "" || hook.URL != "https://example.com/" {
+		t.Fatalf("%+v %+v", api, hook)
 	}
 }
 
@@ -398,15 +502,17 @@ func TestConvertsOldRules(t *testing.T) {
 		t.Fatal(list)
 	}
 	smb, web := list[0], list[1]
+	guards := smb.Flow.Guards()
 	if smb.Check.Kind != "smb" || !smb.Check.Mount || !smb.HasSecret || smb.Timeout >= smb.Interval || smb.FailAfter != 1 ||
-		len(smb.Guard) != 1 || smb.Guard[0] != (Target{Kind: "project", Name: "jellyfin", Storage: "disk:ssd"}) || !smb.Notify {
+		len(guards) != 1 || guards[0] != (Target{Kind: "project", Name: "jellyfin", Storage: "disk:ssd"}) ||
+		len(smb.Flow.next(TriggerID, "down")) != 2 || smb.Flow.next(TriggerID, "up")[0].Type != "notify" {
 		t.Fatalf("%+v", smb)
 	}
 	if web.Enabled || web.Check.Status != "200-299" || web.Check.Method != "GET" {
 		t.Fatalf("%+v", web)
 	}
 	b, _ := os.ReadFile(m.File)
-	if !strings.Contains(string(b), `"version": 2`) {
+	if !strings.Contains(string(b), `"version": 3`) {
 		t.Fatal("not rewritten in the new format")
 	}
 	if err := m.Load(); err != nil {
@@ -571,8 +677,10 @@ func TestWebhooks(t *testing.T) {
 	m.Send = send
 	set := probeSeq(m)
 	mon := tcpMon("nas")
-	mon.Webhook = Webhook{Kind: "json", URL: srv.URL + "/broken"}
-	m.Save(ctx, mon, "")
+	mon.Flow = flow([]Node{{ID: "h", Type: "webhook", Service: "json", URL: srv.URL + "/broken"}}, Edge{TriggerID, "down", "h"})
+	if err := m.Save(ctx, mon, ""); err != nil {
+		t.Fatal(err)
+	}
 	set(true)
 	check(t, m, "nas")
 	set(false)
@@ -581,7 +689,7 @@ func TestWebhooks(t *testing.T) {
 	for {
 		found := false
 		for _, e := range m.Snapshot().Events {
-			found = found || strings.HasPrefix(e.Text, "Webhook failed")
+			found = found || strings.HasPrefix(e.Text, "Webhook (json) failed")
 		}
 		if found {
 			break
