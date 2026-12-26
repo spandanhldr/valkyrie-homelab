@@ -87,7 +87,8 @@ func TestBranchesRunOnChanges(t *testing.T) {
 	}
 	set(true)
 	check(t, m, "web")
-	if !strings.Contains(rec.all(), "ok|Media web back after 0 seconds|Port open on ") {
+	// The outage lasted the (shortened) wait: a slow machine can round it to 1 second.
+	if got := rec.all(); !strings.Contains(got, "ok|Media web back after 0 seconds|Port open on ") && !strings.Contains(got, "ok|Media web back after 1 second|Port open on ") {
 		t.Fatal(rec.all())
 	}
 	if lastRun(t, m, "web").Branch != "up" {
