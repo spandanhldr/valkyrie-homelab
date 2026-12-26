@@ -157,6 +157,50 @@ class DiscoveryTests(unittest.TestCase):
             found, _ = discovery.scan_once(dict(cached), {'available': False, 'containers': []}, None)
             self.assertEqual(set(found), {7000, 7001, 2300})
 
+    def test_apps_inside_vms_on_the_lan(self):
+        """qBittorrent in a Windows VM with a routed LAN IP: found at the VM's address, named from its page."""
+        vms = {'vms': [
+            {'name': 'win-server', 'state': 'running', 'ips': ['192.168.1.100', '2401:4900::5'],
+             'nics': [{'mode': 'routed', 'ip': '192.168.1.100'}], 'network': {'forwards': []}},
+            {'name': 'natvm', 'state': 'running', 'ips': ['10.73.0.10'], 'nics': [{'mode': 'nat', 'ip': '10.73.0.10'}],
+             'network': {'forwards': []}},
+            {'name': 'off', 'state': 'stopped', 'nics': [{'mode': 'routed', 'ip': '192.168.1.101'}]}]}
+        self.assertEqual(discovery.vm_lan_addresses(vms), {'192.168.1.100': 'win-server'})
+        tried = []
+
+        def is_open(ip, port):
+            tried.append((ip, port))
+            return (ip, port) == ('192.168.1.100', 8080)
+        with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
+             patch.object(settings, 'CONFIG_FILES', []), \
+             patch.object(discovery, 'listeners', return_value={}), \
+             patch.object(discovery, 'is_open', side_effect=is_open), \
+             patch.object(discovery, 'detect', side_effect=lambda p, targets, known: 'http' if targets == ['192.168.1.100'] else None), \
+             patch.object(discovery, 'page_title', return_value='qBittorrent WebUI') as title:
+            found, _ = discovery.scan_once({}, DOCKER, vms)
+            self.assertNotIn('10.73.0.10', {ip for ip, _ in tried})  # NAT addresses are not reachable from the LAN
+            item = found['192.168.1.100:8080']
+            self.assertEqual((item['name'], item['vm'], item['host']), ('qBittorrent WebUI', 'win-server', '192.168.1.100'))
+            svc = next(s for s in discovery.snapshot()['services'] if s.get('host'))
+            self.assertEqual(svc['status'], 'online')
+            # Cached across restarts; the title is fetched once.
+            found, _ = discovery.scan_once(discovery.load_cache(), DOCKER, vms)
+            self.assertEqual(title.call_count, 1)
+            # Stopped: shown as not running, not forgotten while the VM still has that address.
+            stopped = {'vms': [dict(vms['vms'][0], state='stopped', ips=[])]}
+            found, _ = discovery.scan_once(found, DOCKER, stopped)
+            self.assertIn('192.168.1.100:8080', found)
+            self.assertEqual(next(s for s in discovery.snapshot()['services'] if s.get('host'))['status'], 'offline')
+            # The VM deleted: forgotten.
+            found, _ = discovery.scan_once(found, DOCKER, {'vms': []})
+            self.assertNotIn('192.168.1.100:8080', found)
+        built, _ = apps.build([svc], DOCKER, vms)
+        app = next(a for a in built if a['kind'] == 'vm')
+        self.assertEqual((app['key'], app['name'], app['host'], app['vm'], app['port']),
+                         ('vm:win-server.8080', 'qBittorrent WebUI', '192.168.1.100', 'win-server', 8080))
+        with patch.object(apps, '_cached_index', return_value={k: (v['base'], v['aliases']) for k, v in META.items()}):
+            self.assertEqual(apps.guess_slug('', 'qbittorrent webui', apps._cached_index()), 'qbittorrent')
+
 
 if __name__ == '__main__':
     unittest.main()

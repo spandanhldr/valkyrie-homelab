@@ -402,7 +402,8 @@ function appIcon(x,cls='icon'){
   if(uri){box.classList.add('logo');const img=new Image();img.alt='';img.src=uri;box.append(img);}else box.textContent=x.icon;
   return box;
 }
-function appUrl(x){return `${x.scheme}://${location.hostname}:${x.port}${x.path||'/'}`;}
+// Apps inside a VM with its own LAN address open at that address, the rest at this server.
+function appUrl(x){return `${x.scheme}://${x.host||location.hostname}:${x.port}${x.path||'/'}`;}
 async function loadLogos(){
   const missing=items.some(x=>x.logo&&!logos[x.logo]);
   if(!missing||Date.now()-logoFetch<15000)return;
@@ -415,8 +416,8 @@ function render(){
   const visible=items.filter(x=>`${x.name} ${x.port} ${x.category} ${x.image||''}`.toLowerCase().includes(q)&&(f==='hidden'?x.hidden:!x.hidden&&(f==='all'||running(x))));
   for(const x of visible){
     const card=element('div','appcard'+(x.hidden?' hiddenapp':''));
-    const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=appUrl(x);a.target='_blank';a.rel='noopener noreferrer';
-    const top=element('div','top'),desc=element('div');top.append(appIcon(x));desc.append(element('div','name',x.name),element('div','category',x.category));top.append(desc);
+    const a=element('a','app '+x.status);a.dataset.group=x.category;a.href=appUrl(x);a.title=appUrl(x);a.target='_blank';a.rel='noopener noreferrer';
+    const top=element('div','top'),desc=element('div');top.append(appIcon(x));desc.append(element('div','name',x.name),element('div','category',x.vm?'VM '+x.vm+' · '+x.host:x.category));top.append(desc);
     const foot=element('div','foot'),st=element('span','status',x.status==='online'?'running':x.status==='unverified'?'listening':'not running');
     if(x.ports.length>1)st.append(element('span','tag',`+${x.ports.length-1} port${x.ports.length>2?'s':''}`));
     foot.append(st,element('span','port',`${x.scheme.toUpperCase()} · ${x.port}`));a.append(top,foot);card.append(a);
@@ -440,7 +441,7 @@ function edPreview(){
   $('edTitle').textContent=name;
   const port=$('edPort').value,p=ed.app.ports.find(p=>String(p.port)===port)||ed.app.ports[0];
   const scheme=$('edScheme').value||p.scheme,path=$('edPath').value.trim()||'/';
-  $('edUrl').textContent=`${scheme}://${location.hostname}:${p.port}${path.startsWith('/')?path:'/'+path}`;
+  $('edUrl').textContent=`${scheme}://${p.host||location.hostname}:${p.port}${path.startsWith('/')?path:'/'+path}`;
 }
 function edMode(mode){
   ed.mode=mode;

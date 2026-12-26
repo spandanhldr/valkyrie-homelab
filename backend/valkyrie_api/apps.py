@@ -137,7 +137,10 @@ def candidates(image, name):
     image = (image or '').split('@')[0]
     repo = image.rsplit(':', 1)[0] if ':' in image.rsplit('/', 1)[-1] else image
     parts = [p for p in repo.lower().split('/') if p]
-    for word in [parts[-1] if parts else '', (name or '').lower()] + (parts[-2:-1] if len(parts) > 1 else []):
+    words = [] if '·' in (name or '') or (name or '').lower().startswith('web service') else (name or '').lower().split()[:1]
+    words = [w for w in words if len(w) >= 3]
+    # A page title like "qBittorrent WebUI" or "Plex - Home": its first word is a good guess too.
+    for word in [parts[-1] if parts else '', (name or '').lower()] + (parts[-2:-1] if len(parts) > 1 else []) + words[:1]:
         word = re.sub(r'[^a-z0-9-]+', '-', word).strip('-')
         if not word:
             continue
@@ -237,7 +240,9 @@ def build(services, containers=None, vms=None):
     groups = {}
     for s in services:
         port = s['port']
-        if port in names:
+        if s.get('host') and s.get('vm'):  # an app inside a VM at the VM's own LAN address: a card per app
+            key, label, category, kind = f"vm:{s['vm']}.{port}", s['name'], 'Virtual machines', 'vm'
+        elif port in names:
             key, label, category, kind = 'c:' + names[port], names[port], 'Containers', 'container'
             info = images.get(names[port])
             if info and info.get('project'):
@@ -248,12 +253,14 @@ def build(services, containers=None, vms=None):
             key, label, category, kind = 'port:' + str(port), s['name'], s.get('category') or 'Links', 'link'
         else:
             key, label, category, kind = 'port:' + str(port), s['name'], 'Discovered', 'listener'
-        key = key[:94] if KEY.fullmatch(key[:94]) else 'port:' + str(port)
-        app = groups.setdefault(key, {'key': key, 'name': pretty(label), 'detected_name': pretty(label),
+        if not KEY.fullmatch(key[:94]):
+            key = 'port:' + str(port) if not s.get('host') else 'port:' + s['host'] + '-' + str(port)
+        shown = label if s.get('host') else pretty(label)  # a page title keeps its own spelling
+        app = groups.setdefault(key, {'key': key, 'name': shown, 'detected_name': shown,
                                       'category': category, 'kind': kind, 'ports': [], 'status': 'offline',
                                       'source': s.get('source', 'discovered'), 'icon': s.get('icon', 'WEB'),
                                       'image': (images.get(label) or {}).get('image', '')})
-        app['ports'].append({'port': port, 'scheme': s['scheme'], 'status': s['status']})
+        app['ports'].append({'port': port, 'scheme': s['scheme'], 'status': s['status'], **({'host': s['host']} if s.get('host') else {})})
         rank = {'online': 2, 'unverified': 1, 'offline': 0}
         if rank.get(s['status'], 0) > rank.get(app['status'], 0):
             app['status'] = s['status']
@@ -265,7 +272,7 @@ def build(services, containers=None, vms=None):
         chosen = next((p for p in app['ports'] if p['port'] == edit.get('port')), primary)
         app.update(detected_category=app['category'], icon_slug=edit.get('icon_slug', ''),
                    name=edit.get('title') or app['name'], category=edit.get('category') or app['category'],
-                   port=chosen['port'], scheme=edit.get('scheme') or chosen['scheme'], path=edit.get('path') or '/',
+                   port=chosen['port'], host=chosen.get('host', ''), vm=next((x['vm'] for x in services if x.get('host') and x.get('vm') and f"vm:{x['vm']}.{x['port']}" == key), ''), scheme=edit.get('scheme') or chosen['scheme'], path=edit.get('path') or '/',
                    hidden=bool(edit.get('hidden')), edited=bool(edit), icon_mode=edit.get('icon_mode', 'auto'))
         words = app['name'].split()
         app['icon'] = (''.join(w[0] for w in words[:2]) if len(words) > 1 else app['name'][:2]).upper() or 'AP'
