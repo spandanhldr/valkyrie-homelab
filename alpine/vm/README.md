@@ -170,7 +170,16 @@ Switching the Windows disk from SATA to VirtIO later needs the virtio-win driver
 
 **Memory shown for a VM.** Without help from the guest, Valkyrie can only show *Memory on host*: what the VM's QEMU process holds on the server. Windows writes to all of its memory while booting, so this stays at the full size (for example 8.0 GB of 8 GB) even when Windows itself uses much less. To show *Memory in use* inside the guest:
 
-- **Windows:** run the *virtio-win-guest-tools* installer from the [virtio-win ISO](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) (it installs the *VirtIO Balloon* driver and the *Balloon Service*; the QEMU guest agent alone does not report memory). In Windows, check: Device Manager → System devices → *VirtIO Balloon Driver*, and `Get-Service BalloonService` in PowerShell shows *Running*.
+- **Windows:** run the *virtio-win-guest-tools* installer from the [virtio-win ISO](https://github.com/virtio-win/virtio-win-pkg-scripts/blob/master/README.md) (it installs the *VirtIO Balloon* driver and the *Balloon Service*; the QEMU guest agent alone does not report memory). In Windows, check: Device Manager → System devices → *VirtIO Balloon Driver*, and `Get-Service BalloonService` in PowerShell shows *Running*. The driver alone reports nothing: if the driver is there but the service is not (drivers installed from Device Manager or with the driver MSI only), attach the virtio-win ISO (Manage → Hardware → CD/DVD) and install the service from it in an **Administrator PowerShell inside Windows** — use the folder for your Windows version (`2k25`, `2k22`, `2k19`, `2k16`, `w11` or `w10`; `Get-ChildItem D:\Balloon` lists them, and the drive letter may differ):
+
+  ```powershell
+  New-Item -ItemType Directory -Force 'C:\Program Files\Balloon' | Out-Null
+  Copy-Item 'D:\Balloon\2k22\amd64\*' 'C:\Program Files\Balloon\'
+  & 'C:\Program Files\Balloon\blnsvr.exe' -i
+  Get-Service BalloonService
+  ```
+
+  The service is copied off the ISO so it keeps running after the ISO is ejected. To remove it later: `& 'C:\Program Files\Balloon\blnsvr.exe' -u`.
 - **Linux:** built in (`virtio_balloon` module).
 
 Valkyrie switches the statistics on for running VMs by itself (new VMs have them in their definition); after installing the driver the card changes from *Memory on host* to *Memory in use* within about two minutes. Guest memory counts caches as free, like Task Manager's *In use*. Update **Core** and **Homepage** for this.
