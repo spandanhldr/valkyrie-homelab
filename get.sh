@@ -13,12 +13,23 @@
 #   VALKYRIE_REF=<branch|tag|commit>  download that version (default: master)
 set -eu
 
+# Everything is inside main, which runs on the last line: if the download of this script
+# is cut off, sh reads an unfinished function and runs nothing.
+main() {
 REPO=${VALKYRIE_SOURCE_REPO:-spandanhldr/valkyrie-homelab}
 REF=${VALKYRIE_REF:-master}
 DEST=/tmp/valkyrie-source
 
 die() { printf '\n✗ %s\n' "$*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
+fetch() {
+    rm -f "$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 20 -o "$2" "$1"
+    else
+        wget -q -T 30 -O "$2" "$1"
+    fi
+}
 
 [ "$(id -u)" = 0 ] || die 'Run as root: ... | doas sh   (or: su -c "...")'
 [ -f /etc/alpine-release ] || die 'Valkyrie runs on Alpine Linux (diskless, booted from USB).'
@@ -30,11 +41,15 @@ tmp=$(mktemp -d /tmp/valkyrie-get.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 say "Downloading Valkyrie ($REPO, $REF)…"
-if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/src.tar.gz" "$url" || die "Download failed: $url"
-else
-    wget -q -O "$tmp/src.tar.gz" "$url" || die "Download failed: $url (check the network, DNS and the date: date)"
-fi
+# A first connection can fail while Wi-Fi wakes up or one address of a host does not
+# answer (BusyBox wget tries only one): try up to four times.
+n=1
+until fetch "$url" "$tmp/src.tar.gz"; do
+    [ "$n" -lt 4 ] || die "Download failed: $url (check the network, DNS and the date: date)"
+    say "  no answer yet, trying again ($n of 3)…"
+    sleep $((n * 3))
+    n=$((n + 1))
+done
 mkdir "$tmp/x"
 tar -xzf "$tmp/src.tar.gz" -C "$tmp/x" || die 'The download is not a valid archive.'
 top=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -n 1)
@@ -60,3 +75,6 @@ else
     say "  doas sh $DEST/alpine/install.sh --config my.conf --yes"
     exit 0
 fi
+}
+
+main "$@"

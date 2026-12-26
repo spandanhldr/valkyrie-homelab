@@ -1,0 +1,18 @@
+#!/bin/sh
+# Valkyrie: keep Wi-Fi awake. Installed by Core as /etc/local.d/valkyrie-wifi-awake.start
+# and run by the OpenRC "local" service at every boot.
+#
+# Most Wi-Fi drivers save power by letting the radio doze between packets. On a server
+# that makes the first connection after a quiet moment fail ("can't connect to remote
+# host") while a second try works, and makes the dashboard slow to answer. A server is
+# always plugged in, so power saving is turned off on every wireless interface. Wired
+# interfaces are not touched.
+command -v iw >/dev/null 2>&1 || exit 0
+for dev in /sys/class/net/*; do
+    [ -e "$dev/phy80211" ] || [ -d "$dev/wireless" ] || continue
+    name=${dev##*/}
+    if iw dev "$name" set power_save off 2>/dev/null; then
+        logger -t valkyrie "Wi-Fi power saving off on $name" 2>/dev/null || true
+    fi
+done
+exit 0

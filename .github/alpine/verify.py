@@ -615,6 +615,12 @@ def main():
           and not Path("/etc/valkyrie-install/ip").exists()
           and not Path("/etc/valkyrie-https/nginx.conf").exists(),
           "no persisted DHCP address")
+    # Network reliability (both boots: kept by the apk cache and lbu).
+    wget_version = sh("wget --version 2>&1 | head -n 1").stdout
+    check("GNU Wget" in wget_version, f"GNU wget installed: tries IPv4 when IPv6 fails ({wget_version.strip()})")
+    awake = Path("/etc/local.d/valkyrie-wifi-awake.start")
+    check(awake.exists() and os.access(awake, os.X_OK) and sh(f"sh {awake}").returncode == 0
+          and "local" in sh("rc-update show default").stdout, "Wi-Fi power saving is turned off at every boot (local.d)")
     d = Dashboard(password)
     if not check(d.login(), "dashboard sign-in over HTTPS as admin"):
         sys.exit(1)

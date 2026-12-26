@@ -37,7 +37,9 @@ echo "--- Homepage (Alpine's Django)"
 echo "--- Installer scripts (BusyBox sh, as on the server)"
 find alpine -type f \( -name '*.sh' -o -name '*.openrc' -o -name '*-openrc' \) -exec sh -c 'for f do sh -n "$f" || exit 1; done' sh {} +
 sh -n get.sh
-shellcheck -S warning -s sh alpine/*.sh alpine/*/setup.sh get.sh
+sh -n alpine/core/wifi-awake.start
+shellcheck -S warning -s sh alpine/*.sh alpine/*/setup.sh get.sh alpine/core/wifi-awake.start
+sh alpine/test_get.sh
 sh alpine/test_settings.sh
 sh alpine/console/test_avahi_ipv6.sh
 python3 -B alpine/console/test_https_run.py

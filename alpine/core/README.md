@@ -25,13 +25,14 @@ doas sh /tmp/valkyrie-source/alpine/install.sh
 
 It needs `base` and `docker`, and the sibling folders `backend/` and `system-agent/` from the same revision as `alpine/`. [setup.sh](setup.sh):
 
-1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2 cifs-utils samba-client`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
-2. Creates the system accounts `valapi` (only in its own group, never in `docker`) and `valhome`.
-3. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and removes the obsolete saved IP file. The agent detects the active LAN IPv4/subnet directly rather than storing a lease. VM NAT forwards and managed Samba ACLs follow changes at runtime.
-4. Builds the agent from the copied source with Go (installed temporarily, removed afterwards), without downloads, after running its tests.
-5. Stops the services it replaces (see below), installs `/etc/valkyrie-agent/agent` and the API in `/etc/valkyrie-api/`, and starts `valkyrie-agent` and `valkyrie-api`.
-6. Checks that the API answers and the agent is reachable. **If not, it restarts the old services and saves nothing.**
-7. Saves to the boot USB and checks the boot archive.
+1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2 cifs-utils samba-client wget iw`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
+2. Keeps Wi-Fi awake: installs [wifi-awake.start](wifi-awake.start) as `/etc/local.d/valkyrie-wifi-awake.start`, enables the OpenRC `local` service and runs it, so power saving is off on every wireless interface now and at every boot (wired interfaces are not touched). GNU `wget` replaces BusyBox's: see [Downloads fail the first time](#downloads-fail-the-first-time).
+3. Creates the system accounts `valapi` (only in its own group, never in `docker`) and `valhome`.
+4. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and removes the obsolete saved IP file. The agent detects the active LAN IPv4/subnet directly rather than storing a lease. VM NAT forwards and managed Samba ACLs follow changes at runtime.
+5. Builds the agent from the copied source with Go (installed temporarily, removed afterwards), without downloads, after running its tests.
+6. Stops the services it replaces (see below), installs `/etc/valkyrie-agent/agent` and the API in `/etc/valkyrie-api/`, and starts `valkyrie-agent` and `valkyrie-api`.
+7. Checks that the API answers and the agent is reachable. **If not, it restarts the old services and saves nothing.**
+8. Saves to the boot USB and checks the boot archive.
 
 Run it again after copying a newer source to update both services. Running VMs are shut down cleanly when the agent restarts (it gives them up to 60 seconds).
 
@@ -86,7 +87,29 @@ Finally reboot once and repeat the checks: `doas reboot`.
 | *did not become healthy* | `doas tail -n 50 /var/log/valkyrie-agent.log /var/log/valkyrie-api.log`. The old services were restarted and nothing was saved. |
 | Every sign-in is refused | The agent checks the password: `doas rc-service valkyrie-agent status`; `ls -l /etc/valkyrie-install/auth.py /etc/pam.d/valkyrie-install` |
 | Homepage missing after sign-in | `doas tail -n 20 /var/log/valkyrie-home.log`. *Rejecting release*: the newest release failed its health check and the previous one runs; fix `homepage/` and run the installer again. No `current.zip` in `/media/usb/valkyrie-home/`: install the homepage component. |
+| `wget: can't connect to remote host` the first time, works the second time | See [Downloads fail the first time](#downloads-fail-the-first-time). |
 | Docker cards empty | `doas rc-service docker status`; the agent reads `/var/run/docker.sock` every 10 seconds. |
+
+### Downloads fail the first time
+
+Run on **Valkyrie over SSH**. Symptom: `wget -qO- https://raw.githubusercontent.com/…/get.sh | doas sh` (or another download) says `can't connect to remote host`, and the same command works right after. Two causes, both handled by Core:
+
+- **Wi-Fi power saving.** The radio dozes between packets, so the first connection after a quiet moment fails. Core turns it off at every boot. Check (replace `wlan0` with your interface from `ip link`):
+
+  ```sh
+  iw dev wlan0 get power_save
+  ```
+
+  Expected: `Power save: off`. If it says `on`, run `doas sh /etc/local.d/valkyrie-wifi-awake.start` and `doas rc-update add local default`.
+- **BusyBox `wget` tries only one address.** GitHub's servers have IPv6 and IPv4 addresses; when the IPv6 one does not answer (a router or provider with patchy IPv6), BusyBox gives up instead of trying IPv4. Core installs GNU `wget`, which tries each address and retries short failures. Check:
+
+  ```sh
+  wget --version | head -n 1
+  ```
+
+  Expected: `GNU Wget …`. The error shows which address failed: one with `:` in brackets, like `(2606:50c0:8000::154)`, is IPv6.
+
+`get.sh` itself also retries its own download up to four times, and does nothing if it arrived incomplete. On a fresh Alpine without Core yet, simply run the command again.
 
 Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-service valkyrie-api restart` (restarting the agent stops running VMs cleanly and restarts Django).
 

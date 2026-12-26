@@ -18,7 +18,7 @@ New server? Two steps:
    wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
    ```
 
-   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname and admin user (LAN IPv4 is automatic), shows a plan, then installs Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order (untick any you do not want). Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server).
+   (`curl -fsSL … | doas sh` works too when curl is installed.) [get.sh](get.sh) downloads this repository to `/tmp/valkyrie-source` and opens the [installer](alpine/README.md)'s menus. It asks for your hostname and admin user (LAN IPv4 is automatic), shows a plan, then installs Docker, the core services (system agent and Backend API), the dashboard, the HTTPS console, the virtual machine host and SMB file sharing in the right order (untick any you do not want). Piping a script into a root shell trusts this repository: read [get.sh](get.sh) first if you prefer, or [copy the folders yourself](alpine/README.md#2-copy-the-files-to-the-server). If it says `can't connect to remote host`, run it again: on a fresh Alpine the built-in `wget` gives up after one try; once Core is installed the server keeps Wi-Fi awake and uses GNU `wget`, which retries ([details](alpine/core/README.md#downloads-fail-the-first-time)).
 
 The guides below explain each part in depth, and how to do it by hand.
 

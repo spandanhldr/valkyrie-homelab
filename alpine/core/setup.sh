@@ -34,12 +34,28 @@ id "$ADMIN" >/dev/null 2>&1 || die "Administrator account $ADMIN does not exist.
 
 say '--- Packages (stable Alpine repositories only; nothing installed with pip)'
 # Checked against Alpine by the backend workflow (alpine-dependencies job).
-PACKAGES="python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux iproute2 cifs-utils samba-client"
+# wget and iw are for network reliability: GNU wget tries every address of a host (IPv6,
+# then IPv4) and retries brief failures, where BusyBox wget gives up after one address;
+# iw turns off Wi-Fi power saving (below).
+PACKAGES="python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux iproute2 cifs-utils samba-client wget iw"
 # Disk management (Disks page): partitioning, filesystems, health. Checked by the same job.
 DISK_PACKAGES="rsync blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools"
 apk add $PACKAGES $DISK_PACKAGES
 python3 -IB -c 'import fastapi, uvicorn, psutil, aiohttp, websockets'
 python3 -IB -c 'import ctypes; ctypes.CDLL("libpam.so.0"); ctypes.CDLL("libpam_misc.so.0")'
+
+say '--- Network: keep Wi-Fi awake'
+# A dozing Wi-Fi radio makes the first connection after a quiet moment fail. Applied now
+# and at every boot (OpenRC "local"); /etc/local.d is saved by lbu.
+install -d -m 0755 /etc/local.d
+install -m 0755 "$ROOT/wifi-awake.start" /etc/local.d/valkyrie-wifi-awake.start
+rc-update add local default >/dev/null 2>&1 || true
+sh /etc/local.d/valkyrie-wifi-awake.start
+for dev in /sys/class/net/*; do
+    if [ -e "$dev/phy80211" ] || [ -d "$dev/wireless" ]; then
+        say "  ${dev##*/}: $(iw dev "${dev##*/}" get power_save 2>/dev/null || echo 'power saving unknown')"
+    fi
+done
 
 say '--- Accounts'
 if ! id valapi >/dev/null 2>&1; then
