@@ -77,7 +77,10 @@
 #wfEditor [hidden],#wfPw [hidden]{display:none!important}
 .wf-palette:not(.open):not(.rail){display:none}
 .wf-phdr{display:flex;gap:6px;align-items:center;margin-bottom:8px}.wf-phdr input{margin:0!important;flex:1}
+#wfPCollapse{flex:0 0 auto;width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#9fb3c8}#wfPCollapse:hover{color:#fff}
+#wfPCollapse svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .wf-palette.rail{width:60px;padding:8px 6px;overflow-x:hidden}
+.wf-palette.rail #wfPCollapse{width:100%;height:38px;margin-bottom:2px}
 .wf-palette.rail .wf-phdr{justify-content:center}.wf-palette.rail .wf-phdr input{display:none}
 .wf-palette.rail .wf-pitem{justify-content:center;padding:7px 0;margin-bottom:4px}.wf-palette.rail .wf-pitem>span:not(.wf-ico){display:none}
 .wf-palette.rail h4{font-size:0;height:1px;background:var(--line);margin:8px 4px;letter-spacing:0}
@@ -129,7 +132,7 @@
   <button type="button" class="wf-btn primary" id="wfSave">Save</button>
  </div>
  <div class="wf-body">
-  <div class="wf-palette" id="wfPalette" role="complementary" aria-label="Steps you can add"><div class="wf-phdr"><input id="wfPSearch" type="search" placeholder="Search steps" aria-label="Search steps"><button type="button" class="wf-btn icon" id="wfPCollapse" title="Collapse to icons" aria-label="Collapse the step list">«</button></div><div id="wfPList"></div></div>
+  <div class="wf-palette" id="wfPalette" role="complementary" aria-label="Steps you can add"><div class="wf-phdr"><input id="wfPSearch" type="search" placeholder="Search steps" aria-label="Search steps"><button type="button" class="wf-btn icon" id="wfPCollapse" title="Collapse to icons" aria-label="Collapse the step list"></button></div><div id="wfPList"></div></div>
   <div class="wf-canvas" id="wfCanvas" tabindex="0" aria-label="Workflow canvas">
    <div class="wf-world" id="wfWorld"><svg class="wf-wires" id="wfWires"></svg></div>
    <div class="wf-zoom"><button type="button" class="wf-btn icon" id="wfZoomOut" aria-label="Zoom out">−</button><button type="button" class="wf-btn icon" id="wfZoomIn" aria-label="Zoom in">+</button><button type="button" class="wf-btn" id="wfFit">Fit</button><button type="button" class="wf-btn" id="wfTidy">Tidy up</button></div>
@@ -439,7 +442,7 @@ const wide=()=>matchMedia('(min-width:1441px)').matches;
 // the rail after a pick.
 function setPalette(open,remember){const p=$('wfPalette');p.classList.toggle('open',open);p.classList.toggle('rail',!open);
  $('wfAddMobile').classList.toggle('on',open);$('wfAddMobile').setAttribute('aria-expanded',open);
- const c=$('wfPCollapse');c.textContent=open?'«':'»';c.title=open?'Collapse to icons':'Show the step names';c.setAttribute('aria-label',open?'Collapse the step list':'Expand the step list');
+ const c=$('wfPCollapse');c.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/><path d="'+(open?'M15.5 9.5 13 12l2.5 2.5':'M13 9.5l2.5 2.5-2.5 2.5')+'"/></svg>';c.title=open?'Collapse to icons':'Show the step names';c.setAttribute('aria-label',open?'Collapse the step list':'Expand the step list');
  if(!open&&$('wfPSearch').value){$('wfPSearch').value='';buildPalette();}
  if(remember){palPref=open;try{localStorage.setItem('wfPalette',open?'1':'0');}catch(e){}}}
 let palPref=null;

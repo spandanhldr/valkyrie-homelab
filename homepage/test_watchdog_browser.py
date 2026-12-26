@@ -297,7 +297,7 @@ class WatchdogBrowserTests(unittest.TestCase):
                 page.locator('#wfPCollapse').click()
                 self.assertLess(page.locator('#wfPalette').bounding_box()['width'], 80)
                 self.assertTrue(page.locator('#wfPSearch').is_hidden())
-                self.assertEqual(page.locator('#wfPCollapse').inner_text(), '»')
+                self.assertEqual(page.locator('#wfPCollapse').get_attribute('aria-label'), 'Expand the step list')
                 before = page.locator('.wf-node').count()
                 page.locator('#wfPList .wf-pitem[data-type=wait]').click()
                 self.assertEqual(page.locator('.wf-node').count(), before + 1)
