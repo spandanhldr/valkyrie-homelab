@@ -89,6 +89,12 @@ def run(cmd, timeout=900, check=True, answers=None):
         vm.sendline(answers[i - 1][1])
 
 
+def fetch(url, dest):
+    """Download from GitHub inside the VM, trying again: a brand-new commit can take a moment
+    to reach raw.githubusercontent.com, and the VM's network sometimes drops a request."""
+    run(f"for i in 1 2 3 4 5 6; do wget -qO {dest} {url} && break; echo \"download failed, trying again ($i)\"; sleep 10; done; test -s {dest}")
+
+
 def fail(msg):
     print(f"\n\n✗ {msg}\n", flush=True)
     for cmd in ("tail -n 80 /root/install.log", "tail -n 80 /var/log/valkyrie-agent.log", "tail -n 40 /var/log/valkyrie-api.log",
@@ -140,7 +146,7 @@ vm.sendline("reboot")
 # ------------------------------------------------------------------ boot 2 ---
 login(2)
 run("hostname; ip -4 addr show eth0 | grep inet; mount | grep /media/usb; id admin")
-run(f"wget -qO /tmp/get.sh https://raw.githubusercontent.com/{REPO}/{SHA}/get.sh")
+fetch(f"https://raw.githubusercontent.com/{REPO}/{SHA}/get.sh", "/tmp/get.sh")
 run("""cat > /root/ci.conf <<'EOF'
 VALKYRIE_HOSTNAME=valkyrie
 VALKYRIE_ADMIN=admin
@@ -158,7 +164,7 @@ vm.sendline("reboot")
 
 # ------------------------------------------------------------------ boot 3 ---
 login(3)
-run(f"wget -qO /tmp/verify.py https://raw.githubusercontent.com/{REPO}/{SHA}/.github/alpine/verify.py")
+fetch(f"https://raw.githubusercontent.com/{REPO}/{SHA}/.github/alpine/verify.py", "/tmp/verify.py")
 run(f"python3 /tmp/verify.py reboot '{PASSWORD}'", timeout=2400)
 print("\n✓ Diskless Alpine: install, use and reboot passed.", flush=True)
 vm.sendline("poweroff")
