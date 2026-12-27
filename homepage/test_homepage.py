@@ -49,7 +49,7 @@ class HomepageTests(unittest.TestCase):
     def test_watchdog_page(self):
         page = Client(HTTP_HOST='valkyrie.local').get('/').content
         for item in (b'href="#watchdog"', b'id="wdView"', b'id="wfEditor"', b'id="wfCanvas"', b'id="wfPalette"', b'id="wdDetail"', b'id="wdCPassword"',
-                     b'watchdog/save', b'watchdog/test', b'watchdog/run', b'watchdog/history', b'watchdog/targets', b"window.watchdogView.open()"):
+                     b'watchdog/save', b'watchdog/test', b'watchdog/history', b'watchdog/targets', b"window.watchdogView.open()"):
             self.assertIn(item, page)
         # Template placeholders reach the page untouched (not eaten by Django).
         self.assertIn(b"'{{name}} is {{STATE}}'", page)

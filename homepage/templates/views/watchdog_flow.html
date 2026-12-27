@@ -70,7 +70,6 @@
 .wf-runs .wf-rlist{overflow:auto;padding:6px}
 .wf-run{display:grid;grid-template-columns:92px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:inherit;border-radius:8px;padding:6px 9px;cursor:pointer;font-size:12.5px}
 .wf-run:hover{background:#172434}.wf-run.on{border-color:var(--accent);background:#14304a}.wf-run small{color:var(--muted)}
-#wfRunMenu .wf-mhead{font-size:11px;color:var(--muted,#9aa9ba);padding:8px 12px 3px;text-transform:uppercase;letter-spacing:.04em}
 .wf-pill.test{color:#e7c36a}
 .wf-pill{display:inline-block;border-radius:20px;font-size:11px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap;text-align:center}
 .wf-pill.up{color:#69d3a0}.wf-pill.down{color:#ff8f7a}.wf-pill.done{color:#69d3a0}.wf-pill.failed{color:#ff8f7a}.wf-pill.cancelled{color:#9aa9ba}.wf-pill.running{color:#8fc8f0}
@@ -78,18 +77,25 @@
 #wfPw{width:min(400px,94vw);background:#111a26;color:#e7edf7;border:1px solid var(--line);border-radius:14px;padding:18px}#wfPw::backdrop{background:#000a}#wfPw h3{margin:0 0 8px;font-size:16px}#wfPw p{font-size:12.5px;color:var(--muted);margin:0 0 10px}#wfPw input{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 9px;color:inherit;margin-bottom:10px}
 #wfEditor [hidden],#wfPw [hidden]{display:none!important}
 #wfTest{width:min(520px,94vw);max-height:86dvh;overflow:auto;background:#111a26;color:#e7edf7;border:1px solid var(--line);border-radius:14px;padding:18px}#wfTest::backdrop{background:#000a}
-#wfTest h3{margin:0 0 8px;font-size:16px}#wfTest p{font-size:13px;color:#c5d1df;margin:0 0 10px;line-height:1.45}#wfTest .wf-tnote{font-size:12px;color:var(--muted)}
+#wfTest h3{margin:0 0 12px;font-size:16px}
+#wfTest .wf-seg{display:flex;gap:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin:0 0 12px}
+#wfTest .wf-seg label{flex:1;display:flex;margin:0}#wfTest .wf-seg input{position:absolute;opacity:0;pointer-events:none}
+#wfTest .wf-seg span{flex:1;text-align:center;padding:8px 6px;font-size:12.5px;cursor:pointer;color:#c5d1df;border-left:1px solid var(--line)}#wfTest .wf-seg label:first-child span{border-left:0}
+#wfTest .wf-seg input:checked+span{background:#1f3c5c;color:#fff;font-weight:600}#wfTest .wf-seg input:focus-visible+span{outline:2px solid #5fa8e0;outline-offset:-2px}
+.wf-btn.run{border-color:#3d7a5c;color:#bff0d6}.wf-btn.run:hover{background:#18352a}#wfTest p{font-size:13px;color:#c5d1df;margin:0 0 10px;line-height:1.45}#wfTest .wf-tnote{font-size:12px;color:var(--muted)}
 #wfTestPlan h4{margin:12px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}#wfTestPlan h4.up{color:#69d3a0}#wfTestPlan h4.down{color:#ff8f7a}
 #wfTestPlan ol{margin:0 0 4px;padding-left:20px;font-size:13px;line-height:1.5}#wfTestPlan ol ol{margin:2px 0}#wfTestPlan li small{color:var(--muted)}
 #wfTestPlan .real{color:#f0c674;font-size:11px;border:1px solid #f0c67466;border-radius:10px;padding:0 6px;margin-left:6px;white-space:nowrap}
 #wfTestPlan .none{color:var(--muted);font-size:13px;margin:0 0 4px}
 .wf-palette:not(.open):not(.rail){display:none}
 .wf-phdr{display:flex;gap:6px;align-items:center;margin-bottom:8px}.wf-phdr input{margin:0!important;flex:1}
-#wfPCollapse{flex:0 0 auto;width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#9fb3c8}#wfPCollapse:hover{color:#fff}
-#wfPCollapse svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* The arrow on the edge of the node list, half-way down: collapses and expands it. */
+#wfPCollapse{position:absolute;top:50%;left:220px;z-index:26;width:24px;height:48px;margin-top:-24px;padding:0;display:flex;align-items:center;justify-content:center;
+ background:#16222f;color:#9fb3c8;border:1px solid var(--line);border-radius:12px;cursor:pointer;box-shadow:0 2px 8px #0008;transition:left .15s}
+#wfPCollapse:hover,#wfPCollapse:focus-visible{color:#fff;background:#1d2c3c;border-color:#4b6a8a}
+#wfPCollapse svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .wf-palette.rail{width:60px;padding:8px 6px;overflow-x:hidden}
-.wf-palette.rail #wfPCollapse{width:100%;height:38px;margin-bottom:2px}
-.wf-palette.rail .wf-phdr{justify-content:center}.wf-palette.rail .wf-phdr input{display:none}
+.wf-palette.rail .wf-phdr{display:none}
 .wf-palette.rail .wf-pitem{justify-content:center;padding:7px 0;margin-bottom:4px}.wf-palette.rail .wf-pitem>span:not(.wf-ico){display:none}
 .wf-palette.rail h4{font-size:0;height:1px;background:var(--line);margin:8px 4px;letter-spacing:0}
 .wf-btn.on{background:#14304a;border-color:var(--accent)}
@@ -107,7 +113,7 @@
  .wf-top .wf-msg{order:10;flex-basis:100%;max-width:none}.wf-top .wf-msg:empty{display:none}
 }
 @media(max-width:860px){
- .wf-palette.rail{display:none}
+ .wf-palette.rail,#wfPCollapse{display:none}
  .wf-panel{left:0;width:100%}
  .wf-top input.wf-group{display:none}
  .wf-hint{display:none}
@@ -130,38 +136,37 @@
   <div class="wf-title"><input id="wfName" class="wf-name" maxlength="100" placeholder="Name this monitor" aria-label="Monitor name"><input id="wfGroup" class="wf-group" maxlength="40" list="wfGroups" placeholder="Group (optional)" aria-label="Group"><datalist id="wfGroups"></datalist></div>
   <span class="wf-msg" id="wfMsg" role="status"></span>
   <label class="wf-toggle" title="When off, nothing is checked and nothing runs"><input type="checkbox" id="wfActive" checked>Active</label>
-  <button type="button" class="wf-btn" id="wfAddMobile" aria-controls="wfPalette" aria-expanded="false">+ Steps</button>
+  <button type="button" class="wf-btn" id="wfAddMobile" aria-controls="wfPalette" aria-expanded="false">+ Add node</button>
   <button type="button" class="wf-btn icon" id="wfUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button><button type="button" class="wf-btn icon" id="wfRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
-  <button type="button" class="wf-btn" id="wfRunsBtn">Runs</button>
-  <div class="wf-menu"><button type="button" class="wf-btn" id="wfRunBtn" aria-haspopup="true">▶ Test ▾</button><div id="wfRunMenu" hidden>
-   <div class="wf-mhead">Try it now — no need to save first</div>
-   <button type="button" data-test="auto">Test the whole workflow<small>Check now, then run what follows the result</small></button>
-   <button type="button" data-test="down">Test what happens on failure<small>Run the On failure steps without checking</small></button>
-   <button type="button" data-test="up">Test what happens on success<small>Run the On success steps without checking</small></button>
-   <div class="wf-mhead">Run the saved workflow, in the background</div>
-   <button type="button" data-branch="down">Run the failure branch<small>Waits really wait; shown under Runs</small></button>
-   <button type="button" data-branch="up">Run the success branch<small>Waits really wait; shown under Runs</small></button>
-  </div></div>
+  <button type="button" class="wf-btn" id="wfRunsBtn" title="Past runs of this workflow">Run history</button>
+  <button type="button" class="wf-btn run" id="wfRunBtn" title="Run this workflow now (it does not need to be saved)">▶ Run workflow</button>
   <button type="button" class="wf-btn primary" id="wfSave">Save</button>
  </div>
  <div class="wf-body">
-  <div class="wf-palette" id="wfPalette" role="complementary" aria-label="Steps you can add"><div class="wf-phdr"><input id="wfPSearch" type="search" placeholder="Search steps" aria-label="Search steps"><button type="button" class="wf-btn icon" id="wfPCollapse" title="Collapse to icons" aria-label="Collapse the step list"></button></div><div id="wfPList"></div></div>
+  <div class="wf-palette" id="wfPalette" role="complementary" aria-label="Nodes you can add"><div class="wf-phdr"><input id="wfPSearch" type="search" placeholder="Search nodes" aria-label="Search nodes"></div><div id="wfPList"></div></div>
+  <button type="button" id="wfPCollapse" title="Collapse" aria-label="Collapse the node list"></button>
   <div class="wf-canvas" id="wfCanvas" tabindex="0" aria-label="Workflow canvas">
    <div class="wf-world" id="wfWorld"><svg class="wf-wires" id="wfWires"></svg></div>
    <div class="wf-zoom"><button type="button" class="wf-btn icon" id="wfZoomOut" aria-label="Zoom out">−</button><button type="button" class="wf-btn icon" id="wfZoomIn" aria-label="Zoom in">+</button><button type="button" class="wf-btn" id="wfFit">Fit</button><button type="button" class="wf-btn" id="wfTidy">Tidy up</button></div>
    <div class="wf-hint"><span class="mouse">Drag from a dot to connect · Drag the background to move · Ctrl + wheel to zoom · Delete removes the selection</span><span class="touch">Drag from a dot to connect · Drag the background to move · Pinch to zoom · Tap a wire to remove it</span></div>
   </div>
-  <div class="wf-panel" id="wfPanel" hidden role="complementary" aria-label="Step settings">
+  <div class="wf-panel" id="wfPanel" hidden role="complementary" aria-label="Node settings">
    <div class="wf-phead"><span class="wf-ico" id="wfPIco"></span><h3 id="wfPTitle"></h3><button type="button" class="wf-btn icon" id="wfPClose" aria-label="Close settings">✕</button></div>
    <div class="wf-pbody" id="wfPBody"></div>
    <div class="wf-pfoot" id="wfPFoot"></div>
   </div>
-  <div class="wf-runs" id="wfRuns" hidden role="region" aria-label="Workflow runs"><div class="wf-rhead"><span style="flex:1">Runs <small style="color:var(--muted);font-weight:400">— the last 20; click one to see it on the canvas</small></span><button type="button" class="wf-btn small" id="wfRunsRefresh">Refresh</button><button type="button" class="wf-btn small" id="wfRunsClose">Close</button></div><div class="wf-rlist" id="wfRList"></div></div>
+  <div class="wf-runs" id="wfRuns" hidden role="region" aria-label="Run history"><div class="wf-rhead"><span style="flex:1">Run history <small style="color:var(--muted);font-weight:400">— the last 20 runs; click one to see it on the canvas</small></span><button type="button" class="wf-btn small" id="wfRunsRefresh">Refresh</button><button type="button" class="wf-btn small" id="wfRunsClose">Close</button></div><div class="wf-rlist" id="wfRList"></div></div>
  </div>
 </dialog>
 <dialog id="wfTest" aria-labelledby="wfTestTitle"><form id="wfTestForm">
- <h3 id="wfTestTitle"></h3><p id="wfTestLead"></p><div id="wfTestPlan"></div><p class="wf-tnote" id="wfTestNote"></p>
- <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="wf-btn" id="wfTestCancel">Cancel</button><button class="wf-btn primary" id="wfTestGo">Run the test</button></div>
+ <h3 id="wfTestTitle">Run workflow</h3>
+ <div class="wf-seg" role="radiogroup" aria-label="What to run">
+  <label><input type="radio" name="wfHow" value="auto" checked><span>Check first</span></label>
+  <label><input type="radio" name="wfHow" value="down"><span>On failure only</span></label>
+  <label><input type="radio" name="wfHow" value="up"><span>On success only</span></label>
+ </div>
+ <p id="wfTestLead"></p><div id="wfTestPlan"></div><p class="wf-tnote" id="wfTestNote"></p>
+ <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="wf-btn" id="wfTestCancel">Cancel</button><button class="wf-btn primary" id="wfTestGo">▶ Run</button></div>
 </form></dialog>
 <dialog id="wfPw" aria-labelledby="wfPwTitle"><form id="wfPwForm">
  <h3 id="wfPwTitle">Administrator password</h3><p id="wfPwText">Saving, testing and running need your Valkyrie administrator password. It is kept only while this editor is open.</p>
@@ -192,7 +197,7 @@ const NODES={
  email:['Actions','Send email','Through your SMTP server'],command:['Actions','Run a command','Shell, as the administrator account'],
  start:['Apps','Start','Containers, projects, VMs, services'],stop:['Apps','Stop','Containers, projects, VMs, services'],restart:['Apps','Restart','Containers, projects, VMs, services'],
  guard:['Apps','Keep stopped while down','Apps that need this; started when it is up'],
- wait:['Flow','Wait','Pause before the next step'],if:['Flow','If','Branch on time, day, duration…'],limit:['Flow','Limit','At most N times per period'],repeat:['Flow','Repeat while it lasts','Run the next steps again and again'],
+ wait:['Flow','Wait','Pause before the next node'],if:['Flow','If','Branch on time, day, duration…'],limit:['Flow','Limit','At most N times per period'],repeat:['Flow','Repeat while it lasts','Run the next nodes again and again'],
 };
 const PORTS={trigger:['up','down'],check:['passed','failed'],notify:['next'],webhook:['next'],http:['next'],email:['next'],command:['next'],start:['next'],stop:['next'],restart:['next'],guard:[],wait:['next'],if:['true','false'],limit:['ok','limited'],repeat:['each']};
 const PORT_LABEL={up:'On success',down:'On failure',passed:'Passed',failed:'Failed',true:'True',false:'False',ok:'Allowed',limited:'Over the limit',each:'Each time',next:''};
@@ -270,7 +275,7 @@ function summary(n){
   case 'command':return n.command?'$ '+n.command:'Enter a command';
   case 'start':case 'stop':case 'restart':case 'guard':return tg();
   case 'wait':return n.seconds?'Wait '+human(n.seconds):'Choose how long';
-  case 'if':return {state:'Still in this state?',duration:'In this state for '+(n.minutes||'…')+' min?',time:'Between '+(n.from_time||'…')+' and '+(n.to_time||'…')+'?',weekday:'On '+(n.days||[]).map(d=>'SMTWTFS'[d]).join(' ')+'?',previous:'Did the step before succeed?'}[n.cond]||'Choose a condition';
+  case 'if':return {state:'Still in this state?',duration:'In this state for '+(n.minutes||'…')+' min?',time:'Between '+(n.from_time||'…')+' and '+(n.to_time||'…')+'?',weekday:'On '+(n.days||[]).map(d=>'SMTWTFS'[d]).join(' ')+'?',previous:'Did the node before succeed?'}[n.cond]||'Choose a condition';
   case 'limit':return (n.count||'…')+'× per '+human((n.per||60)*60);
   case 'repeat':return 'Every '+(n.seconds?human(n.seconds):'…')+(n.times?', up to '+n.times+'×':', while it lasts');
  }return '';
@@ -327,7 +332,7 @@ function render(){
   ps.forEach((port,i)=>{const top=h*(i+1)/(ps.length+1);const po=el('span','wf-port out');po.style.top=(top-7)+'px';po.style.borderColor=PORT_COLOR[port];po.dataset.port=port;po.title=(PORT_LABEL[port]||'Next')+': drag to connect';d.append(po);
    const has=edges.some(e=>e.from===n.id&&e.port===port);
    if(PORT_LABEL[port]){const l=el('span','wf-plabel',PORT_LABEL[port]);l.style.top=top+'px';l.style.color=PORT_COLOR[port];if(!has)l.style.left='calc(100% + 40px)';d.append(l);}
-   if(!has){const plus=el('button','wf-plus','+');plus.type='button';plus.style.top=top+'px';plus.title='Add a step here';plus.setAttribute('aria-label','Add a step to '+(PORT_LABEL[port]||'the next step'));plus.onpointerdown=ev=>ev.stopPropagation();plus.onclick=ev=>{const r=canvas.getBoundingClientRect();const [px,py]=portPos(n,port,true);quickAdd(r.left+view.x+(px+40)*view.z,r.top+view.y+py*view.z,{from:n.id,port,x:px+80,y:py-H/2});};d.append(plus);}
+   if(!has){const plus=el('button','wf-plus','+');plus.type='button';plus.style.top=top+'px';plus.title='Add a node here';plus.setAttribute('aria-label','Add a node to '+(PORT_LABEL[port]||'the next step'));plus.onpointerdown=ev=>ev.stopPropagation();plus.onclick=ev=>{const r=canvas.getBoundingClientRect();const [px,py]=portPos(n,port,true);quickAdd(r.left+view.x+(px+40)*view.z,r.top+view.y+py*view.z,{from:n.id,port,x:px+80,y:py-H/2});};d.append(plus);}
   });
   const pr=problem(n);
   if(overlay){const steps=overlay.steps.filter(s=>s.node===n.id);if(steps.length){const last=steps[steps.length-1],failedCheck=n.type==='check'&&last.port==='failed',b=el('span','wf-badge '+(failedCheck?'warn':steps.every(s=>s.ok)?'ok':'bad'),failedCheck||!steps.every(s=>s.ok)?'✗':'✓');b.title=steps.map(s=>s.text).join('\n');d.append(b);d.title=steps.map(s=>s.text).join('\n');}else if(n.type!=='trigger')d.style.opacity='.45';}
@@ -417,7 +422,7 @@ function reaches(from,to){const seen=new Set();const go=id=>{if(id===to)return t
 function connect(from,port,to){
  const b=nodeById(to);if(!b||to==='trigger'){msg('Nothing can lead into the trigger.','bad');return false;}
  if(edges.some(e=>e.from===from&&e.port===port&&e.to===to))return false;
- if(reaches(to,from)){msg('That would make a circle. Use a Repeat step to do things again.','bad');return false;}
+ if(reaches(to,from)){msg('That would make a circle. Use a Repeat node to do things again.','bad');return false;}
  if(b.type==='guard'&&!(from==='trigger'&&port==='down')){msg('Connect “Keep stopped while down” straight to “On failure”.','bad');return false;}
  edges.push({from,port,to});touch();render();return true;
 }
@@ -459,7 +464,9 @@ const wide=()=>matchMedia('(min-width:1441px)').matches;
 // the rail after a pick.
 function setPalette(open,remember){const p=$('wfPalette');p.classList.toggle('open',open);p.classList.toggle('rail',!open);
  $('wfAddMobile').classList.toggle('on',open);$('wfAddMobile').setAttribute('aria-expanded',open);
- const c=$('wfPCollapse');c.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/><path d="'+(open?'M15.5 9.5 13 12l2.5 2.5':'M13 9.5l2.5 2.5-2.5 2.5')+'"/></svg>';c.title=open?'Collapse to icons':'Show the step names';c.setAttribute('aria-label',open?'Collapse the step list':'Expand the step list');
+ const c=$('wfPCollapse');c.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(open?'M15 6l-6 6 6 6':'M9 6l6 6-6 6')+'"/></svg>';c.title=open?'Collapse':'Expand';
+ c.setAttribute('aria-label',open?'Collapse the node list':'Expand the node list');c.setAttribute('aria-expanded',open);
+ c.style.left=(open?232:60)-12+'px'; // on the list's edge
  if(!open&&$('wfPSearch').value){$('wfPSearch').value='';buildPalette();}
  if(remember){palPref=open;try{localStorage.setItem('wfPalette',open?'1':'0');}catch(e){}}}
 let palPref=null;
@@ -469,7 +476,7 @@ let quick=null;
 function closeQuick(){if(quick){quick.remove();quick=null;}}
 function quickAdd(cx,cy,link){
  closeQuick();const r=$('wfEditor').getBoundingClientRect();quick=el('div','wf-quick');quick.id='wfQuick';
- const s=el('input');s.type='search';s.placeholder='Add a step…';s.setAttribute('aria-label','Search steps');const list=el('div');
+ const s=el('input');s.type='search';s.placeholder='Add a node…';s.setAttribute('aria-label','Search nodes');const list=el('div');
  const fill=()=>{list.replaceChildren();const q=s.value.trim().toLowerCase();for(const type of Object.keys(NODES)){if(type==='guard'&&!(link.from==='trigger'&&link.port==='down'))continue;if(q&&!(NODES[type][1]+' '+NODES[type][2]).toLowerCase().includes(q))continue;list.append(paletteItem(type,tp=>{closeQuick();addNode(tp,link.x,link.y,{from:link.from,port:link.port});}));}};
  s.oninput=fill;s.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();list.querySelector('button')?.click();}};fill();quick.append(s,list);
  quick.style.left=Math.max(8,Math.min(cx-r.left,r.width-260))+'px';quick.style.top=Math.max(60,Math.min(cy-r.top,r.height-Math.min(470,r.height-70)))+'px';quick.onpointerdown=ev=>ev.stopPropagation();
@@ -543,15 +550,15 @@ function openPanel(n){
   case 'start':case 'stop':case 'restart':add(targetsField(n,true),el('div','wf-help',{start:'Starts each app that is not running.',stop:'Stops them gracefully (nothing is removed).',restart:'Restarts them; starts those that are not running.'}[n.type]));break;
   case 'guard':add(targetsField(n,false),el('div','wf-help','While this monitor is down (or paused) these stay stopped, and they start once it is up. Docker\'s own restart policy is turned off for them and only the Watchdog starts them — also after a reboot, and Start on the Containers or VMs page is refused meanwhile. Use it for apps that need what this monitor checks, like a container whose media is on a Windows share.'));break;
   case 'wait':add(durationField(n,'seconds','Wait for','1 second to 24 hours. If the state changes meanwhile, this run stops.'));break;
-  case 'repeat':add(durationField(n,'seconds','Every','The steps after it run now, then again every interval while the monitor stays in this state (10 seconds to 24 hours).'),field('At most this many times (0 = as long as it lasts)',inp(n,'times',{type:'number',min:0,maxn:1000})));break;
+  case 'repeat':add(durationField(n,'seconds','Every','The nodes after it run now, then again every interval while the monitor stays in this state (10 seconds to 24 hours).'),field('At most this many times (0 = as long as it lasts)',inp(n,'times',{type:'number',min:0,maxn:1000})));break;
   case 'limit':{const row=el('div','wf-row');row.append(field('At most',inp(n,'count',{type:'number',min:1,maxn:100})),field('times per (minutes)',inp(n,'per',{type:'number',min:1,maxn:10080})));add(row,el('div','wf-help','“Allowed” continues while under the limit (counted across runs). “Over the limit” runs once per run, e.g. to tell you that restarts did not help.'));break;}
   case 'if':{const extra=el('div');const draw=()=>{extra.replaceChildren();if(n.cond==='duration')extra.append(field('Minutes',inp(n,'minutes',{type:'number',min:1,maxn:10080})));if(n.cond==='time'){const r=el('div','wf-row');r.append(field('From',inp(n,'from_time',{type:'time'})),field('To',inp(n,'to_time',{type:'time'})));extra.append(r,el('div','wf-help','Server time. A range like 22:00 to 07:00 goes over midnight.'));}
     if(n.cond==='weekday'){n.days=n.days||[];const d=el('div','wf-days');['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach((name,i)=>{const l=el('label');const c=el('input');c.type='checkbox';c.checked=n.days.includes(i);c.onchange=()=>{n.days=c.checked?[...n.days,i].sort():n.days.filter(x=>x!==i);touch();refreshNode(n);};l.append(c,document.createTextNode(name));d.append(l);});extra.append(el('div','wf-f','Days'),d);}};
-   add(field('Continue on “True” when',inp(n,'cond',{type:'select',options:[['','Choose…'],['duration','It has been in this state for at least…'],['state','It is still in this state (after a Wait)'],['time','The time is between…'],['weekday','It is one of these days'],['previous','The step before succeeded']],change:draw})),extra);draw();break;}
+   add(field('Continue on “True” when',inp(n,'cond',{type:'select',options:[['','Choose…'],['duration','It has been in this state for at least…'],['state','It is still in this state (after a Wait)'],['time','The time is between…'],['weekday','It is one of these days'],['previous','The node before succeeded']],change:draw})),extra);draw();break;}
  }
  const ts=el('div','wf-res');ts.hidden=true;
- if(['check','notify','webhook','http','email','command','start','stop','restart'].includes(n.type)){const t=el('button','wf-btn','▶ Test this step');t.type='button';t.onclick=()=>testNode(n,t,ts);foot.append(t);}
- const off=el('button','wf-btn',n.disabled?'Turn on':'Turn off');off.type='button';off.title='A turned-off step passes straight on to the next';off.onclick=()=>{n.disabled=!n.disabled;off.textContent=n.disabled?'Turn on':'Turn off';touch();refreshNode(n);};
+ if(['check','notify','webhook','http','email','command','start','stop','restart'].includes(n.type)){const t=el('button','wf-btn','▶ Run current node');t.title='Runs only this node now, with the settings above (it does not need to be saved)';t.type='button';t.onclick=()=>testNode(n,t,ts);foot.append(t);}
+ const off=el('button','wf-btn',n.disabled?'Turn on':'Turn off');off.type='button';off.title='A turned-off node passes straight on to the next';off.onclick=()=>{n.disabled=!n.disabled;off.textContent=n.disabled?'Turn on':'Turn off';touch();refreshNode(n);};
  const dup=el('button','wf-btn','Duplicate');dup.type='button';dup.onclick=()=>{const c=structuredClone(n);c.id=newId();c.x+=30;c.y+=110;if(c.has_secret){c.has_secret=false;delete c.secret;if(c.type==='webhook')c.url='';if(c.check)delete c.check.secret;}nodes.push(c);touch();selectNode(c.id);};
  const del=el('button','wf-btn danger','Delete');del.type='button';del.onclick=()=>removeNode(n.id);
  foot.append(off,dup,del);body.prepend(ts);
@@ -595,11 +602,11 @@ function checkFields(body,owner,key,node,trigger){
   case 'mount':{const p=ck('path',{placeholder:'/mnt/disk-nvme0n1p1',max:512});p.setAttribute('list','wfMounts');add(field('Mount point',p));break;}
   case 'smb':{const r=el('div','wf-row');r.append(field('Server (name or IPv4)',ck('host',{placeholder:'windows-pc.local',max:253})),field('Share',ck('share',{placeholder:'Media',max:80})));const r2=el('div','wf-row');r2.append(field('User name',ck('username',{max:128})),field('Domain (optional)',ck('domain',{max:128})));add(r,r2);
    const sp=ck('secret',{type:'password',max:512,placeholder:secretSaved(c,trigger?mon._secretSig:node._secretSig)?'Saved — leave blank to keep':''});sp.autocomplete='new-password';add(field('Share password',sp));
-   if(!trigger){add(el('div','wf-help','A check step only lists the share; mounting is done by a trigger.'));break;}
+   if(!trigger){add(el('div','wf-help','A check node only lists the share; mounting is done by a trigger.'));break;}
    const lb=el('label','wf-c');lb.append(ck('mount',{type:'checkbox',change:()=>openPanel(node)}),document.createTextNode('Mount it so containers and VMs can use it'));add(lb);
    if(c.mount){if(!c.uid)c.uid=1000;if(!c.gid)c.gid=1000;if(c.read_only===undefined)c.read_only=true;const r3=el('div','wf-row');r3.append(field('Owner user ID',ck('uid',{type:'number',min:1,maxn:65535})),field('Group ID',ck('gid',{type:'number',min:1,maxn:65535})));const ro=el('label','wf-c');ro.append(ck('read_only',{type:'checkbox'}),document.createTextNode('Read-only'));add(r3,ro,el('div','wf-help','Mounted at /mnt/valkyrie-network/'+curId()+'. Use that folder in container or VM settings.'));}break;}
   case 'command':add(field('Command',ck('command',{type:'textarea',placeholder:'curl -fsS http://127.0.0.1:8080/ping',max:1000}),'Runs with /bin/sh as the '+(targets.admin||'administrator')+' account (never root). Exit code 0 = up; the last line of output is shown.'));break;
-  default:add(el('div','wf-help',trigger?'Choose what this monitor checks. Then connect steps to “On success” (it came back up) and “On failure” (it went down).':'Choose what to check. The steps after it continue on “Passed” or “Failed”.'));
+  default:add(el('div','wf-help',trigger?'Choose what this monitor checks. Then connect nodes to “On success” (it came back up) and “On failure” (it went down).':'Choose what to check. The nodes after it continue on “Passed” or “Failed”.'));
  }
  const dl=el('datalist');dl.id='wfMounts';for(const p of targets.mounts||[])dl.append(new Option(p));add(dl);
 }
@@ -612,7 +619,7 @@ function triggerPanel(body,foot){
  if(isNew){const d=el('details');d.style.marginTop='12px';const sm=el('summary','','Advanced: monitor ID');sm.style.cssText='cursor:pointer;color:var(--muted);font-size:12px';
   const i=inp(mon,'id',{placeholder:autoId(),max:48,change:()=>{idTouched=!!mon.id;}});d.append(sm,field('Monitor ID',i,'Made from the name automatically. Used in file paths such as the SMB mount folder; it cannot change after saving. Lower-case letters, digits, - and _.'));add(d);}
  const ts=el('div','wf-res');ts.hidden=true;body.prepend(ts);
- const t=el('button','wf-btn','▶ Test the check');t.type='button';t.onclick=()=>testCheck(t,ts);foot.append(t);
+ const t=el('button','wf-btn','▶ Run current node');t.title='Runs the check once now, with the settings above (it does not need to be saved)';t.type='button';t.onclick=()=>testCheck(t,ts);foot.append(t);
  if(!isNew&&mon.check.kind==='smb'&&orig?.mounted){foot.append(el('span','wf-help','Mounted now: pause and unmount it on the list before changing the connection.'));}
 }
 $('wfPClose').onclick=()=>{sel=null;closePanel();render();};
@@ -670,11 +677,9 @@ $('wfSave').onclick=save;
 $('wfActive').onchange=()=>{mon.enabled=$('wfActive').checked;touch();};
 $('wfName').oninput=()=>{mon.name=$('wfName').value;$('wfName').classList.remove('bad');const a=document.querySelector('#wfPBody details input');if(a)a.placeholder=autoId();touch();};
 $('wfGroup').oninput=()=>{mon.group=$('wfGroup').value;touch();};
-$('wfRunBtn').onclick=ev=>{ev.stopPropagation();$('wfRunMenu').hidden=!$('wfRunMenu').hidden;};
-document.addEventListener('click',()=>{$('wfRunMenu').hidden=true;});
-for(const b of $('wfRunMenu').querySelectorAll('button[data-test]'))b.onclick=()=>{$('wfRunMenu').hidden=true;testFlow(b.dataset.test);};
+$('wfRunBtn').onclick=()=>testFlow();
 // Testing runs the editor's workflow as it is now (saved or not) once and shows every step.
-let tests=[];
+let tests=[]; // runs started from the editor (kept until it closes)
 // What each kind of step does in a test, in plain words; "real" ones affect something.
 const DOES={notify:['Shows a notification in the bell',1],webhook:['Sends a message',1],http:['Calls an address',1],email:['Sends an email',1],command:['Runs a command on the server',1],
  start:['Starts',1],stop:['Stops',1],restart:['Restarts',1],check:['Checks once',0],wait:['Skipped in a test',0],if:['Decides which way to go',0],limit:['Goes on as allowed; the limit is not used up',0],repeat:['Runs once',0],guard:['Left as they are by a test (for real: kept stopped while it is down)',0]};
@@ -692,35 +697,33 @@ function planList(from,port,seen,branch){
   for(const o of outs){const sub=planList(n.id,o,seen,branch);if(sub.children.length){const p=el('div','',(PORT_LABEL[o]||o)+':');p.style.marginTop='2px';li.append(p,sub);}}
   ol.append(li);}
  return ol;}
-function confirmTest(how){
+function drawPlan(how){
+ const name=mon.name.trim()||'this monitor',plan=$('wfTestPlan');plan.replaceChildren();
+ $('wfTestLead').textContent=how==='auto'?'Valkyrie checks '+checkSummary(mon.check)+' once, right now, then runs the nodes connected to the result:'
+  :'Valkyrie runs these nodes now, as if '+name+(how==='down'?' had just gone down':' had just come back up')+'. The check is not run.';
+ for(const b of how==='auto'?['up','down']:[how]){
+  if(how==='auto')plan.append(el('h4',b,b==='up'?'If the check passes':'If the check fails'));
+  const ol=planList('trigger',b,new Set(),b);plan.append(ol.children.length?ol:el('p','none','Nothing is connected to '+PORT_LABEL[b]+'.'));}
+ $('wfTestNote').textContent='Nodes marked “really happens” are not simulated. Waits are skipped and limits are not used up, so it finishes within seconds. The workflow does not need to be saved; the result appears on the canvas and in Run history.';}
+// Asks what to run and shows exactly what will happen; resolves to auto/down/up or ''.
+function confirmTest(){
  return new Promise(res=>{
-  const name=mon.name.trim()||'this monitor',plan=$('wfTestPlan');plan.replaceChildren();
-  $('wfTestTitle').textContent={auto:'Test the whole workflow',down:'Test what happens on failure',up:'Test what happens on success'}[how];
-  $('wfTestLead').textContent=how==='auto'?'Valkyrie checks '+checkSummary(mon.check)+' once, right now. Depending on the result, it then runs the steps below. Steps marked “really happens” are not simulated.'
-   :'Valkyrie runs the steps below now, as if '+name+(how==='down'?' had just gone down.':' had just come back up.')+' The check itself is not run. Steps marked “really happens” are not simulated.';
-  for(const b of how==='auto'?['up','down']:[how]){
-   if(how==='auto')plan.append(el('h4',b,b==='up'?'If the check passes':'If the check fails'));
-   const ol=planList('trigger',b,new Set(),b);plan.append(ol.children.length?ol:el('p','none','Nothing is connected to '+PORT_LABEL[b]+', so nothing else happens.'));}
-  $('wfTestNote').textContent='Waits are skipped and limits are not used up, so the test finishes within seconds (at most 2 minutes). The result is shown on the canvas and under Runs; it is not saved in the history.';
+  const radios=[...document.querySelectorAll('input[name=wfHow]')];radios.forEach(r=>{r.onchange=()=>drawPlan(r.value);});
+  drawPlan(radios.find(r=>r.checked).value);
   const d=$('wfTest');d.showModal();$('wfTestGo').focus();
   const done=v=>{d.close();$('wfTestForm').onsubmit=null;$('wfTestCancel').onclick=null;d.oncancel=null;res(v);};
-  $('wfTestForm').onsubmit=ev=>{ev.preventDefault();done(true);};$('wfTestCancel').onclick=()=>done(false);d.oncancel=()=>done(false);});}
-async function testFlow(how){
- const what={auto:'the whole workflow',down:'the failure steps',up:'the success steps'}[how];
- if(!await confirmTest(how))return;
+  $('wfTestForm').onsubmit=ev=>{ev.preventDefault();done(radios.find(r=>r.checked).value);};$('wfTestCancel').onclick=()=>done('');d.oncancel=()=>done('');});}
+async function testFlow(){
+ const how=await confirmTest();if(!how)return;
+ const what={auto:'the workflow',down:'the On failure nodes',up:'the On success nodes'}[how];
  const body=monitorBody();if(!isNew&&orig)body.id=orig.id; // the saved passwords and addresses are used when left blank
- $('wfRunBtn').disabled=true;msg('Testing '+what+'…','');
+ $('wfRunBtn').disabled=true;msg('Running '+what+'…','');
  try{const r=await withPw(p=>api('watchdog/test',{monitor:body,flow:how,password:p}));if(!r)return;
   const run={...r.run,id:'t'+Date.now(),test:true};tests=[run,...tests].slice(0,10);overlay=run;showRuns(true);
   const failed=(run.steps||[]).filter(s=>!s.ok).length;
-  msg(run.status==='cancelled'?'The test was stopped: it took too long.':failed?failed+' step'+(failed>1?'s':'')+' failed — see the red marks.':'Test finished: '+((run.steps||[]).length-1)+' step'+((run.steps||[]).length===2?'':'s')+' ran.',failed||run.status==='cancelled'?'bad':'good');}
+  const ran=(run.steps||[]).length;msg(run.status==='cancelled'?'The run was stopped: it took too long.':failed?failed+' node'+(failed>1?'s':'')+' failed — see the red marks.':'Run finished: '+ran+' node'+(ran===1?'':'s')+' ran.',failed||run.status==='cancelled'?'bad':'good');}
  catch(e){msg(e.message,'bad');}finally{$('wfRunBtn').disabled=false;}
 }
-for(const b of $('wfRunMenu').querySelectorAll('button[data-branch]'))b.onclick=async()=>{$('wfRunMenu').hidden=true;
- if(isNew||dirty){msg('Save first to run it in the background — or use “Test”, which works before saving.','bad');return;}
- const label=b.dataset.branch==='down'?'failure':'success';
- if(!confirm('Run the '+label+' branch now? Its steps really happen (messages, restarts, stops…).'))return;
- try{const r=await withPw(p=>api('watchdog/run',{id:mon.id,branch:b.dataset.branch,password:p}));if(!r)return;msg('Running the '+label+' branch…','good');showRuns(true);setTimeout(()=>loadRuns(true),1500);}catch(e){msg(e.message,'bad');}};
 // ---------------------------------------------------------------- runs ---
 let runs=[];
 async function loadRuns(pickFirst){
@@ -729,10 +732,10 @@ async function loadRuns(pickFirst){
 }
 function drawRuns(pickFirst){
  const list=$('wfRList');list.replaceChildren();const all=[...tests,...runs];
- if(!all.length){list.append(el('div','wf-help',isNew?'Nothing yet. Use “Test” to try the workflow before saving.':'No runs yet. A branch runs when the monitor goes down or comes back up, or with “Test”.'));return;}
+ if(!all.length){list.append(el('div','wf-help','No runs yet. The workflow runs when the check result changes (down, or back up), or when you click “Run workflow”.'));return;}
  if(pickFirst&&runs[0])overlay=runs[0];
  for(const r of all){const b=el('button','wf-run'+(overlay&&overlay.id===r.id?' on':''));b.type='button';const left=el('span');left.append(el('span','wf-pill '+r.branch,r.branch==='down'?'On failure':'On success'));
-  const mid=el('span','',when(r.started)+(r.test?'':r.manual?' · run by hand':''));if(r.test)mid.prepend(el('span','wf-pill test','Test'),' ');mid.append(el('small','',' · '+r.steps?.length+' step'+(r.steps?.length===1?'':'s')+(r.ended?'':' · running')));
+  const mid=el('span','',when(r.started)+(r.test?'':r.manual?' · started by hand':' · automatic'));if(r.test)mid.prepend(el('span','wf-pill test','From the editor'),' ');mid.append(el('small','',' · '+r.steps?.length+' node'+(r.steps?.length===1?'':'s')+(r.ended?'':' · running')));
   b.append(left,mid,el('span','wf-pill '+r.status,r.status));b.onclick=()=>{overlay=overlay&&overlay.id===r.id?null:r;drawRuns();render();};list.append(b);
   if(overlay&&overlay.id===r.id){const st=el('div','wf-steps');for(const s of r.steps||[]){const row=el('div');const n=nodeById(s.node);const name=n?title(n):s.type,text=/^[^:]{1,30}: /.test(s.text)?s.text:name+': '+s.text;const amber=s.type==='check'&&s.port==='failed';row.append(el('b',amber?'wd-pending':s.ok?'wd-up':'wd-down',amber||!s.ok?'✗':'✓'),el('span','',text));st.append(row);}list.append(st);}}
  render();

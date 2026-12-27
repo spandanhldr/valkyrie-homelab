@@ -137,7 +137,7 @@ class WatchdogBrowserTests(unittest.TestCase):
 
                 # Test a step: asks for the password once.
                 notes.first.click()
-                page.locator('#wfPFoot button', has_text='Test this step').click()
+                page.locator('#wfPFoot button', has_text='Run current node').click()
                 page.locator('#wfPw[open]').wait_for()
                 page.locator('#wfPwInput').fill('admin')
                 page.locator('#wfPwForm button.primary').click()
@@ -185,29 +185,27 @@ class WatchdogBrowserTests(unittest.TestCase):
                 page.locator('.wf-badge.bad').wait_for()
                 page.get_by_text('no such container', exact=False).first.wait_for()
                 page.locator('#wfRunsClose').click()
-                # Run now, after a confirmation.
-                page.locator('#wfRunBtn').click()
-                page.locator('#wfRunMenu button[data-branch=down]').click()
-                page.get_by_text('Running the failure branch', exact=False).wait_for()
-                self.assertEqual(sent()[-1]['body'], {'id': 'nextcloud-web', 'branch': 'down', 'password': 'admin'})
-                self.assertTrue(any('failure branch' in d for d in dialogs))
                 # Test the whole workflow, also with unsaved changes: the editor's workflow is sent as it is.
                 page.locator('#wfName').fill('Nextcloud web (edited)')
+                self.assertEqual(page.locator('.wf-top .wf-btn', has_text='Run').all_inner_texts(), ['Run history', '▶ Run workflow'])
                 page.locator('#wfRunBtn').click()
-                page.locator('#wfRunMenu button[data-test=auto]').click()
                 # A plain explanation first: what is checked, and each step that would really happen per result.
                 page.locator('#wfTest[open]').wait_for()
                 plan = page.locator('#wfTest').inner_text()
-                for text in ('Test the whole workflow', 'checks GET https://cloud.local/status.php once', 'If the check passes',
+                for text in ('Run workflow', 'checks GET https://cloud.local/status.php once', 'If the check passes',
                              'Nothing is connected to On success', 'If the check fails', 'Restarts nextcloud', 'really happens',
                              'jellyfin: left as they are by a test', 'Waits are skipped'):
                     self.assertIn(text.lower(), plan.lower())
                 page.locator('#wfTestCancel').click()  # cancelling sends nothing
                 self.assertNotIn('flow', sent()[-1]['body'])
+                # Choosing only the On success nodes changes the explanation.
                 page.locator('#wfRunBtn').click()
-                page.locator('#wfRunMenu button[data-test=auto]').click()
+                page.locator('#wfTest label', has_text='On success only').click()
+                self.assertIn('as if', page.locator('#wfTestLead').inner_text())
+                self.assertIn('Nothing is connected to On success', page.locator('#wfTestPlan').inner_text())
+                page.locator('#wfTest label', has_text='Check first').click()
                 page.locator('#wfTestGo').click()
-                page.get_by_text('1 step failed', exact=False).wait_for()
+                page.get_by_text('1 node failed', exact=False).wait_for()
                 body = sent()[-1]['body']
                 self.assertEqual((body['flow'], body['monitor']['id'], body['monitor']['name']), ('auto', 'nextcloud-web', 'Nextcloud web (edited)'))
                 self.assertFalse(page.locator('#wfRuns').is_hidden())
@@ -215,10 +213,6 @@ class WatchdogBrowserTests(unittest.TestCase):
                 page.locator('.wf-badge.bad').first.wait_for()  # the failed step is marked on the canvas
                 page.get_by_text('Test step failed here', exact=False).first.wait_for()
                 page.locator('#wfRunsClose').click()
-                # Running the saved workflow in the background still asks to save first.
-                page.locator('#wfRunBtn').click()
-                page.locator('#wfRunMenu button[data-branch=up]').click()
-                page.get_by_text('or use “Test”', exact=False).wait_for()
 
                 # Same name again and a name without Latin letters: unique IDs are made up.
                 page.locator('#wfBack').click()
@@ -303,7 +297,7 @@ class WatchdogBrowserTests(unittest.TestCase):
                 page.locator('#wfPBody .wf-type', has_text='Ping').click()
                 page.locator('#wfPBody input').nth(1).fill('192.168.1.1')
                 self.assertNotIn('Mount it', page.locator('#wfPBody').inner_text())
-                page.locator('#wfPFoot button', has_text='Test this step').click()
+                page.locator('#wfPFoot button', has_text='Run current node').click()
                 page.locator('#wfPwInput').fill('admin')
                 page.locator('#wfPwForm button.primary').click()
                 page.locator('#wfPBody .wf-res.ok').wait_for()
@@ -326,7 +320,12 @@ class WatchdogBrowserTests(unittest.TestCase):
                 page.locator('#wfPCollapse').click()
                 self.assertLess(page.locator('#wfPalette').bounding_box()['width'], 80)
                 self.assertTrue(page.locator('#wfPSearch').is_hidden())
-                self.assertEqual(page.locator('#wfPCollapse').get_attribute('aria-label'), 'Expand the step list')
+                # The arrow sits on the list's edge, half-way down.
+                page.wait_for_timeout(300)  # it slides along
+                arrow, pal = page.locator('#wfPCollapse').bounding_box(), page.locator('#wfPalette').bounding_box()
+                self.assertLess(abs(arrow['x'] + arrow['width'] / 2 - (pal['x'] + pal['width'])), 4, (arrow, pal))
+                self.assertLess(abs(arrow['y'] + arrow['height'] / 2 - (pal['y'] + pal['height'] / 2)), 4)
+                self.assertEqual(page.locator('#wfPCollapse').get_attribute('aria-label'), 'Expand the node list')
                 before = page.locator('.wf-node').count()
                 page.locator('#wfPList .wf-pitem[data-type=wait]').click()
                 self.assertEqual(page.locator('.wf-node').count(), before + 1)
