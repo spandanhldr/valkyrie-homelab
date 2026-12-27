@@ -1,1 +1,5 @@
 * text=auto eol=lf
+# Pictures and the film are for GitHub's pages: leave them out of the download that get.sh
+# fetches on every install and update.
+docs/images export-ignore
+.github/video export-ignore

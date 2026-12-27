@@ -1,0 +1,141 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Valkyrie film</title>
+<!-- The picture of the Valkyrie video, 1920x1080. Every movement is one Web Animation on a 34 s
+     clock (kf below), so render.py can show any moment exactly. 120 BPM: a beat is 0.5 s, a bar 2 s. -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#070c14;overflow:hidden}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:Inter,system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#070c14 0%,#0b1624 55%,#10233a 100%)}
+#stage>*{position:absolute}
+.dots{inset:-60px;background:radial-gradient(circle,#8fb4d626 1.6px,transparent 2px) 0 0/44px 44px}
+.glow{border-radius:50%;width:1500px;height:1500px}
+.g1{left:-560px;top:-480px;background:radial-gradient(circle,#73c8fa45,transparent 62%)}.g2{right:-560px;bottom:-700px;background:radial-gradient(circle,#b58cff38,transparent 62%)}
+.scene{inset:0;opacity:0}.scene>*{position:absolute}
+.big{left:0;right:0;text-align:center;font-weight:800;letter-spacing:-.045em;line-height:1.02}
+.cap{left:0;right:0;top:74px;text-align:center;font-size:84px;font-weight:800;letter-spacing:-.04em;line-height:1.05;text-shadow:0 6px 40px #070c14}
+.cap i{font-style:normal;color:#7fd0ff}
+.win{width:1440px;height:900px;transform-origin:0 0;border-radius:16px;overflow:hidden;background:#0a111b;box-shadow:0 0 0 1.5px #3a5674,0 50px 120px #000c,0 0 90px #73c8fa22}
+.win>*{position:absolute}.win>img.full{inset:0;width:1440px;height:900px}
+.persp{inset:0;perspective:2200px}.persp>*{position:absolute}
+.mark{width:300px;height:300px}
+.term{left:130px;top:430px;width:1660px;height:250px;border-radius:20px;background:#0a121d;box-shadow:0 0 0 1.5px #3a5674,0 50px 120px #000a,0 0 100px #69d3a026;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
+.term .bar{position:absolute;left:0;right:0;top:0;height:54px;background:#121e2d;border-radius:20px 20px 0 0}.term .bar b{position:absolute;top:19px;width:16px;height:16px;border-radius:50%}
+.term .line{position:absolute;left:44px;top:122px;font-size:26px;white-space:pre;color:#e7edf7;overflow:hidden}
+.term .cur{position:absolute;top:118px;width:14px;height:36px;background:#69d3a0}
+svg.ln{fill:none;stroke:#8fd6ff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+</style></head><body><div id="stage"><div class="glow g1" id="g1"></div><div class="glow g2" id="g2"></div><div class="dots" id="dots"></div></div>
+<script>
+const END=34,stage=document.getElementById('stage'),A=new URLSearchParams(location.search).get('assets')||'assets';
+const OUT='cubic-bezier(.16,1,.3,1)',IN='cubic-bezier(.7,0,.84,0)',IO='cubic-bezier(.65,0,.35,1)',BACK='cubic-bezier(.34,1.5,.5,1)';
+// kf(element,[[seconds,{css},easing to the next key],...]): held before the first and after the last key.
+function kf(e,keys){let had={};keys=keys.map(([t,p,ease])=>[t,had={...had,...p},ease]); // a value not repeated in a key stays as it was
+ const f=keys.map(([t,p,ease])=>({...p,offset:Math.min(1,Math.max(0,t/END)),easing:ease||'linear'}));
+ if(f[0].offset>0)f.unshift({...keys[0][1],offset:0});if(f[f.length-1].offset<1)f.push({...keys[keys.length-1][1],offset:1});
+ const a=e.animate(f,{duration:END*1000,fill:'both'});a.pause();return a;}
+window.seek=t=>document.getAnimations().forEach(a=>{a.currentTime=Math.min(t*1000,END*1000-0.01);});
+const el=(p,cls,html,css)=>{const e=document.createElement('div');e.className=cls||'';if(html)e.innerHTML=html;if(css)e.style.cssText=css;p.append(e);return e;};
+const img=(p,name,css,cls)=>{const i=new Image();i.src=A+'/'+name+'.png';i.className=cls||'';i.style.cssText=css||'';p.append(i);return i;};
+const scene=(a,b)=>{const s=el(stage,'scene');const e=0.0001;kf(s,[[Math.max(0,a-e),{opacity:a?0:1}],[a,{opacity:1}],[b-e,{opacity:1}],[b,{opacity:b>=END?1:0}]]);return s;};
+// a caption rises in, and leaves upwards
+const rise=(e,a,b,d=0.45)=>kf(e,[[a,{opacity:0,transform:'translateY(46px)'},OUT],[a+d,{opacity:1,transform:'none'}],[b-0.22,{opacity:1,transform:'none'},IN],[b,{opacity:0,transform:'translateY(-34px)'}]]);
+
+// ---- background: slow drift, and a pulse on every beat
+{const k=[];for(let t=0;t<END;t+=0.5){const on=(t>=4&&t<24)||(t>=26&&t<=30);k.push([t,{transform:`scale(${on?1.10:1.02}) translate(${Math.sin(t/3)*60}px,${Math.cos(t/4)*40}px)`,opacity:on?1:.7},OUT]);}kf(document.getElementById('g1'),k);}
+kf(document.getElementById('g2'),[[0,{transform:'translate(0,0)'}],[END,{transform:'translate(-260px,-160px)'}]]);
+kf(document.getElementById('dots'),[[0,{transform:'translate(0,0)'}],[END,{transform:'translate(-44px,-44px)'}]]);
+
+const MARK='<svg class="mark" viewBox="0 0 148 148"><defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6e1ff"/><stop offset="1" stop-color="#4aa8e8"/></linearGradient></defs><rect x="1" y="1" width="146" height="146" rx="34" fill="#131d2a" stroke="#3a5b7c" stroke-width="2"/><path d="M23 28h28l23 65 23-65h28l-37 98h-28Z" fill="url(#m)"/></svg>';
+
+// ---- 0-4 s: three things you will not need, on the beats
+{const s=scene(0,4);[['No config files.',0.0,1],['No port numbers.',1,2],['No code.',2,3]].forEach(([t,a,b])=>{const [n,...r]=t.split(' ');
+  const e=el(s,'big',`<span style="color:#ff8f7a">${n}</span> ${r.join(' ')}`,'top:440px;font-size:180px');
+  kf(e,[[a-0.0001,{opacity:0,transform:'scale(1.25)'}],[a,{opacity:0,transform:'scale(1.25)'},OUT],[a+0.28,{opacity:1,transform:'scale(1)'}],[b-0.14,{opacity:1,transform:'scale(.975)'},IN],[b,{opacity:0,transform:'scale(.9)'}]]);});
+ const e=el(s,'big','Just <span style="color:#7fd0ff">your server.</span>','top:430px;font-size:200px');
+ kf(e,[[3,{opacity:0,transform:'translateY(60px)'},OUT],[3.35,{opacity:1,transform:'none'}],[3.7,{opacity:1,transform:'scale(1.03)'},IN],[4,{opacity:0,transform:'scale(2.4)'}]]);}
+
+// ---- 4-8 s: the name
+{const s=scene(4,8);const ring=el(s,'','','left:960px;top:410px;width:20px;height:20px;margin:-10px;border-radius:50%;box-shadow:0 0 0 2px #7fd0ff');
+ kf(ring,[[4,{transform:'scale(4)',opacity:.9},OUT],[5.1,{transform:'scale(120)',opacity:0}]]);
+ const flash=el(s,'','','inset:0;background:#cfeeff');kf(flash,[[4,{opacity:.55},OUT],[4.35,{opacity:0}]]);
+ const all=el(s,'','','inset:0');kf(all,[[4,{transform:'scale(1)',opacity:1}],[7.7,{transform:'scale(1.05)'},IN],[8,{transform:'scale(1.35)',opacity:0}]]);
+ const m=el(all,'',MARK,'position:absolute;left:810px;top:170px;filter:drop-shadow(0 0 60px #4aa8e888)');kf(m,[[4,{transform:'scale(.2) rotate(-14deg)',opacity:0},BACK],[4.5,{transform:'none',opacity:1}]]);
+ const n=el(all,'big','Valkyrie','position:absolute;top:500px;font-size:230px;background:linear-gradient(90deg,#fff,#a9deff);-webkit-background-clip:text;color:transparent;padding-bottom:40px');
+ kf(n,[[4.12,{opacity:0,transform:'translateY(90px)',letterSpacing:'.06em'},OUT],[4.85,{opacity:1,transform:'none',letterSpacing:'-.045em'}]]);
+ const t=el(all,'big','Your home server, in one beautiful dashboard.','position:absolute;top:800px;font-size:58px;font-weight:600;letter-spacing:-.02em;color:#b7d5ee');
+ kf(t,[[5.5,{opacity:0,transform:'translateY(40px)'},OUT],[6.05,{opacity:1,transform:'none'}]]);}
+
+// ---- 8-16 s: the dashboard builds itself, then the camera goes to the apps
+let boxes;
+function dashboard(){const s=scene(8,16),p=el(s,'persp'),w=el(p,'win'),b=boxes.dashboard;
+ const at=(x,y,k,rx=0,ry=0)=>`translate3d(${x}px,${y}px,0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${k})`;
+ kf(w,[[8,{transform:at(230,760,1.0,34,0),opacity:0},OUT],[8.9,{transform:at(231,262,1.012,9,0),opacity:1}],[11.7,{transform:at(216,232,1.034,4,0)},IO],[12.5,{transform:at(-315,-110,1.52)}],[15.7,{transform:at(-338,-135,1.55)},IN],[16,{transform:at(-900,-420,2.3),opacity:0}]]);
+ img(w,'dash-base','','full');
+ b.forEach((r,i)=>{const e=img(w,'dash'+i,`left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`);
+  const app=r.y>300&&r.y<560&&r.height<140; // the app cards: kept for the close-up, one per beat
+  if(!app){const n=i<4?i:4+(i-10);const t=8.5+n*0.25;kf(e,[[t,{opacity:0,transform:'translateY(70px) scale(.86)'},BACK],[t+0.42,{opacity:1,transform:'none'}]]);}
+  else{const n=i-4,t=12.5+n*0.5;kf(e,[[t-0.02,{opacity:0,transform:'translateY(-90px) scale(1.25)',filter:'brightness(2)'},OUT],[t+0.34,{opacity:1,transform:'none',filter:'brightness(1.35)'}],[t+0.8,{opacity:1,transform:'none',filter:'brightness(1)'}]]);}});
+ const sh=el(s,'','','left:0;right:0;top:0;height:330px;background:linear-gradient(#08101bfa 58%,#08101b00)');kf(sh,[[8,{opacity:.0}],[11.8,{opacity:0}],[12.4,{opacity:1}]]);
+ rise(el(s,'cap','Everything, <i>at a glance.</i>'),8.3,12);rise(el(s,'cap','Start an app. <i>It shows up.</i>'),12.2,16);}
+
+// ---- 16-20 s: the workflow draws itself
+function editor(){const s=scene(16,20),p=el(s,'persp'),w=el(p,'win'),b=boxes.editor,at=(x,y,k,rx=0,ry=0)=>`translate3d(${x}px,${y}px,0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${k})`;
+ kf(w,[[16,{transform:at(420,300,1.02,8,-20),opacity:0},OUT],[16.7,{transform:at(150,-240,1.72,2,-3),opacity:1},IO],[18.7,{transform:at(-700,-225,1.72,2,3)},IO],[19.25,{transform:at(20,40,1.31)}],[19.75,{transform:at(5,32,1.33)},IN],[20,{transform:at(-900,20,1.4),opacity:0}]]);
+ img(w,'editor-base','','full');
+ const T=[16.25,16.75,17.0,17.5,18.0,18.25,18.75],NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 1440 900');svg.style.cssText='inset:0;width:1440px;height:900px';w.append(svg);
+ const near=(x,y)=>b.map((r,i)=>[Math.hypot(r.x-x,r.y+r.height/2-y),i]).sort((a,c)=>a[0]-c[0])[0][1];
+ boxes.wires.forEach(q=>{const g=document.createElementNS(NS,'g');g.setAttribute('transform',`matrix(${q.m.join(',')})`);const l=document.createElementNS(NS,'path');l.setAttribute('d',q.d);l.setAttribute('fill','none');l.setAttribute('stroke',q.stroke);l.setAttribute('stroke-width','3');g.append(l);svg.append(g);
+  const L=l.getTotalLength(),e=l.getPointAtLength(L),i=near(e.x*q.m[0]+q.m[4],e.y*q.m[3]+q.m[5]);l.style.strokeDasharray=L+' '+L;kf(l,[[T[i]-0.2,{strokeDashoffset:L,opacity:0}],[T[i]-0.19,{strokeDashoffset:L,opacity:1},IO],[T[i]+0.12,{strokeDashoffset:0,opacity:1}]]);
+  const c=document.createElementNS(NS,'circle');c.setAttribute('r','8');c.setAttribute('fill','#fff');c.style.offsetPath=`path("${q.d}")`;c.style.filter='drop-shadow(0 0 10px '+q.stroke+')';g.append(c); // a run travelling along the wires
+  const o=19.0+[0,0,.18,.36,.36,.54][boxes.wires.indexOf(q)];kf(c,[[o-0.01,{offsetDistance:'0%',opacity:0}],[o,{offsetDistance:'0%',opacity:1},IO],[o+0.26,{offsetDistance:'100%',opacity:1}],[o+0.3,{offsetDistance:'100%',opacity:0}]]);});
+ b.forEach((r,i)=>{const e=img(w,'node'+i,`left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px;border-radius:11px`);kf(e,[[T[i],{opacity:0,transform:'scale(.4)',filter:'brightness(2)'},BACK],[T[i]+0.34,{opacity:1,transform:'none',filter:'brightness(1)'}]]);});
+  // the connection dots, on top of the nodes they belong to
+ const top=svg.cloneNode(false);w.append(top);const dot=(x,y,i,c)=>{const o=document.createElementNS(NS,'circle');o.setAttribute('cx',x);o.setAttribute('cy',y);o.setAttribute('r','6');o.setAttribute('fill','#0c1622');o.setAttribute('stroke',c);o.setAttribute('stroke-width','2.2');top.append(o);kf(o,[[T[i]+0.12,{opacity:0}],[T[i]+0.3,{opacity:1}]]);};
+ const from=new Set();boxes.wires.forEach(q=>{const [x1,y1,,,,,x2,y2]=q.d.match(/-?[\d.]+/g).map(Number),X=x=>x*q.m[0]+q.m[4],Y=y=>y*q.m[3]+q.m[5];
+  const i=b.findIndex(r=>Math.abs(r.x+r.width-X(x1))<14&&Y(y1)>r.y-4&&Y(y1)<r.y+r.height+4),j=near(X(x2),Y(y2));from.add(i);if(i>=0)dot(X(x1),Y(y1),i,q.stroke);dot(X(x2),Y(y2),j,'#7f95ad');});
+ b.forEach((r,i)=>{if(!from.has(i))dot(r.x+r.width,r.y+r.height/2,i,'#7f95ad');});
+ const sh=el(s,'','','left:0;right:0;top:0;height:420px;background:linear-gradient(#08101bff 52%,#08101b00)');
+ rise(el(s,'cap','Something breaks? <i>Valkyrie reacts.</i>'),16.15,20);}
+
+// ---- 20-24 s: four quick looks, one a second
+function looks(){[['Virtual machines','Windows and Linux together','virtual-machines','#b58cff'],['Disks','Format, mount and move','disks','#73c8fa'],['File sharing','For every device at home','shares','#69d3a0'],['Watchdog','Always looking after it all','watchdog','#f4c775']].forEach(([t,d,f,c],i)=>{
+  const a=20+i,s=scene(a,a+1),p=el(s,'persp'),w=el(p,'win'),left=i%2===0,X=left?770:-300,sg=left?1:-1;
+  kf(w,[[a,{transform:`translate3d(${X+sg*620}px,120px,0) rotateY(${-sg*34}deg) scale(1)`},OUT],[a+0.42,{transform:`translate3d(${X}px,96px,0) rotateY(${-sg*15}deg) scale(1.02)`}],[a+1,{transform:`translate3d(${X-sg*26}px,90px,0) rotateY(${-sg*12}deg) scale(1.03)`}]]);
+  img(w,f,'','full');
+  el(s,'','',`inset:0;background:linear-gradient(${left?90:270}deg,#08101b 22%,#08101bcc 38%,#08101b00 62%)`);
+  const e=el(s,'',`<div style="font-size:${t.length>12?104:132}px;font-weight:800;letter-spacing:-.045em;line-height:1">${t.replace(' ','<br>')}</div><div style="margin-top:34px;width:120px;height:10px;border-radius:5px;background:${c}"></div><div style="margin-top:30px;font-size:42px;font-weight:500;color:#b7d5ee;letter-spacing:-.015em;line-height:1.25;width:560px${left?'':';margin-left:auto'}">${d}</div>`,`${left?'left:120px':'right:120px;text-align:right'};top:350px;width:760px`);
+  if(!left)e.children[1].style.marginLeft='auto';
+  kf(e,[[a,{opacity:0,transform:`translateX(${-sg*120}px)`},OUT],[a+0.36,{opacity:1,transform:'none'}]]);});}
+
+// ---- 24-26 s: the music breathes
+{const s=scene(24,26);[['Runs from <span style="color:#7fd0ff">RAM.</span>','<rect x="20" y="70" width="280" height="110" rx="14"/><path d="M55 70V40M100 70V40M145 70V40M190 70V40M235 70V40M280 70V40M55 210v-30M100 210v-30M145 210v-30M190 210v-30M235 210v-30M280 210v-30"/><path d="M60 125h60M150 125h110"/>',24],['Boots from a <span style="color:#7fd0ff">USB stick.</span>','<rect x="20" y="75" width="190" height="100" rx="16"/><path d="M210 92h76v66h-76"/><path d="M250 112v6M250 132v6"/><circle cx="60" cy="125" r="12"/>',25]].forEach(([t,g,a])=>{
+  const v=el(s,'',`<svg class="ln" width="320" height="250" viewBox="0 0 320 250">${g}</svg>`,'left:800px;top:215px'),e=el(s,'big',t,'top:560px;font-size:150px');
+  v.querySelectorAll('svg *').forEach(x=>{x.setAttribute('pathLength','1');x.style.strokeDasharray='1 1';kf(x,[[a,{strokeDashoffset:1},OUT],[a+0.6,{strokeDashoffset:0}]]);});
+  for(const x of [v,e])kf(x,[[a,{opacity:0,transform:'translateY(50px)'},OUT],[a+0.32,{opacity:1,transform:'none'}],[a+0.86,{opacity:1,transform:'none'},IN],[a+1,{opacity:0,transform:'translateY(-40px)'}]]);});}
+
+// ---- 26-28 s: a wall of everything
+function wall(){const s=scene(26,28),p=el(s,'persp'),g=el(p,'','','left:-420px;top:-330px;width:2760px;height:1740px;transform-origin:50% 50%');
+ kf(g,[[26,{transform:'rotateX(24deg) rotateZ(-9deg) scale(1.9)'},OUT],[26.7,{transform:'rotateX(20deg) rotateZ(-8deg) scale(1.02)'}],[28,{transform:'rotateX(16deg) rotateZ(-6deg) scale(.95) translateY(-60px)'}]]);
+ ['virtual-machines','dashboard','disks','watchdog','watchdog-editor','shares','shares','run-workflow','dashboard-lower'].forEach((n,i)=>{const c=i%3,r=(i/3)|0;img(g,n,`position:absolute;left:${c*920}px;top:${r*580+(c===1?-70:0)}px;width:880px;height:550px;border-radius:16px;box-shadow:0 0 0 1.5px #3a5674,0 30px 80px #000c`);});
+ el(s,'','','inset:0;background:radial-gradient(ellipse at 50% 50%,#070c14e8 18%,#070c1499 48%,#070c1420 80%)');
+ const f=el(s,'','','inset:0;background:#cfeeff');kf(f,[[26,{opacity:.45},OUT],[26.3,{opacity:0}]]);
+ const e=el(s,'big','Your whole server.<br><span style="color:#7fd0ff">One page.</span>','top:360px;font-size:170px');kf(e,[[26.02,{opacity:0,transform:'scale(.8)'},OUT],[26.5,{opacity:1,transform:'none'}],[27.75,{opacity:1,transform:'scale(1.03)'},IN],[28,{opacity:0,transform:'scale(1.2)'}]]);}
+
+// ---- 28-30 s: one command
+{const s=scene(28,30);rise(el(s,'cap','Install it with <i>one command.</i>','top:220px;font-size:110px'),28,30.3,0.35);
+ const w=el(s,'term','<div class="bar"><b style="left:24px;background:#ff8f7a"></b><b style="left:52px;background:#f4c775"></b><b style="left:80px;background:#69d3a0"></b></div>'),
+ cmd='wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh';
+ const l=el(w,'line');l.innerHTML='<span style="color:#69d3a0">$ </span>'+cmd;const c=el(w,'cur');const W=l.getBoundingClientRect().width,n=cmd.length+2;
+ kf(w,[[28,{opacity:0,transform:'translateY(80px) scale(.94)'},OUT],[28.4,{opacity:1,transform:'none'}],[30,{opacity:1,transform:'scale(1.02)'}]]);
+ const k1=[],k2=[];for(let i=2;i<=n;i++){const t=28.25+(i-2)/(n-2)*1.05;k1.push([t,{clipPath:`inset(0 ${100-i/n*100}% 0 0)`},'steps(1,end)']);k2.push([t,{left:44+W*i/n+4+'px'},'steps(1,end)']);}kf(l,k1);kf(c,k2);}
+
+// ---- 30-34 s: the end card
+{const s=scene(30,END);const f=el(s,'','','inset:0;background:#cfeeff');kf(f,[[30,{opacity:.5},OUT],[30.4,{opacity:0}]]);
+ const ring=el(s,'','','left:960px;top:380px;width:20px;height:20px;margin:-10px;border-radius:50%;box-shadow:0 0 0 2px #7fd0ff');kf(ring,[[30,{transform:'scale(4)',opacity:.9},OUT],[31.4,{transform:'scale(130)',opacity:0}]]);
+ const all=el(s,'','','inset:0');kf(all,[[30,{transform:'scale(1.05)'},OUT],[33.9,{transform:'scale(1)'}]]);
+ const m=el(all,'',MARK,'position:absolute;left:830px;top:150px;filter:drop-shadow(0 0 60px #4aa8e888)');m.firstChild.style.cssText='width:260px;height:260px';kf(m,[[30,{opacity:0,transform:'scale(.5)'},BACK],[30.4,{opacity:1,transform:'none'}]]);
+ const n=el(all,'big','Valkyrie','position:absolute;top:440px;font-size:200px;background:linear-gradient(90deg,#fff,#a9deff);-webkit-background-clip:text;color:transparent;padding-bottom:36px');kf(n,[[30.05,{opacity:0,transform:'translateY(60px)'},OUT],[30.5,{opacity:1,transform:'none'}]]);
+ const t=el(all,'big','Your home server, in one beautiful dashboard.','position:absolute;top:690px;font-size:52px;font-weight:600;letter-spacing:-.02em;color:#b7d5ee');kf(t,[[30.5,{opacity:0,transform:'translateY(30px)'},OUT],[31,{opacity:1,transform:'none'}]]);
+ const u=el(all,'big','<span style="display:inline-block;padding:22px 46px;border-radius:60px;background:#0f2236;box-shadow:0 0 0 2px #3f688f;letter-spacing:-.01em">github.com/spandanhldr/valkyrie-homelab</span>','position:absolute;top:836px;font-size:42px;font-weight:600');kf(u,[[31,{opacity:0,transform:'translateY(30px)'},OUT],[31.5,{opacity:1,transform:'none'}]]);}
+
+window.ready=(async()=>{boxes=JSON.parse(await (await fetch(A+'/boxes.json')).text());dashboard();editor();looks();wall();
+ // scenes are drawn in time order whatever order they were made in: only one is ever visible
+ await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode()));seek(0);return END;})();
+</script></body></html>

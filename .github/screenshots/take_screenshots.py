@@ -12,6 +12,7 @@ is visible anywhere on the page.
   (the password is asked for; --resolve 192.168.1.100 maps valkyrie.local to a test address)
 
 Writes docs/images/{dashboard,watchdog,watchdog-editor,run-workflow,virtual-machines}.png.
+With --film DIR it also writes the parts the video in .github/video is animated from.
 Install the current homepage on the test server first, so the pictures show the latest version.
 """
 import argparse, asyncio, copy, getpass, json, os, random, sys, tempfile, time
@@ -22,6 +23,7 @@ ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 ap.add_argument("--url", default="https://valkyrie.local")
 ap.add_argument("--user", required=True, help="an account on the TEST server")
 ap.add_argument("--resolve", default="", help="IP address to use for the host name in --url")
+ap.add_argument("--film", default="", help="also write the full-size pictures and cut-out parts for the video to this folder")
 ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "..", "docs", "images"))
 args = ap.parse_args()
 BASE, USER = args.url.rstrip("/"), args.user
@@ -129,12 +131,12 @@ def simple():
     return {'nodes':[{'id':'trigger','type':'trigger','x':80,'y':220},{'id':'n1','type':'notify','x':420,'y':60,'level':'auto'},{'id':'n2','type':'notify','x':420,'y':340,'level':'auto'}],
             'edges':[{'from':'trigger','port':'up','to':'n1'},{'from':'trigger','port':'down','to':'n2'}]}
 rich={'nodes':[{'id':'trigger','type':'trigger','x':60,'y':260},
-  {'id':'n1','type':'notify','x':360,'y':60,'level':'auto','title':'{{name}} is back'},
-  {'id':'w','type':'wait','x':360,'y':300,'seconds':120},
-  {'id':'c','type':'check','x':660,'y':300,'check':{'kind':'ping','host':'192.168.1.1','count':3,'max_loss':0},'timeout':10},
-  {'id':'r','type':'restart','x':960,'y':190,'targets':[{'kind':'container','name':'nextcloud'}]},
-  {'id':'h','type':'webhook','x':960,'y':420,'service':'ntfy','host':'ntfy.sh','has_secret':True,'title':'Network down: {{name}}'},
-  {'id':'m','type':'email','x':1260,'y':190,'smtp_host':'smtp.gmail.com','from':'valkyrie@example.com','to':'me@example.com','tls':'starttls'}],
+  {'id':'n1','type':'notify','x':430,'y':60,'level':'auto','title':'{{name}} is back'},
+  {'id':'w','type':'wait','x':430,'y':300,'seconds':120},
+  {'id':'c','type':'check','x':750,'y':300,'check':{'kind':'ping','host':'192.168.1.1','count':3,'max_loss':0},'timeout':10},
+  {'id':'r','type':'restart','x':1070,'y':190,'targets':[{'kind':'container','name':'nextcloud'}]},
+  {'id':'h','type':'webhook','x':1070,'y':420,'service':'ntfy','host':'ntfy.sh','has_secret':True,'title':'Network down: {{name}}'},
+  {'id':'m','type':'email','x':1390,'y':190,'smtp_host':'smtp.gmail.com','from':'valkyrie@example.com','to':'me@example.com','tls':'starttls'}],
  'edges':[{'from':'trigger','port':'up','to':'n1'},{'from':'trigger','port':'down','to':'w'},{'from':'w','port':'next','to':'c'},
   {'from':'c','port':'passed','to':'r'},{'from':'c','port':'failed','to':'h'},{'from':'r','port':'next','to':'m'}]}
 wd=copy.deepcopy(rec['watchdog'])
@@ -147,6 +149,49 @@ wd['monitors']=[mon('nextcloud','Nextcloud',{'kind':'http','url':'https://cloud.
  mon('backup-nas','Offsite backup NAS',{'kind':'tcp','host':'nas.example.net','port':22},'TCP nas.example.net:22','down','Port 22 does not answer',0,simple(),0.93,'Storage')]
 wd['counts']={'all':7,'down':1,'up':6,'paused':0}
 wd['events']=[]
+# More pages, only for the video.
+def part(name, path, size, fstype, mounts, used, boot=False, persisted=""):
+    return {"name": name, "path": path, "number": 1, "start": 1048576, "size": size, "fstype": fstype, "label": "", "uuid": "", "partlabel": "",
+            "mounts": mounts, "swap": False, "holders": [], "fs_size": size, "fs_used": used, "persisted": persisted, "type": "", "type_name": "Linux filesystem",
+            "attrs": "", "boot": boot, "role": ""}
+
+
+def disk(name, model, transport, size, parts, rotational=False, removable=False, protected=False, reason=""):
+    return {"name": name, "path": "/dev/" + name, "model": model, "serial": "", "transport": transport, "size": size, "sector": 512, "rotational": rotational,
+            "removable": removable, "read_only": False, "table": "gpt", "whole": None, "parts": parts, "free": [], "protected": protected, "reason": reason, "in_use": True}
+
+
+disks = {"disks": [
+    disk("nvme0n1", "NVMe SSD 1TB", "nvme", 931 * GB, [part("nvme0n1p1", "/dev/nvme0n1p1", 931 * GB, "ext4", ["/mnt/disk-nvme0n1p1"], 372 * GB, persisted="/mnt/disk-nvme0n1p1")]),
+    disk("sdb", "Hard disk 4TB", "sata", int(3.6 * 1024 * GB), [part("sdb1", "/dev/sdb1", int(3.6 * 1024 * GB), "ext4", ["/mnt/disk-sdb1"], int(1.42 * 1024 * GB), persisted="/mnt/disk-sdb1")], rotational=True),
+    disk("sda", "USB stick 16GB", "usb", int(14.5 * GB), [part("sda1", "/dev/sda1", int(14.5 * GB), "vfat", ["/media/usb"], int(2.1 * GB), boot=True)], removable=True, protected=True, reason="Boot USB")]}
+shares = {"installed": True, "running": True, "error": "", "host": "valkyrie.local", "allowed": "192.168.1.0/24", "roots": ["/mnt", "/home/admin"], "open_files": 2,
+          "shares": [{"name": "media", "path": "/mnt/disk-sdb1/media", "comment": "Movies and shows", "access": {"anna": "rw", "tv": "ro"}, "guest": False, "hidden": False},
+                     {"name": "photos", "path": "/mnt/disk-nvme0n1p1/photos", "comment": "Family photos", "access": {"anna": "rw", "sam": "rw"}, "guest": False, "hidden": False},
+                     {"name": "backups", "path": "/mnt/disk-nvme0n1p1/backups", "comment": "", "access": {"sam": "rw"}, "guest": False, "hidden": False}],
+          "users": [{"name": "anna", "shares": ["media", "photos"]}, {"name": "sam", "shares": ["photos", "backups"]}, {"name": "tv", "shares": ["media"]}],
+          "sessions": [{"user": "tv", "machine": "192.168.1.31", "protocol": "SMB3_11", "share": "media"}, {"user": "anna", "machine": "192.168.1.24", "protocol": "SMB3_11", "share": "photos"}],
+          "clients": {"media": 1, "photos": 1}}
+FILM = {"disks": disks, "shares": shares}
+
+
+async def cut_out(pg, selector, prefix, base):
+    """Each matching element as its own picture, and the page without them (base)."""
+    boxes = []
+    view = pg.viewport_size
+    for i, el in enumerate(await pg.locator(selector).all()):
+        b = await el.bounding_box()
+        if not b or b["y"] >= view["height"]:
+            continue
+        clip = {"x": b["x"], "y": b["y"], "width": b["width"], "height": min(b["height"], view["height"] - b["y"])}
+        await pg.screenshot(path=os.path.join(args.film, f"{prefix}{len(boxes)}.png"), clip=clip)
+        boxes.append(clip)
+    style = await pg.add_style_tag(content=selector + "{visibility:hidden!important}" + ",".join(s + " *" for s in selector.split(",")) + "{visibility:hidden!important}")
+    await pg.screenshot(path=os.path.join(args.film, base + ".png"))
+    await style.evaluate("e=>e.remove()")
+    return boxes
+
+
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(args=BROWSER_ARGS)
@@ -156,6 +201,8 @@ async def main():
             body={'overview':o,'notifications':notes,'vms':vmsp,'watchdog':wd}.get(u.split('?')[0])
             if u.startswith('watchdog/history'): body={'runs':[],'events':[]}
             if u.startswith('watchdog/targets'): body={'containers':[{'name':'nextcloud'},{'name':'jellyfin'}],'projects':[],'vms':[],'services':[],'nodes':[]}
+            if args.film and u.split('?')[0] in FILM: body=FILM[u.split('?')[0]]
+            if args.film and u=='migrate': body={'running':False,'history':[]}
             if body is None: return await r.continue_()
             await r.fulfill(status=200,content_type='application/json',body=json.dumps(body))
         await pg.goto(BASE + '/'); await pg.fill('#user', USER); await pg.fill('#pass', PASSWORD); await pg.press('#pass','Enter')
@@ -164,12 +211,26 @@ async def main():
         await pg.reload(); await pg.wait_for_selector('#cpuPct'); await pg.wait_for_timeout(7000)
         await pg.evaluate("()=>{const a=document.getElementById('accountName');if(a)a.textContent='admin'}")
         await guard(pg); await pg.screenshot(path=shot('dashboard'))
+        film={}
+        if args.film:
+            os.makedirs(args.film,exist_ok=True)
+            film['dashboard']=await cut_out(pg,'.res,.appcard,.wpanel','dash','dash-base')
         await pg.evaluate("()=>window.scrollTo(0,520)"); await pg.wait_for_timeout(800); await guard(pg); await pg.screenshot(path=shot('dashboard-lower'))
         await pg.goto(BASE + '/#vms'); await pg.wait_for_timeout(4000); await guard(pg); await pg.screenshot(path=shot('virtual-machines'))
         await pg.goto(BASE + '/#watchdog'); await pg.wait_for_timeout(3000); await guard(pg); await pg.screenshot(path=shot('watchdog'))
         await pg.locator('.wd-row').first.get_by_role('button', name='Edit workflow').click(); await pg.wait_for_selector('#wfEditor[open]'); await pg.wait_for_timeout(600)
         await pg.click('#wfFit'); await pg.wait_for_timeout(500); await guard(pg); await pg.screenshot(path=shot('watchdog-editor'))
+        if args.film:
+            film['wires']=await pg.evaluate("""()=>[...document.querySelectorAll('#wfWires path')].filter(p=>!p.classList.contains('hit')&&getComputedStyle(p).stroke!=='none').map(p=>{const m=p.getScreenCTM();return {d:p.getAttribute('d'),m:[m.a,m.b,m.c,m.d,m.e,m.f],stroke:getComputedStyle(p).stroke}})""")
+            film['editor']=await cut_out(pg,'.wf-node','node','editor-nowires')
+            style=await pg.add_style_tag(content='#wfWorld{visibility:hidden!important}#wfWorld *{visibility:hidden!important}')
+            await pg.screenshot(path=os.path.join(args.film,'editor-base.png')); await style.evaluate('e=>e.remove()')
         await pg.click('#wfRunBtn'); await pg.wait_for_selector('#wfTest[open]'); await pg.wait_for_timeout(400); await guard(pg); await pg.screenshot(path=shot('run-workflow'))
+        if args.film:
+            await pg.click('#wfTestCancel'); await pg.click('#wfBack')
+            for name in ('disks','shares'):
+                await pg.goto(BASE + '/#' + name); await pg.wait_for_timeout(2500); await guard(pg); await pg.screenshot(path=os.path.join(args.film,name+'.png'))
+            json.dump(film,open(os.path.join(args.film,'boxes.json'),'w'))
         await b.close()
 
 
@@ -177,6 +238,8 @@ async def main():
 asyncio.run(main())
 os.makedirs(args.out, exist_ok=True)
 for name, path in SHOTS.items():
+    if args.film:
+        Image.open(path).save(os.path.join(args.film, name + ".png"))
     if name == "dashboard-lower":
         continue
     im = Image.open(path).convert("RGB")

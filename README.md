@@ -23,6 +23,14 @@
 <br>
 
 <p align="center">
+  <a href="https://github.com/spandanhldr/valkyrie-homelab/blob/master/docs/images/valkyrie.mp4"><img src="docs/images/valkyrie-preview.webp" alt="Watch the Valkyrie film: the dashboard comes together, apps appear on their own and a Watchdog workflow reacts to a failure" width="100%"></a>
+  <br>
+  <sub>▶ <b>Watch the film</b> — 34 seconds, sound on</sub>
+</p>
+
+<br>
+
+<p align="center">
   <img src="docs/images/dashboard.png" alt="The Valkyrie dashboard: live CPU, memory, storage and network, app cards, virtual machines and containers" width="100%">
 </p>
 

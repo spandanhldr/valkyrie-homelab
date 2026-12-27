@@ -134,3 +134,6 @@ Four layers, each with only the rights it needs:
   replays example data, always shows the account as `admin` and refuses a picture in which the
   real login name is visible. Whenever a change alters a pictured page (overview, VMs, Watchdog
   list, workflow editor, Run workflow), regenerate them in the same change and look at them.
+  The film on the front page shows the same pages: render it again (`docs/15-testing.md`) when
+  one of them looks clearly different. `docs/images/banner.svg` is made by
+  `.github/video/banner.py`; never edit it by hand.

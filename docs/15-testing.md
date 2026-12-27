@@ -44,7 +44,20 @@ python .github/screenshots/take_screenshots.py --url https://valkyrie.local --us
 
 It asks for the password, signs in, and shows example data (apps, VMs, monitors) through the real dashboard, so nothing from the test server's own disks, files or accounts appears. The account always shows as **admin**, and the script stops without saving if the real login name is visible on a page. Expected: five lines `wrote …/docs/images/<name>.png`. Open the pictures before committing them. Make them again whenever a pictured page changes.
 
-## By hand on the server
+### The film and the banner on the front page
+
+The film ([valkyrie.mp4](images/valkyrie.mp4), 34 seconds) shows the same example data. Its picture is [film.html](../.github/video/film.html) and its music is made by [music.py](../.github/video/music.py): no recordings, samples or stock material. On a development computer, with ffmpeg and the Inter font installed:
+
+```sh
+pip install playwright pillow numpy scipy fonttools && python -m playwright install chromium
+python .github/screenshots/take_screenshots.py --url https://valkyrie.local --user admin --film /tmp/film
+python .github/video/render.py /tmp/film --work /tmp/film-check --still 6 11 15 19 33
+python .github/video/render.py /tmp/film
+```
+
+The first run of `render.py` only saves single moments in `/tmp/film-check` to look at; the second takes a few minutes and writes `docs/images/valkyrie.mp4` and the moving preview `valkyrie-preview.webp`. Keep the film under 10 MB, GitHub's limit for a video added in its editor.
+
+`python .github/video/banner.py` makes `docs/images/banner.svg`. Its words are drawn as shapes, so they look the same on every computer; change them in that script, not in the picture.
 
 ## By hand on the server
 
