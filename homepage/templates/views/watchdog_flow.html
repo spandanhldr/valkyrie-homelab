@@ -77,6 +77,12 @@
 .wf-steps{font-size:12px;margin:4px 0 8px 102px;display:grid;gap:3px}.wf-steps div{display:flex;gap:6px}.wf-steps b{flex:none;width:14px}
 #wfPw{width:min(400px,94vw);background:#111a26;color:#e7edf7;border:1px solid var(--line);border-radius:14px;padding:18px}#wfPw::backdrop{background:#000a}#wfPw h3{margin:0 0 8px;font-size:16px}#wfPw p{font-size:12.5px;color:var(--muted);margin:0 0 10px}#wfPw input{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 9px;color:inherit;margin-bottom:10px}
 #wfEditor [hidden],#wfPw [hidden]{display:none!important}
+#wfTest{width:min(520px,94vw);max-height:86dvh;overflow:auto;background:#111a26;color:#e7edf7;border:1px solid var(--line);border-radius:14px;padding:18px}#wfTest::backdrop{background:#000a}
+#wfTest h3{margin:0 0 8px;font-size:16px}#wfTest p{font-size:13px;color:#c5d1df;margin:0 0 10px;line-height:1.45}#wfTest .wf-tnote{font-size:12px;color:var(--muted)}
+#wfTestPlan h4{margin:12px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}#wfTestPlan h4.up{color:#69d3a0}#wfTestPlan h4.down{color:#ff8f7a}
+#wfTestPlan ol{margin:0 0 4px;padding-left:20px;font-size:13px;line-height:1.5}#wfTestPlan ol ol{margin:2px 0}#wfTestPlan li small{color:var(--muted)}
+#wfTestPlan .real{color:#f0c674;font-size:11px;border:1px solid #f0c67466;border-radius:10px;padding:0 6px;margin-left:6px;white-space:nowrap}
+#wfTestPlan .none{color:var(--muted);font-size:13px;margin:0 0 4px}
 .wf-palette:not(.open):not(.rail){display:none}
 .wf-phdr{display:flex;gap:6px;align-items:center;margin-bottom:8px}.wf-phdr input{margin:0!important;flex:1}
 #wfPCollapse{flex:0 0 auto;width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#9fb3c8}#wfPCollapse:hover{color:#fff}
@@ -128,10 +134,10 @@
   <button type="button" class="wf-btn icon" id="wfUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button><button type="button" class="wf-btn icon" id="wfRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
   <button type="button" class="wf-btn" id="wfRunsBtn">Runs</button>
   <div class="wf-menu"><button type="button" class="wf-btn" id="wfRunBtn" aria-haspopup="true">▶ Test ▾</button><div id="wfRunMenu" hidden>
-   <div class="wf-mhead">Test this workflow now — saved or not</div>
-   <button type="button" data-test="auto">Test the whole workflow<small>Check once, then follow the result</small></button>
-   <button type="button" data-test="down">Test the failure branch<small>As if it just went down</small></button>
-   <button type="button" data-test="up">Test the success branch<small>As if it just came back up</small></button>
+   <div class="wf-mhead">Try it now — no need to save first</div>
+   <button type="button" data-test="auto">Test the whole workflow<small>Check now, then run what follows the result</small></button>
+   <button type="button" data-test="down">Test what happens on failure<small>Run the On failure steps without checking</small></button>
+   <button type="button" data-test="up">Test what happens on success<small>Run the On success steps without checking</small></button>
    <div class="wf-mhead">Run the saved workflow, in the background</div>
    <button type="button" data-branch="down">Run the failure branch<small>Waits really wait; shown under Runs</small></button>
    <button type="button" data-branch="up">Run the success branch<small>Waits really wait; shown under Runs</small></button>
@@ -153,6 +159,10 @@
   <div class="wf-runs" id="wfRuns" hidden role="region" aria-label="Workflow runs"><div class="wf-rhead"><span style="flex:1">Runs <small style="color:var(--muted);font-weight:400">— the last 20; click one to see it on the canvas</small></span><button type="button" class="wf-btn small" id="wfRunsRefresh">Refresh</button><button type="button" class="wf-btn small" id="wfRunsClose">Close</button></div><div class="wf-rlist" id="wfRList"></div></div>
  </div>
 </dialog>
+<dialog id="wfTest" aria-labelledby="wfTestTitle"><form id="wfTestForm">
+ <h3 id="wfTestTitle"></h3><p id="wfTestLead"></p><div id="wfTestPlan"></div><p class="wf-tnote" id="wfTestNote"></p>
+ <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="wf-btn" id="wfTestCancel">Cancel</button><button class="wf-btn primary" id="wfTestGo">Run the test</button></div>
+</form></dialog>
 <dialog id="wfPw" aria-labelledby="wfPwTitle"><form id="wfPwForm">
  <h3 id="wfPwTitle">Administrator password</h3><p id="wfPwText">Saving, testing and running need your Valkyrie administrator password. It is kept only while this editor is open.</p>
  <input id="wfPwInput" type="password" autocomplete="current-password" required aria-label="Administrator password">
@@ -389,7 +399,7 @@ $('wfTidy').onclick=()=>{ // left to right by depth, branches top to bottom
  touch();render();fit();
 };
 document.addEventListener('keydown',ev=>{
- if(!$('wfEditor').open||$('wfPw').open)return;
+ if(!$('wfEditor').open||$('wfPw').open||$('wfTest').open)return;
  if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='s'){ev.preventDefault();save();return;}
  if(ev.key==='Escape'&&!$('wfQuick')?.hidden&&$('wfQuick')){ev.preventDefault();closeQuick();return;}
  const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
@@ -665,9 +675,39 @@ document.addEventListener('click',()=>{$('wfRunMenu').hidden=true;});
 for(const b of $('wfRunMenu').querySelectorAll('button[data-test]'))b.onclick=()=>{$('wfRunMenu').hidden=true;testFlow(b.dataset.test);};
 // Testing runs the editor's workflow as it is now (saved or not) once and shows every step.
 let tests=[];
+// What each kind of step does in a test, in plain words; "real" ones affect something.
+const DOES={notify:['Shows a notification in the bell',1],webhook:['Sends a message',1],http:['Calls an address',1],email:['Sends an email',1],command:['Runs a command on the server',1],
+ start:['Starts',1],stop:['Stops',1],restart:['Restarts',1],check:['Checks once',0],wait:['Skipped in a test',0],if:['Decides which way to go',0],limit:['Goes on as allowed; the limit is not used up',0],repeat:['Runs once',0],guard:['Left as they are by a test (for real: kept stopped while it is down)',0]};
+function planList(from,port,seen,branch){
+ const fill=t=>t.replace(/\{\{name\}\}/g,mon.name.trim()||'Test monitor').replace(/\{\{STATE\}\}/g,branch==='up'?'UP':'DOWN').replace(/\{\{state\}\}/g,branch==='up'?'up':'down');
+ const ol=document.createElement('ol');
+ for(const e of edges.filter(x=>x.from===from&&x.port===port)){const n=nodeById(e.to);if(!n||seen.has(n.id))continue;seen.add(n.id);
+  const li=document.createElement('li'),[does,real]=DOES[n.type]||['',0];li.append(el('b','',title(n)));
+  const what=['start','stop','restart'].includes(n.type)?does+' '+summary(n):n.type==='guard'?summary(n)+': '+does.charAt(0).toLowerCase()+does.slice(1):does;if(what)li.append(' — '+what);
+  if(n.type==='notify')li.append(': “'+fill(summary(n))+'”');
+  else if(!['start','stop','restart','guard','wait','limit','repeat'].includes(n.type)&&summary(n))li.append(' ',el('small','','('+summary(n)+')'));
+  if(real)li.append(el('span','real','really happens'));
+  const outs=PORTS[n.type]||[];
+  if(outs.length===1){ol.append(li);const rest=planList(n.id,outs[0],seen,branch);for(const x of [...rest.children])ol.append(x);continue;}
+  for(const o of outs){const sub=planList(n.id,o,seen,branch);if(sub.children.length){const p=el('div','',(PORT_LABEL[o]||o)+':');p.style.marginTop='2px';li.append(p,sub);}}
+  ol.append(li);}
+ return ol;}
+function confirmTest(how){
+ return new Promise(res=>{
+  const name=mon.name.trim()||'this monitor',plan=$('wfTestPlan');plan.replaceChildren();
+  $('wfTestTitle').textContent={auto:'Test the whole workflow',down:'Test what happens on failure',up:'Test what happens on success'}[how];
+  $('wfTestLead').textContent=how==='auto'?'Valkyrie checks '+checkSummary(mon.check)+' once, right now. Depending on the result, it then runs the steps below. Steps marked “really happens” are not simulated.'
+   :'Valkyrie runs the steps below now, as if '+name+(how==='down'?' had just gone down.':' had just come back up.')+' The check itself is not run. Steps marked “really happens” are not simulated.';
+  for(const b of how==='auto'?['up','down']:[how]){
+   if(how==='auto')plan.append(el('h4',b,b==='up'?'If the check passes':'If the check fails'));
+   const ol=planList('trigger',b,new Set(),b);plan.append(ol.children.length?ol:el('p','none','Nothing is connected to '+PORT_LABEL[b]+', so nothing else happens.'));}
+  $('wfTestNote').textContent='Waits are skipped and limits are not used up, so the test finishes within seconds (at most 2 minutes). The result is shown on the canvas and under Runs; it is not saved in the history.';
+  const d=$('wfTest');d.showModal();$('wfTestGo').focus();
+  const done=v=>{d.close();$('wfTestForm').onsubmit=null;$('wfTestCancel').onclick=null;d.oncancel=null;res(v);};
+  $('wfTestForm').onsubmit=ev=>{ev.preventDefault();done(true);};$('wfTestCancel').onclick=()=>done(false);d.oncancel=()=>done(false);});}
 async function testFlow(how){
- const what={auto:'the whole workflow (check first)',down:'the failure branch',up:'the success branch'}[how];
- if(!confirm('Test '+what+' now? Its steps really happen (messages are sent, apps restarted or stopped). Waits are skipped and limits are not used up.'))return;
+ const what={auto:'the whole workflow',down:'the failure steps',up:'the success steps'}[how];
+ if(!await confirmTest(how))return;
  const body=monitorBody();if(!isNew&&orig)body.id=orig.id; // the saved passwords and addresses are used when left blank
  $('wfRunBtn').disabled=true;msg('Testing '+what+'…','');
  try{const r=await withPw(p=>api('watchdog/test',{monitor:body,flow:how,password:p}));if(!r)return;
