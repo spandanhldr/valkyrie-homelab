@@ -55,7 +55,7 @@ python .github/video/render.py /tmp/film --work /tmp/film-check --still 6 11 15 
 python .github/video/render.py /tmp/film
 ```
 
-The first run of `render.py` only saves single moments in `/tmp/film-check` to look at; the second takes a few minutes and writes `docs/images/valkyrie.mp4` and the moving preview `valkyrie-preview.webp`. Keep the film under 10 MB, GitHub's limit for a video added in its editor.
+The first run of `render.py` only saves single moments in `/tmp/film-check` to look at; the second takes a few minutes and writes `docs/images/valkyrie.mp4` and the moving preview `valkyrie-preview.webp`. Keep the film under 10 MB, GitHub's limit for a video added in its editor. GitHub does not play a video of this size from the repository, so the preview on the front page links to the copy that jsDelivr, a public mirror of GitHub repositories, serves; after a new film is pushed, the mirror can show the old one for some hours.
 
 `python .github/video/banner.py` makes `docs/images/banner.svg`. Its words are drawn as shapes, so they look the same on every computer; change them in that script, not in the picture.
 
