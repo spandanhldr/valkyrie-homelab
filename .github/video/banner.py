@@ -67,9 +67,9 @@ for y, row in ((262, [("Diskless Alpine", "ram", "#69d3a0"), ("Docker", "box", "
     for c in row:
         s, w = chip(x, y, *c)
         chips.append(s); x = round(x + w + 10, 1)
-wires = [wire(832, 122, 922, 76, "#3fbf85"), wire(832, 122, 922, 192, "#ef6a55"), wire(1034, 192, 1112, 192, "#7f95ad"), wire(1034, 76, 1112, 76, "#7f95ad"), wire(832, 316, 922, 316, "#5fa8e0")]
-nodes = [node(720, 122, "#2b7bd6", 50, 34), node(922, 76, "#d6892b", 50, 30), node(922, 192, "#d9662b", 44, 34), node(1112, 192, "#2b9bb0", 48, 32), node(1112, 76, "#8b5cf6", 42, 28),
-         node(720, 316, "#3fbf85", 46, 28), node(922, 316, "#2b9bb0", 50, 32)]
+TOP, MID, LOW = 92, 164, 236  # a small workflow: one check, a branch for success and one for failure
+wires = [wire(832, MID, 922, TOP, "#3fbf85"), wire(832, MID, 922, LOW, "#ef6a55"), wire(1034, TOP, 1112, TOP, "#7f95ad"), wire(1034, LOW, 1112, LOW, "#7f95ad")]
+nodes = [node(720, MID, "#2b7bd6", 50, 34), node(922, TOP, "#d6892b", 50, 30), node(1112, TOP, "#8b5cf6", 42, 28), node(922, LOW, "#d9662b", 44, 34), node(1112, LOW, "#2b9bb0", 48, 32)]
 title, _ = text("Valkyrie", 268, 186, 90, "ExtraBold", "url(#title)", -2.4)
 tag, _ = text("Your home server, in one beautiful dashboard.", 274, 232, 25, "Medium", "#9fc3e2", -0.2)
 V = "M23 28h28l23 65 23-65h28l-37 98h-28Z"
