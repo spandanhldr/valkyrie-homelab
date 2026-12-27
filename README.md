@@ -30,66 +30,6 @@
 
 <br>
 
-<p align="center">
-  <img src="docs/images/dashboard.png" alt="The Valkyrie dashboard: live CPU, memory, storage and network, app cards, virtual machines and containers" width="100%">
-</p>
-
-<br>
-
-## ✨ Why Valkyrie
-
-<table>
-<tr>
-<td width="33%" valign="top">
-
-### 🧊 Runs from RAM
-Alpine Linux in diskless mode: the system lives in memory and boots from a USB stick, so your disks hold only your data. A reboot always brings back a clean, known system — with your settings, apps and VMs restored.
-
-</td>
-<td width="33%" valign="top">
-
-### 🖱️ No code, no config files
-Everything — apps, VMs, disks, shares, monitors, updates — is done in the browser. Apps you start are found and shown automatically, with their logos. The terminal is there when you want it, never because you need it.
-
-</td>
-<td width="33%" valign="top">
-
-### 🛡️ Secure by design
-HTTPS sign-in with your server password, four separated layers where only a small, audited agent runs as root, the password asked again for anything dangerous, and secrets that never leave the server.
-
-</td>
-</tr>
-</table>
-
-## 🚀 What you get
-
-| Feature | What you can do |
-| --- | --- |
-| 📊 **Live overview** | Animated CPU, memory, storage, GPU and network, with every app, VM, container and share at a glance |
-| 🧩 **Apps, found for you** | Start a container or a VM and its web app gets a card with its logo — no ports to type in |
-| 🐳 **Docker apps** | Paste a Compose file, pick RAM, USB or SSD, check ports and folders, install — restored after every reboot |
-| 📦 **Containers** | Start, stop, logs, and edit every setting of any container |
-| 🖥️ **Virtual machines** | Windows 11 and Linux on QEMU/KVM: Secure Boot, TPM, GPU/USB passthrough, snapshots, clones, browser console |
-| 💾 **Disks** | Partition, format, mount, SMART health, and move everything to a new disk — the boot USB is always protected |
-| 📁 **Files** | A full file manager for the whole server, with drag-and-drop uploads and a password-locked root mode |
-| 🔗 **File sharing** | SMB shares for Windows, macOS, Linux and phones, with per-user read or read & write |
-| 🐕 **Watchdog** | Monitor websites, ports, devices, apps, disks and shares; draw what happens on failure and success on an n8n-style canvas |
-| 🔄 **Updates** | Alpine security updates or everything, now or on a schedule, with notifications in the bell |
-| ⌨️ **Terminal** | Tabbed, reconnectable shells in the browser when you want one |
-
-## 👀 A look inside
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/watchdog-editor.png" alt="Watchdog workflow editor: a check, then a wait, a second check, a restart, an email and a phone message"><p align="center"><sub><b>Watchdog workflows</b> — drag nodes, connect them, done</sub></p></td>
-<td width="50%"><img src="docs/images/run-workflow.png" alt="Run workflow window listing in plain words what will happen"><p align="center"><sub><b>Run before you save</b> — in plain words, what will really happen</sub></p></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/virtual-machines.png" alt="Virtual machines page with a Windows server and an Ubuntu VM running"><p align="center"><sub><b>Virtual machines</b> — Windows and Linux side by side</sub></p></td>
-<td width="50%"><img src="docs/images/watchdog.png" alt="Watchdog monitor list with uptime bars"><p align="center"><sub><b>Monitors</b> — uptime at a glance, grouped your way</sub></p></td>
-</tr>
-</table>
-
 ## 📦 Install in three steps
 
 ### What you need
@@ -134,6 +74,66 @@ wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/
 Your apps, VMs, monitors and settings stay as they are. Nothing updates itself without you. ([Details](docs/02-installer.md))
 
 </details>
+
+## ✨ Why Valkyrie
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🧊 Runs from RAM
+Alpine Linux in diskless mode: the system lives in memory and boots from a USB stick, so your disks hold only your data. A reboot always brings back a clean, known system — with your settings, apps and VMs restored.
+
+</td>
+<td width="33%" valign="top">
+
+### 🖱️ No code, no config files
+Everything — apps, VMs, disks, shares, monitors, updates — is done in the browser. Apps you start are found and shown automatically, with their logos. The terminal is there when you want it, never because you need it.
+
+</td>
+<td width="33%" valign="top">
+
+### 🛡️ Secure by design
+HTTPS sign-in with your server password, four separated layers where only a small, audited agent runs as root, the password asked again for anything dangerous, and secrets that never leave the server.
+
+</td>
+</tr>
+</table>
+
+## 🚀 What you get
+
+| Feature | What you can do |
+| --- | --- |
+| 📊 **Live overview** | Animated CPU, memory, storage, GPU and network, with every app, VM, container and share at a glance |
+| 🧩 **Apps, found for you** | Start a container or a VM and its web app gets a card with its logo — no ports to type in |
+| 🐳 **Docker apps** | Paste a Compose file, pick RAM, USB or SSD, check ports and folders, install — restored after every reboot |
+| 📦 **Containers** | Start, stop, logs, and edit every setting of any container |
+| 🖥️ **Virtual machines** | Windows 11 and Linux on QEMU/KVM: Secure Boot, TPM, GPU/USB passthrough, snapshots, clones, browser console |
+| 💾 **Disks** | Partition, format, mount, SMART health, and move everything to a new disk — the boot USB is always protected |
+| 📁 **Files** | A full file manager for the whole server, with drag-and-drop uploads and a password-locked root mode |
+| 🔗 **File sharing** | SMB shares for Windows, macOS, Linux and phones, with per-user read or read & write |
+| 🐕 **Watchdog** | Monitor websites, ports, devices, apps, disks and shares; draw what happens on failure and success on an n8n-style canvas |
+| 🔄 **Updates** | Alpine security updates or everything, now or on a schedule, with notifications in the bell |
+| ⌨️ **Terminal** | Tabbed, reconnectable shells in the browser when you want one |
+
+<br>
+
+<p align="center">
+  <img src="docs/images/dashboard.png" alt="The Valkyrie dashboard: live CPU, memory, storage and network, app cards, virtual machines and containers" width="100%">
+</p>
+
+## 👀 A look inside
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/watchdog-editor.png" alt="Watchdog workflow editor: a check, then a wait, a second check, a restart, an email and a phone message"><p align="center"><sub><b>Watchdog workflows</b> — drag nodes, connect them, done</sub></p></td>
+<td width="50%"><img src="docs/images/run-workflow.png" alt="Run workflow window listing in plain words what will happen"><p align="center"><sub><b>Run before you save</b> — in plain words, what will really happen</sub></p></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/virtual-machines.png" alt="Virtual machines page with a Windows server and an Ubuntu VM running"><p align="center"><sub><b>Virtual machines</b> — Windows and Linux side by side</sub></p></td>
+<td width="50%"><img src="docs/images/watchdog.png" alt="Watchdog monitor list with uptime bars"><p align="center"><sub><b>Monitors</b> — uptime at a glance, grouped your way</sub></p></td>
+</tr>
+</table>
 
 ## 🧱 How it works
 
