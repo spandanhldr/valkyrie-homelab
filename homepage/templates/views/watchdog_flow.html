@@ -9,7 +9,9 @@
 .wf-top input.wf-name:hover,.wf-top input.wf-name:focus,.wf-top input.wf-name:placeholder-shown{border-color:var(--line);background:#0e1620}.wf-top input.wf-name.bad{border-color:#d9614f;box-shadow:0 0 0 3px #d9614f33}
 .wf-top input.wf-group{width:130px;min-width:0;flex:none;font-size:12px;background:#0e1620;border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:inherit}
 .wf-btn{border:1px solid var(--line);background:#172231;color:#d6e2f0;border-radius:7px;min-height:32px;padding:5px 12px;font-size:13px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;width:auto}
-.wf-btn:hover{background:#1d2d41}.wf-btn.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}.wf-btn.primary:hover{background:#245c8d}.wf-btn.danger{border-color:#7a3a33;color:#ffb3a5}.wf-btn:disabled{opacity:.4;cursor:default;background:#172231}#wfUndo,#wfRedo{font-size:17px;min-width:38px;justify-content:center}.wf-btn.small{min-height:26px;padding:2px 9px;font-size:12px}.wf-btn.icon{padding:4px 8px}
+.wf-btn:hover{background:#1d2d41}.wf-btn.primary{background:#1d4a73;border-color:#2f6a9b;color:#fff}.wf-btn.primary:hover{background:#245c8d}.wf-btn.danger{border-color:#7a3a33;color:#ffb3a5}.wf-btn:disabled{opacity:.4;cursor:default;background:#172231}#wfUndo,#wfRedo{min-width:38px;justify-content:center}.wf-btn.small{min-height:26px;padding:2px 9px;font-size:12px}.wf-btn.icon{width:32px;height:32px;padding:0;justify-content:center;flex:none}
+.wf-btn svg,.wf-plus svg,.wf-delwire svg,.wf-chip button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
+.wf-plus svg{width:13px;height:13px}.wf-delwire svg{width:12px;height:12px}.wf-chip button svg{width:11px;height:11px}
 .wf-toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#b7c8da;cursor:pointer;user-select:none}.wf-toggle input{appearance:none;-webkit-appearance:none;width:34px!important;min-width:0!important;max-width:34px;flex:none!important;padding:0;height:20px;border-radius:20px;background:#2a3a50;position:relative;cursor:pointer;margin:0;flex:none;min-height:0;border:0}.wf-toggle input::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#cfe0f1;top:2px;left:2px;transition:left .15s}.wf-toggle input:checked{background:#2f8f62}.wf-toggle input:checked::after{left:16px}
 .wf-msg{font-size:12.5px;color:var(--muted);max-width:420px;overflow-wrap:anywhere}.wf-msg.bad{color:#ffb28b}.wf-msg.good{color:#8fe0b5}
 .wf-menu{position:relative}.wf-menu>div{position:absolute;right:0;top:calc(100% + 4px);background:#142131;border:1px solid var(--line);border-radius:10px;padding:5px;z-index:30;min-width:220px;box-shadow:0 10px 30px #0008}.wf-menu>div button{display:block;width:100%;text-align:left;border:0;background:transparent;color:#d6e2f0;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px}.wf-menu>div button:hover{background:#1d2d41}.wf-menu>div small{display:block;color:var(--muted);font-size:11.5px}
@@ -40,7 +42,7 @@
 .wf-plus:hover{border-style:solid;color:#fff;border-color:var(--accent)}
 .wf-badge{position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;border:2px solid #0b121c}
 .wf-badge.ok{background:#2f9e6a}.wf-badge.bad{background:#d9614f}.wf-badge.warn{background:#c98b22}
-.wf-delwire{position:absolute;width:24px;height:24px;border-radius:50%;border:1px solid #7a3a33;background:#2a1714;color:#ffb3a5;cursor:pointer;transform:translate(-50%,-50%);padding:0;min-height:0;font-size:14px;line-height:1;z-index:5}
+.wf-delwire{position:absolute;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1px solid #7a3a33;background:#2a1714;color:#ffb3a5;cursor:pointer;transform:translate(-50%,-50%);padding:0;min-height:0;font-size:14px;line-height:1;z-index:5}
 .wf-zoom{position:absolute;left:12px;bottom:12px;display:flex;gap:4px;z-index:6}.wf-zoom .wf-btn{background:#142131}
 .wf-hint{position:absolute;right:12px;bottom:12px;font-size:11.5px;color:#7d90a6;z-index:6;pointer-events:none;text-align:right}
 .wf-quick{position:absolute;z-index:40;width:250px;max-height:min(460px,calc(100% - 70px));overflow:auto;overscroll-behavior:contain;background:#142131;border:1px solid var(--line);border-radius:11px;box-shadow:0 12px 32px #000a;padding:6px}
@@ -49,7 +51,8 @@
 .wf-panel{width:380px;flex:none;border-left:1px solid var(--line);background:#101924;display:flex;flex-direction:column;min-height:0}
 .wf-phead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.wf-phead h3{margin:0;font-size:15px;flex:1;min-width:0}.wf-phead h3 small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
 .wf-pbody{flex:1;overflow:auto;padding:12px 14px}
-.wf-pfoot{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)}
+.wf-pfoot{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.wf-pfoot .wf-btn.icon.on{background:#3a2a12;border-color:#8a6a2c;color:#f0c674}
 .wf-pbody label,.wf-pbody .wf-f{display:grid;gap:4px;font-size:12px;color:#b7c8da;margin-bottom:10px;min-width:0}
 .wf-pbody input,.wf-pbody select,.wf-pbody textarea{width:100%;box-sizing:border-box;min-width:0;flex:none;font:inherit;font-size:13px;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 9px;min-height:32px}
 .wf-pbody textarea{min-height:76px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:12px}
@@ -132,12 +135,12 @@
 </style>
 <dialog id="wfEditor" aria-labelledby="wfName">
  <div class="wf-top">
-  <button type="button" class="wf-btn icon" id="wfBack" title="Back to the list" aria-label="Back to the list">←</button>
+  <button type="button" class="wf-btn icon" id="wfBack" title="Back to the list" aria-label="Back to the list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg></button>
   <div class="wf-title"><input id="wfName" class="wf-name" maxlength="100" placeholder="Name this monitor" aria-label="Monitor name"><input id="wfGroup" class="wf-group" maxlength="40" list="wfGroups" placeholder="Group (optional)" aria-label="Group"><datalist id="wfGroups"></datalist></div>
   <span class="wf-msg" id="wfMsg" role="status"></span>
   <label class="wf-toggle" title="When off, nothing is checked and nothing runs"><input type="checkbox" id="wfActive" checked>Active</label>
   <button type="button" class="wf-btn" id="wfAddMobile" aria-controls="wfPalette" aria-expanded="false">+ Add node</button>
-  <button type="button" class="wf-btn icon" id="wfUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button><button type="button" class="wf-btn icon" id="wfRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
+  <button type="button" class="wf-btn icon" id="wfUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="wf-btn icon" id="wfRedo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   <button type="button" class="wf-btn" id="wfRunsBtn" title="Past runs of this workflow">Run history</button>
   <button type="button" class="wf-btn run" id="wfRunBtn" title="Run this workflow now (it does not need to be saved)">▶ Run workflow</button>
   <button type="button" class="wf-btn primary" id="wfSave">Save</button>
@@ -147,11 +150,11 @@
   <button type="button" id="wfPCollapse" title="Collapse" aria-label="Collapse the node list"></button>
   <div class="wf-canvas" id="wfCanvas" tabindex="0" aria-label="Workflow canvas">
    <div class="wf-world" id="wfWorld"><svg class="wf-wires" id="wfWires"></svg></div>
-   <div class="wf-zoom"><button type="button" class="wf-btn icon" id="wfZoomOut" aria-label="Zoom out">−</button><button type="button" class="wf-btn icon" id="wfZoomIn" aria-label="Zoom in">+</button><button type="button" class="wf-btn" id="wfFit">Fit</button><button type="button" class="wf-btn" id="wfTidy">Tidy up</button></div>
+   <div class="wf-zoom"><button type="button" class="wf-btn icon" id="wfZoomOut" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" class="wf-btn icon" id="wfZoomIn" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="wf-btn" id="wfFit">Fit</button><button type="button" class="wf-btn" id="wfTidy">Tidy up</button></div>
    <div class="wf-hint"><span class="mouse">Drag from a dot to connect · Drag the background to move · Ctrl + wheel to zoom · Delete removes the selection</span><span class="touch">Drag from a dot to connect · Drag the background to move · Pinch to zoom · Tap a wire to remove it</span></div>
   </div>
   <div class="wf-panel" id="wfPanel" hidden role="complementary" aria-label="Node settings">
-   <div class="wf-phead"><span class="wf-ico" id="wfPIco"></span><h3 id="wfPTitle"></h3><button type="button" class="wf-btn icon" id="wfPClose" aria-label="Close settings">✕</button></div>
+   <div class="wf-phead"><span class="wf-ico" id="wfPIco"></span><h3 id="wfPTitle"></h3><button type="button" class="wf-btn icon" id="wfPClose" aria-label="Close settings" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
    <div class="wf-pbody" id="wfPBody"></div>
    <div class="wf-pfoot" id="wfPFoot"></div>
   </div>
@@ -184,6 +187,8 @@ const KINDS={
  disk_space:['Storage','Free space','Enough free space'],smart:['Storage','Disk health','SMART health passes'],mount:['Storage','Mount point','A folder is mounted'],smb:['Storage','SMB share','A Windows share answers'],
  command:['Custom','Command','Your command exits with 0'],
 };
+const btnX=()=>{const b=el('button','wf-btn small icon');b.innerHTML=SVGI.x;b.title='Remove';b.setAttribute('aria-label','Remove');return b;};
+const SVGI={power:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 7.4a8 8 0 1 0 11.2 0"/></svg>',copy:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',trash:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>',x:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',plus:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'};
 const ICONS={
  trigger:'M3 12h4l3-7 4 14 3-7h4',check:'M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',notify:'M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0',webhook:'M9 17H5a3 3 0 1 1 2.6-4.5M13 7l-3 5M15 17h4a3 3 0 1 0-2.6-4.5M12 7a3 3 0 1 1 3 3',
  http:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',email:'M3 6h18v12H3zM3 7l9 6 9-6',command:'M4 5h16v14H4zM8 10l3 2-3 2M13 15h3',
@@ -315,7 +320,7 @@ function render(){
   const hit=document.createElementNS('http://www.w3.org/2000/svg','path');hit.setAttribute('d',d);hit.classList.add('hit');
   hit.addEventListener('pointerdown',ev=>{ev.stopPropagation();selEdge=e;sel=null;closePanel();render();});
   wires.append(p,hit);
-  if(isSel){const b2=el('button','wf-delwire','×');b2.type='button';b2.title='Remove this connection';b2.setAttribute('aria-label','Remove connection');b2.style.left=(x1+x2)/2+'px';b2.style.top=((y1+y2)/2-30/view.z)+'px';const born=Date.now();b2.onpointerdown=ev=>ev.stopPropagation();
+  if(isSel){const b2=el('button','wf-delwire');b2.innerHTML=SVGI.x;b2.type='button';b2.title='Remove this connection';b2.setAttribute('aria-label','Remove connection');b2.style.left=(x1+x2)/2+'px';b2.style.top=((y1+y2)/2-30/view.z)+'px';const born=Date.now();b2.onpointerdown=ev=>ev.stopPropagation();
    // Beside the wire, not under the finger that selected it, and never the same tap.
    b2.onclick=()=>{if(Date.now()-born>350)removeEdge(e);};world.append(b2);}
  }
@@ -332,7 +337,7 @@ function render(){
   ps.forEach((port,i)=>{const top=h*(i+1)/(ps.length+1);const po=el('span','wf-port out');po.style.top=(top-7)+'px';po.style.borderColor=PORT_COLOR[port];po.dataset.port=port;po.title=(PORT_LABEL[port]||'Next')+': drag to connect';d.append(po);
    const has=edges.some(e=>e.from===n.id&&e.port===port);
    if(PORT_LABEL[port]){const l=el('span','wf-plabel',PORT_LABEL[port]);l.style.top=top+'px';l.style.color=PORT_COLOR[port];if(!has)l.style.left='calc(100% + 40px)';d.append(l);}
-   if(!has){const plus=el('button','wf-plus','+');plus.type='button';plus.style.top=top+'px';plus.title='Add a node here';plus.setAttribute('aria-label','Add a node to '+(PORT_LABEL[port]||'the next step'));plus.onpointerdown=ev=>ev.stopPropagation();plus.onclick=ev=>{const r=canvas.getBoundingClientRect();const [px,py]=portPos(n,port,true);quickAdd(r.left+view.x+(px+40)*view.z,r.top+view.y+py*view.z,{from:n.id,port,x:px+80,y:py-H/2});};d.append(plus);}
+   if(!has){const plus=el('button','wf-plus');plus.innerHTML=SVGI.plus;plus.type='button';plus.style.top=top+'px';plus.title='Add a node here';plus.setAttribute('aria-label','Add a node to '+(PORT_LABEL[port]||'the next step'));plus.onpointerdown=ev=>ev.stopPropagation();plus.onclick=ev=>{const r=canvas.getBoundingClientRect();const [px,py]=portPos(n,port,true);quickAdd(r.left+view.x+(px+40)*view.z,r.top+view.y+py*view.z,{from:n.id,port,x:px+80,y:py-H/2});};d.append(plus);}
   });
   const pr=problem(n);
   if(overlay){const steps=overlay.steps.filter(s=>s.node===n.id);if(steps.length){const last=steps[steps.length-1],failedCheck=n.type==='check'&&last.port==='failed',b=el('span','wf-badge '+(failedCheck?'warn':steps.every(s=>s.ok)?'ok':'bad'),failedCheck||!steps.every(s=>s.ok)?'✗':'✓');b.title=steps.map(s=>s.text).join('\n');d.append(b);d.title=steps.map(s=>s.text).join('\n');}else if(n.type!=='trigger')d.style.opacity='.45';}
@@ -518,7 +523,7 @@ function secretField(n,key,label,ph){
 function targetsField(n,services){
  const box=el('div','wf-f'),chips=el('div','wf-chips'),sel2=el('select');box.append(document.createTextNode(n.type==='guard'?'Apps to keep stopped':'Apps'),chips);
  const key=t=>JSON.stringify([t.kind,t.name,t.storage||'']);
- const draw=()=>{chips.replaceChildren();if(!n.targets.length)chips.append(el('span','wf-help','None chosen yet.'));n.targets.forEach((t,i)=>{const c=el('span','wf-chip',tLabel(t));const x=el('button','','×');x.type='button';x.setAttribute('aria-label','Remove '+tLabel(t));x.onclick=()=>{n.targets.splice(i,1);touch();draw();refreshNode(n);};c.append(x);chips.append(c);});
+ const draw=()=>{chips.replaceChildren();if(!n.targets.length)chips.append(el('span','wf-help','None chosen yet.'));n.targets.forEach((t,i)=>{const c=el('span','wf-chip',tLabel(t));const x=el('button');x.innerHTML=SVGI.x;x.type='button';x.setAttribute('aria-label','Remove '+tLabel(t));x.onclick=()=>{n.targets.splice(i,1);touch();draw();refreshNode(n);};c.append(x);chips.append(c);});
   sel2.replaceChildren(new Option('Add an app…',''));const add=(label,list)=>{if(!list.length)return;const og=document.createElement('optgroup');og.label=label;for(const t of list)if(!n.targets.some(x=>key(x)===key(t)))og.append(new Option(tLabel(t)+(t.label?' · '+t.label:''),key(t)));if(og.children.length)sel2.append(og);};
   add('Docker projects',(targets.projects||[]).map(p=>({kind:'project',name:p.name,storage:p.storage,label:p.label})));add('Containers',(targets.containers||[]).map(c=>({kind:'container',name:c.name})));add('Virtual machines',(targets.vms||[]).map(v=>({kind:'vm',name:v.name})));if(services)add('Services',(targets.services||[]).map(s=>({kind:'service',name:s})));};
  sel2.onchange=()=>{if(!sel2.value)return;const [k,nm,st]=JSON.parse(sel2.value);const t={kind:k,name:nm};if(st)t.storage=st;n.targets.push(t);touch();draw();refreshNode(n);};
@@ -541,7 +546,7 @@ function openPanel(n){
   case 'check':checkFields(body,n,'check',n,false);add(field('Time limit (seconds)',inp(n,'timeout',{type:'number',min:1,maxn:60})),el('div','wf-help','Runs once each time the flow reaches it, then continues on “Passed” or “Failed”. Example: when the NAS goes down, check the router — if the router is down too, the problem is the network.'));break;
   case 'notify':add(field('Importance',inp(n,'level',{type:'select',options:[['auto','Automatic (warning on failure, good on success)'],['info','Information'],['ok','Good news'],['warn','Warning'],['error','Error']]})),field('Title',inp(n,'title',{placeholder:'{{name}} is {{STATE}}',max:200})),field('Message',inp(n,'message',{type:'textarea',placeholder:'{{detail}}',max:2000})),varChips());break;
   case 'webhook':{const hint=el('div','wf-help',HOOK_HELP[n.service]||'');add(field('Service',inp(n,'service',{type:'select',options:Object.entries(SERVICES),change:()=>{hint.textContent=HOOK_HELP[n.service]||'';}})),secretField(n,'url','Webhook address (holds a token: never shown again)','https://…'),hint,field('Title',inp(n,'title',{placeholder:'{{name}} is {{STATE}}',max:200})),field('Message',inp(n,'message',{type:'textarea',placeholder:'{{detail}}',max:2000})),varChips());break;}
-  case 'http':{const hb=el('div','wf-f');hb.append(document.createTextNode('Headers'));const hl=el('div');const drawH=()=>{hl.replaceChildren();n.headers.forEach((hd,i)=>{const r=el('div','wf-inl');r.style.marginBottom='5px';const a=inp(hd,'name',{placeholder:'Header',max:64}),b=inp(hd,'value',{placeholder:'Value',max:500});const x=el('button','wf-btn small','×');x.type='button';x.style.flex='0 0 auto';x.onclick=()=>{n.headers.splice(i,1);touch();drawH();};r.append(a,b,x);hl.append(r);});};drawH();const ah=el('button','wf-btn small','+ Header');ah.type='button';ah.onclick=()=>{if(n.headers.length<10){n.headers.push({name:'',value:''});touch();drawH();}};hb.append(hl,ah);
+  case 'http':{const hb=el('div','wf-f');hb.append(document.createTextNode('Headers'));const hl=el('div');const drawH=()=>{hl.replaceChildren();n.headers.forEach((hd,i)=>{const r=el('div','wf-inl');r.style.marginBottom='5px';const a=inp(hd,'name',{placeholder:'Header',max:64}),b=inp(hd,'value',{placeholder:'Value',max:500});const x=btnX();x.type='button';x.style.flex='0 0 auto';x.onclick=()=>{n.headers.splice(i,1);touch();drawH();};r.append(a,b,x);hl.append(r);});};drawH();const ah=el('button','wf-btn small','+ Header');ah.type='button';ah.onclick=()=>{if(n.headers.length<10){n.headers.push({name:'',value:''});touch();drawH();}};hb.append(hl,ah);
    const row=el('div','wf-row');row.append(field('Method',inp(n,'method',{type:'select',options:['GET','POST','PUT','PATCH','DELETE','HEAD'].map(x=>[x,x])})),field('Time limit (s)',inp(n,'timeout',{type:'number',min:1,maxn:60})));
    add(row,field('Address',inp(n,'url',{type:'url',placeholder:'https://example.com/api/alert?who={{name}}',max:1024})),hb,secretField(n,'secret','Authorization header (optional, kept secret)','Bearer …'),field('Body',inp(n,'body',{type:'textarea',max:8000}),'A body starting with { is sent as JSON; values filled in are escaped for JSON.'),varChips(),field('Success when the status is',inp(n,'status',{placeholder:'200-299',max:80})));{const lb=el('label','wf-c');lb.append(inp(n,'insecure',{type:'checkbox'}),document.createTextNode('Accept any certificate (self-signed)'));add(lb);}break;}
   case 'email':{const row=el('div','wf-row');row.append(field('SMTP port',inp(n,'smtp_port',{type:'number',min:1,maxn:65535})),field('Security',inp(n,'security',{type:'select',options:[['starttls','STARTTLS (587)'],['tls','TLS (465)'],['none','None (25, no password)']],change:()=>{const p={starttls:587,tls:465,none:25}[n.security];n.smtp_port=p;openPanel(n);}})));
@@ -558,9 +563,12 @@ function openPanel(n){
  }
  const ts=el('div','wf-res');ts.hidden=true;
  if(['check','notify','webhook','http','email','command','start','stop','restart'].includes(n.type)){const t=el('button','wf-btn','▶ Run current node');t.title='Runs only this node now, with the settings above (it does not need to be saved)';t.type='button';t.onclick=()=>testNode(n,t,ts);foot.append(t);}
- const off=el('button','wf-btn',n.disabled?'Turn on':'Turn off');off.type='button';off.title='A turned-off node passes straight on to the next';off.onclick=()=>{n.disabled=!n.disabled;off.textContent=n.disabled?'Turn on':'Turn off';touch();refreshNode(n);};
- const dup=el('button','wf-btn','Duplicate');dup.type='button';dup.onclick=()=>{const c=structuredClone(n);c.id=newId();c.x+=30;c.y+=110;if(c.has_secret){c.has_secret=false;delete c.secret;if(c.type==='webhook')c.url='';if(c.check)delete c.check.secret;}nodes.push(c);touch();selectNode(c.id);};
- const del=el('button','wf-btn danger','Delete');del.type='button';del.onclick=()=>removeNode(n.id);
+ const iconBtn=(cls,svg,label)=>{const b=el('button','wf-btn icon '+cls);b.type='button';b.innerHTML=svg;b.title=label;b.setAttribute('aria-label',label);return b;};
+ const offLabel=()=>n.disabled?'Turn on (it is skipped now)':'Turn off (skip it: the run passes straight on)';
+ const off=iconBtn(n.disabled?'on':'',SVGI.power,offLabel());off.setAttribute('aria-pressed',!!n.disabled);off.onclick=()=>{n.disabled=!n.disabled;off.title=offLabel();off.setAttribute('aria-label',off.title);off.classList.toggle('on',!!n.disabled);off.setAttribute('aria-pressed',!!n.disabled);touch();refreshNode(n);};
+ off.style.marginLeft='auto';
+ const dup=iconBtn('',SVGI.copy,'Duplicate');dup.onclick=()=>{const c=structuredClone(n);c.id=newId();c.x+=30;c.y+=110;if(c.has_secret){c.has_secret=false;delete c.secret;if(c.type==='webhook')c.url='';if(c.check)delete c.check.secret;}nodes.push(c);touch();selectNode(c.id);};
+ const del=iconBtn('danger',SVGI.trash,'Delete');del.onclick=()=>removeNode(n.id);
  foot.append(off,dup,del);body.prepend(ts);
 }
 // checkFields edits a check: the trigger's (owner=mon, key='check') or a check step's
@@ -581,7 +589,7 @@ function checkFields(body,owner,key,node,trigger){
    else if(c.auth==='bearer')add(sec('Token','eyJhbGciOi…'),el('div','wf-help','Sent as “Authorization: Bearer <token>”.'));
    else if(c.auth==='header'){const a=el('div','wf-row');a.append(field('Header name',ck('auth_header',{placeholder:'X-API-Key',max:64,change:()=>openPanel(node)})),sec('Value'));add(a);}
    if(c.auth)add(el('div','wf-help','Kept on this server only and never shown again. Changing the type or user name needs it typed again.'));
-   {if(!Array.isArray(c.headers))c.headers=[];const hb=el('div','wf-f');hb.append(document.createTextNode('Extra headers (optional)'));const hl=el('div');const drawH=()=>{hl.replaceChildren();c.headers.forEach((hd,i)=>{const row=el('div','wf-inl');row.style.marginBottom='5px';const a=inp(hd,'name',{placeholder:'Header',max:64}),b=inp(hd,'value',{placeholder:'Value',max:500});const x=el('button','wf-btn small','×');x.type='button';x.style.flex='0 0 auto';x.onclick=()=>{c.headers.splice(i,1);touch();drawH();};row.append(a,b,x);hl.append(row);});};drawH();
+   {if(!Array.isArray(c.headers))c.headers=[];const hb=el('div','wf-f');hb.append(document.createTextNode('Extra headers (optional)'));const hl=el('div');const drawH=()=>{hl.replaceChildren();c.headers.forEach((hd,i)=>{const row=el('div','wf-inl');row.style.marginBottom='5px';const a=inp(hd,'name',{placeholder:'Header',max:64}),b=inp(hd,'value',{placeholder:'Value',max:500});const x=btnX();x.type='button';x.style.flex='0 0 auto';x.onclick=()=>{c.headers.splice(i,1);touch();drawH();};row.append(a,b,x);hl.append(row);});};drawH();
     const ah=el('button','wf-btn small','+ Header');ah.type='button';ah.onclick=()=>{if(c.headers.length<10){c.headers.push({name:'',value:''});touch();drawH();}};hb.append(hl,ah);add(hb);}
    if(!['GET','HEAD'].includes(c.method||'GET')){add(el('h5','','Request body'),field('Body (optional)',ck('body',{type:'textarea',placeholder:'{"ping": true}',max:8000})),field('Body type',ck('content_type',{type:'select',options:[['','Automatic (JSON if it starts with { or [)'],['json','JSON'],['form','Form (a=1&b=2)'],['text','Plain text'],['xml','XML']]})));}
    add(el('h5','','The answer must…'));
