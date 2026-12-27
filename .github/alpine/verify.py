@@ -26,7 +26,7 @@ DISK = "vda"  # the test VM's data disk (virtio)
 STORE2, DISK2 = "disk:data2", "vdb"  # the second data disk, everything is moved to it
 COMPOSE = """services:
   web:
-    image: public.ecr.aws/docker/library/busybox:latest
+    image: IMAGE
     command: ["sh", "-c", "mkdir -p /www && echo valkyrie-ci > /www/index.html && httpd -f -p 8080 -h /www"]
     ports:
       - "8099:8080"
@@ -34,6 +34,24 @@ COMPOSE = """services:
       - ./data:/data
     restart: unless-stopped
 """
+# Public registries sometimes refuse pulls for a while ("Data limit exceeded", rate limits):
+# the test image comes from the first one that answers.
+IMAGES = ("public.ecr.aws/docker/library/busybox:latest", "mirror.gcr.io/library/busybox:latest",
+          "docker.io/library/busybox:latest", "quay.io/prometheus/busybox:latest")
+
+
+def pick_image():
+    for attempt in range(3):
+        for image in IMAGES:
+            r = sh(f"docker pull -q {image}")
+            if r.returncode == 0:
+                log(f"test image: {image}")
+                return image
+            log(f"pull of {image} failed: {(r.stderr or r.stdout).strip()[-160:]}")
+        time.sleep(20)
+    return IMAGES[0]
+
+
 failures = []
 UPDATED = {"packages": 0}
 NOTE = "/etc/valkyrie-ci-updated.json"
@@ -330,6 +348,8 @@ def phase_install(d):
     prepare_disk(d, DISK2, "data2")
 
     # Docker: a Compose project on the data disk, started again after a reboot.
+    global COMPOSE
+    COMPOSE = COMPOSE.replace("IMAGE", pick_image())
     status, r = d.api("POST", "compose/deploy", {"project": PROJECT, "storage": STORE, "restore": True,
                                                  "yaml": COMPOSE, "password": pw})
     check(status == 200, f"compose deploy → {status} {r}")
