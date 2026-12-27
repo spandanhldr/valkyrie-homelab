@@ -112,7 +112,6 @@ Sessions use a path-scoped HttpOnly cookie plus a second secret held by the dash
 | [.github/workflows/backend.yml](.github/workflows/backend.yml) | Backend API and gateway tests, installer syntax and Alpine package check (no deployment) |
 | [.github/workflows/system-agent.yml](.github/workflows/system-agent.yml) | Go agent build and tests (no deployment) |
 | [.github/workflows/alpine.yml](.github/workflows/alpine.yml) | Checks on Alpine 3.25 itself: all tests with Alpine's packages, and a diskless Alpine machine that installs, uses and reboots Valkyrie ([details](#automated-checks-on-alpine)) |
-| [projects/](projects/) | Future independent applications |
 | [docs/](docs/) | Setup, administration and recovery wiki |
 
 ## Before you change anything
