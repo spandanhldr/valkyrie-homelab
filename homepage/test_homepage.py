@@ -119,7 +119,7 @@ class HomepageTests(unittest.TestCase):
         # Values from the server are written with textContent (svg icons are fixed strings).
         script=page.split(b'<script>',1)[1]
         self.assertNotIn(b'innerHTML=v.',script)
-        self.assertEqual(script.count(b'.innerHTML='),script.count(b'.innerHTML=svg(')+script.count(b".innerHTML=(ic?svg(ic):'')+label"))
+        self.assertEqual(script.count(b'.innerHTML='),script.count(b'.innerHTML=svg(')+script.count(b".innerHTML=ic?svg(ic):''"))
 
     def test_iso_actions_use_one_aligned_button_group(self):
         page=(Path(__file__).parent/'pages'/'vms.html').read_text()

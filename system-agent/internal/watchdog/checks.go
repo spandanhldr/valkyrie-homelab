@@ -207,10 +207,14 @@ func (m *Manager) http(ctx context.Context, c Check, start time.Time, slow func(
 	if c.Insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
-	cl := &http.Client{Transport: tr}
-	if !c.Follow {
-		cl.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	private := []string{}
+	for _, h := range c.Headers {
+		private = append(private, h.Name)
 	}
+	if c.Auth == "header" {
+		private = append(private, c.AuthHeader)
+	}
+	cl := &http.Client{Transport: tr, CheckRedirect: redirectPolicy(c.Follow, private)}
 	res, err := cl.Do(req)
 	if err != nil {
 		var cert *tls.CertificateVerificationError
@@ -278,6 +282,28 @@ func (m *Manager) http(ctx context.Context, c Check, start time.Time, slow func(
 		}
 	}
 	return took, detail, slow(took)
+}
+
+// redirectPolicy follows at most 5 redirects (none when follow is false). Credentials and the
+// owner's own headers go only to the host they were entered for: Go already drops
+// Authorization and cookies on a move to another host; this also drops the custom ones
+// (an API key in X-API-Key, a token header), and all of them on a move from HTTPS to HTTP.
+func redirectPolicy(follow bool, private []string) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if !follow {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		first := via[0].URL
+		if req.URL.Host != first.Host || (first.Scheme == "https" && req.URL.Scheme != "https") {
+			for _, h := range append(private, "Authorization", "Cookie") {
+				req.Header.Del(h)
+			}
+		}
+		return nil
+	}
 }
 
 // jsonValue finds a value in a JSON answer by a path like data.items[0].state and gives

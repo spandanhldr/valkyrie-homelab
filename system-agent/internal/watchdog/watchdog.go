@@ -884,7 +884,11 @@ func send(ctx context.Context, w Webhook, title, body string, bad bool) error {
 		req.Header.Set(k, v)
 	}
 	req.Header.Set("User-Agent", "Valkyrie-Watchdog/1")
-	res, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+	private := []string{}
+	for k := range headers {
+		private = append(private, k)
+	}
+	res, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}, CheckRedirect: redirectPolicy(true, private)}).Do(req)
 	if err != nil {
 		return errors.New("no answer from " + req.URL.Host)
 	}

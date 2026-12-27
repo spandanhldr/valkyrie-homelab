@@ -401,7 +401,7 @@ function selIn(obj,key,options,onchange){const s=el('select');for(const o of opt
 function chkIn(obj,key,label,onchange){const l=el('label','chk'),c=el('input');c.type='checkbox';c.checked=!!obj[key];c.onchange=()=>{obj[key]=c.checked;if(onchange)onchange();};const line=el('span','check-line');line.append(c,label);l.append(line);return l;}
 function fld(label,control,hint){const l=el('label');control.classList.add('field-control');l.append(el('span','field-title',label),control);if(hint)l.append(el('span','hint',hint));return l;}
 function sec(title,...children){const s=el('section','sec');const h=el('h3');h.append(el('span','grow',title));s.append(h,...children);return s;}
-function smallBtn(label,ic,fn,cls){const b=el('button',cls||'');b.type='button';b.innerHTML=(ic?svg(ic):'')+label;b.onclick=fn;return b;}
+function smallBtn(label,ic,fn,cls){const b=el('button',cls||'');b.type='button';b.innerHTML=ic?svg(ic):'';if(label)b.append(label);b.onclick=fn;return b;}
 
 async function summaryTab(body){
  const v=vmOf(current);if(!v){body.replaceChildren(el('p','err','This VM no longer exists.'));return;}

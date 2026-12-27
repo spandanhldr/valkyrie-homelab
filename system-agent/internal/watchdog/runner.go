@@ -513,7 +513,11 @@ func httpAction(ctx context.Context, n Node, v map[string]string) (string, error
 	if n.Insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
-	res, err := (&http.Client{Transport: tr}).Do(req)
+	private := []string{}
+	for _, h := range n.Headers {
+		private = append(private, h.Name)
+	}
+	res, err := (&http.Client{Transport: tr, CheckRedirect: redirectPolicy(true, private)}).Do(req)
 	if err != nil {
 		return "", requestError(ctx, err)
 	}
