@@ -158,8 +158,6 @@ Every guide is written for beginners, with exact commands and what you should se
 | [The installer](docs/02-installer.md) | [Docker apps & sign-in](docs/05-console-and-docker-apps.md) | [Disk management](docs/08-disk-management.md) |
 | [Core services](docs/03-core-services.md) | [Virtual machines](docs/07-virtual-machines.md) | [Watchdog](docs/11-watchdog.md) |
 
-→ **[All guides](docs/README.md)** · Contributing or using an AI assistant on this code? Read **[AGENTS.md](AGENTS.md)** first.
-
 <br>
 
 <p align="center"><sub>Made for homelabs · Runs on Alpine Linux · Every change is tested on a real diskless Alpine install and reboot</sub></p>
