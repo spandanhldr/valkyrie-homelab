@@ -33,7 +33,18 @@ Every push to `master`, every pull request and once a week (Monday 03:17 UTC, to
 
 A failed run shows the serial console in the job log; the full console is kept as the *serial-console* artifact for 14 days. Start a run by hand from the repository's **Actions** tab → *Alpine 3.25* → **Run workflow**.
 
-### By hand on the server
+### Screenshots in the documentation
+
+The pictures in [docs/images](images/) are made by [take_screenshots.py](../.github/screenshots/take_screenshots.py), on a development computer, against a **test** server that runs the latest code (install the current homepage there first):
+
+```sh
+pip install playwright pillow && python -m playwright install chromium
+python .github/screenshots/take_screenshots.py --url https://valkyrie.local --user admin
+```
+
+It asks for the password, signs in, and shows example data (apps, VMs, monitors) through the real dashboard, so nothing from the test server's own disks, files or accounts appears. The account always shows as **admin**, and the script stops without saving if the real login name is visible on a page. Expected: five lines `wrote …/docs/images/<name>.png`. Open the pictures before committing them. Make them again whenever a pictured page changes.
+
+## By hand on the server
 
 ## By hand on the server
 

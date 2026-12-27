@@ -125,3 +125,12 @@ Four layers, each with only the rights it needs:
   like, and what survives a reboot. Mark examples and machine-specific values as such.
 - Explain each thing in one guide and link to it from the others instead of keeping a second
   copy. Keep `docs/README.md`, each guide's navigation line and every link and anchor working.
+- **Neutral examples only.** In docs, screenshots, tests, fixtures, commit messages and example
+  data, the account is always `admin`, the server `valkyrie` / `valkyrie.local`, addresses
+  `192.168.1.x` and names generic (`win-server`, `you@example.com`). Never the owner's real user
+  name, host names, addresses, e-mail, files or apps.
+- **Screenshots stay current.** The pictures in `docs/images/` are made with
+  `.github/screenshots/take_screenshots.py` against a test server running the latest code; it
+  replays example data, always shows the account as `admin` and refuses a picture in which the
+  real login name is visible. Whenever a change alters a pictured page (overview, VMs, Watchdog
+  list, workflow editor, Run workflow), regenerate them in the same change and look at them.

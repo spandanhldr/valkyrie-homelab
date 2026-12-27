@@ -14,7 +14,7 @@ STUB = '''<script>
 window.sent=[];
 let saved=[];
 const targets={projects:[{name:'jellyfin',storage:'disk:ssd',label:'SSD'}],containers:[{name:'jellyfin',state:'running',project:'jellyfin'},{name:'nextcloud',state:'running'}],
-  vms:[{name:'win11',state:'running'}],services:['nginx','samba'],disks:[{name:'nvme0n1',label:'690 NEO Pro'}],mounts:['/','/media/usb','/mnt/disk-nvme0n1p1'],admin:'bubun',kinds:[]};
+  vms:[{name:'win11',state:'running'}],services:['nginx','samba'],disks:[{name:'nvme0n1',label:'690 NEO Pro'}],mounts:['/','/media/usb','/mnt/disk-nvme0n1p1'],admin:'admin',kinds:[]};
 const now=()=>Math.floor(Date.now()/1000);
 function item(m){const c={...m.check};delete c.secret;
   const flow=JSON.parse(JSON.stringify(m.flow));for(const n of flow.nodes){if(n.type==='webhook'){n.has_secret=!!n.url||!!n.has_secret;n.host='ntfy.sh';delete n.url;}if(n.secret){n.has_secret=true;delete n.secret;}}
