@@ -288,38 +288,17 @@ def is_open(target, port, timeout=0.5):
 TITLE = re.compile(rb'<title[^>]*>([^<]{1,120})</title>', re.I)
 
 
-NOT_PAGE = set()  # (address, port) that answered HTTP in this scan but with no page to open
-NOT_PAGE_LOCK = threading.Lock()
-
-
-def is_page(status, headers):
-    """Whether an answer to GET / is something to open in a browser: an HTML page, a
-    redirect (usually to the sign-in or start page), or a sign-in the browser shows (401 with
-    a WWW-Authenticate challenge, or an HTML 401/403 page). Plain text (MongoDB's "you are
-    trying to access MongoDB over HTTP"), JSON from an API, 404 and other errors are not."""
-    html = (headers.get('Content-Type') or '').split(';')[0].strip().lower() in ('text/html', 'application/xhtml+xml')
-    if status == 200:
-        return html
-    if status in (301, 302, 303, 307, 308):
-        return bool(headers.get('Location'))
-    if status == 401:
-        return html or (headers.get('WWW-Authenticate') or '').lower().startswith(('basic', 'digest'))
-    if status == 403:
-        return html
-    return False
-
-
 def web_page(target, port, scheme, timeout=1.5):
-    """(is a web app, page title). GET / without following redirects (see is_page)."""
+    """(is a web app, page title). GET / without following redirects: an answer below 400,
+    or 401/403 (a sign-in), is a web app; 404 and other errors are services that only
+    speak HTTP (Windows remote management, APIs), not something to open in a browser."""
     conn = None
     try:
         cls = http.client.HTTPSConnection if scheme == 'https' else http.client.HTTPConnection
         conn = cls(target, port, timeout=timeout, **({'context': TLS} if scheme == 'https' else {}))
         conn.request('GET', '/', headers={'User-Agent': 'Valkyrie-Discovery/2.0', 'Connection': 'close'})
         res = conn.getresponse()
-        if not is_page(res.status, res.headers):
-            with NOT_PAGE_LOCK:
-                NOT_PAGE.add((target, port))
+        if not (res.status < 400 or res.status in (401, 403)):
             return False, ''
         if res.status != 200:  # "302 Found", "401 Unauthorized"…: not the app's name
             return True, ''
@@ -425,8 +404,6 @@ def scan_once(discovered, docker, vms):
             ports.setdefault(p, set()).add(config.get('lan_ip') or '127.0.0.1')
     targets = vm_lan_targets(vms)
     vm_lan = {ip: name for ip, (name, _) in targets.items()}
-    with NOT_PAGE_LOCK:
-        NOT_PAGE.clear()
     with ThreadPoolExecutor(max_workers=24) as pool:
         results = dict(zip(ports, pool.map(lambda p: detect(p, ports[p], known), ports)))
         vm_found = scan_vms(targets, discovered, excluded - RESERVED, pool, config['vm_sweep'])  # the reserved ports are this server's own
@@ -450,16 +427,6 @@ def scan_once(discovered, docker, vms):
             return True
         return port in container_ports(docker, running_only=False) or port in vm_names
     discovered = {p: item for p, item in discovered.items() if owned(p, item)}
-    # Found earlier, but now it answers without a page to open (an older version took any
-    # HTTP answer for an app): not an app, so the card goes.
-    with NOT_PAGE_LOCK:
-        not_page = set(NOT_PAGE)
-
-    def no_page(p, item):
-        if isinstance(p, str):
-            return p not in vm_results and (item.get('host'), item.get('port')) in not_page
-        return not results.get(p) and any((t, p) in not_page for t in ports.get(p, ()))
-    discovered = {p: item for p, item in discovered.items() if not no_page(p, item)}
     for port, scheme in results.items():
         if not scheme or port in known or port in excluded:
             continue
