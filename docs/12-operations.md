@@ -1,6 +1,6 @@
-# 05 · Operations, troubleshooting and recovery
+# 12 · Operations, troubleshooting and recovery
 
-[Home](../README.md) · [Previous: Console and Docker install](04-docker-installer.md) · [Next: Disk management](06-disk-management.md)
+[Home](../README.md) · [All guides](README.md) · [← Watchdog](11-watchdog.md) · [Backend API and session gateway (developers) →](13-backend-api.md)
 
 ## How the services fit together
 
@@ -12,7 +12,7 @@
 | `valkyrie-https` | nginx on 80/443 | `doas rc-service valkyrie-https status` |
 | Django | Started by the agent as `valhome` | `/var/log/valkyrie-home.log` |
 
-If the agent is down, nobody can sign in (passwords are checked by the agent) and the dashboard pages are missing. If the API is down, sign-in fails closed and the dashboard reports *Backend API unavailable*. Details: [core](../alpine/core/README.md#troubleshooting), [console](../alpine/console/README.md#12-troubleshooting).
+If the agent is down, nobody can sign in (passwords are checked by the agent) and the dashboard pages are missing. If the API is down, sign-in fails closed and the dashboard reports *Backend API unavailable*. Details: [core](03-core-services.md#troubleshooting), [console](05-console-and-docker-apps.md#12-troubleshooting).
 
 ## Daily health checks
 
@@ -46,7 +46,7 @@ A service can be intentionally absent if you skipped its installation guide. Che
 
 ### Watchdog and network storage
 
-See the [Watchdog guide](09-watchdog.md) for monitors, alerts, restarts, guarded apps, boot ordering and offline SMB recovery. Its root-only configuration is saved with `lbu`; protect boot USB backups because they contain SMB passwords and webhook addresses. History is kept on the boot USB under `/media/usb/valkyrie-agent/`. Check `/var/log/valkyrie-agent.log` for transitions.
+See the [Watchdog guide](11-watchdog.md) for monitors, alerts, restarts, guarded apps, boot ordering and offline SMB recovery. Its root-only configuration is saved with `lbu`; protect boot USB backups because they contain SMB passwords and webhook addresses. History is kept on the boot USB under `/media/usb/valkyrie-agent/`. Check `/var/log/valkyrie-agent.log` for transitions.
 
 ### Homepage release
 
@@ -122,7 +122,7 @@ Include the pause file in lbu and commit if it must persist across reboot. When 
 
 ### Core services and console
 
-`alpine/`, `backend/` and `system-agent/` are trusted host code. Review the change, copy all three folders from the same revision and re-run the [installer](../alpine/README.md) over SSH, ticking the *update* line for `core` and/or `console` (with `--plain`: *Update its files*). If the new core fails its health check, the installer restarts the previous services and saves nothing. Restarting the agent shuts running VMs down cleanly and restores marked Compose projects.
+`alpine/`, `backend/` and `system-agent/` are trusted host code. Review the change, copy all three folders from the same revision and re-run the [installer](02-installer.md) over SSH, ticking the *update* line for `core` and/or `console` (with `--plain`: *Update its files*). If the new core fails its health check, the installer restarts the previous services and saves nothing. Restarting the agent shuts running VMs down cleanly and restores marked Compose projects.
 
 ### Alpine packages
 
@@ -153,7 +153,7 @@ doas cat /run/valkyrie-https/active
 doas tail -n 30 /var/log/valkyrie-https.log
 ```
 
-The marker should show the current IPv4 and subnet. The latest console automatically rebinds after address changes and after reboot. If upgrading from a saved-IP install, connect via SSH at the current IPv4 and follow [the installer upgrade instructions](../alpine/README.md); select **core** and **console**. Existing hostnames and certificates are preserved. mDNS is local-link discovery, so clients on an isolated guest network or different VLAN may need local DNS instead.
+The marker should show the current IPv4 and subnet. The latest console automatically rebinds after address changes and after reboot. If upgrading from a saved-IP install, connect via SSH at the current IPv4 and follow [the installer upgrade instructions](02-installer.md); select **core** and **console**. Existing hostnames and certificates are preserved. mDNS is local-link discovery, so clients on an isolated guest network or different VLAN may need local DNS instead.
 
 ### Docker daemon is unavailable
 
@@ -183,11 +183,11 @@ If the resource cards stay dimmed or show `—`, the API could not read that met
 
 ### Files
 
-The Files view works on the whole server as the admin user, and as root after **Open as root** and a password check; see the [file manager guide](07-file-manager.md). Remember `/` and the home folder are RAM: files there do not survive a reboot unless they are on a disk (`/mnt/<disk>`), on `/media/usb`, or saved with `doas lbu commit` (for `/etc`). Root actions and errors: `/var/log/valkyrie-agent.log`.
+The Files view works on the whole server as the admin user, and as root after **Open as root** and a password check; see the [file manager guide](09-file-manager.md). Remember `/` and the home folder are RAM: files there do not survive a reboot unless they are on a disk (`/mnt/<disk>`), on `/media/usb`, or saved with `doas lbu commit` (for `/etc`). Root actions and errors: `/var/log/valkyrie-agent.log`.
 
 ### Virtual machines
 
-See the [VM troubleshooting table](../alpine/vm/README.md#troubleshooting). Quick checks: `doas tail /var/log/valkyrie-agent.log`, and for one VM `doas tail /run/valkyrie-vms/sock/<vm>/qemu.log`.
+See the [VM troubleshooting table](07-virtual-machines.md#troubleshooting). Quick checks: `doas tail /var/log/valkyrie-agent.log`, and for one VM `doas tail /run/valkyrie-vms/sock/<vm>/qemu.log`.
 
 ### Sign-in is refused
 
@@ -212,7 +212,7 @@ df -h
 doas ls -ld /media/usb /mnt/*
 ```
 
-USB must be the writable boot volume with the valkyrie boot archive. A data disk must be mounted read-write directly under `/mnt` with ext4, XFS or Btrfs; the storage list shows the reason when it is not usable. Both mount roots and existing project directories must be owned by root and not writable by group or others. Do not make them world writable or use the unmounted directory for data. Check [disk mounting](../alpine/console/README.md#63-make-an-existing-ssd-available).
+USB must be the writable boot volume with the valkyrie boot archive. A data disk must be mounted read-write directly under `/mnt` with ext4, XFS or Btrfs; the storage list shows the reason when it is not usable. Both mount roots and existing project directories must be owned by root and not writable by group or others. Do not make them world writable or use the unmounted directory for data. Check [disk mounting](05-console-and-docker-apps.md#63-make-an-existing-ssd-available).
 
 ### Everything disappeared after reboot
 

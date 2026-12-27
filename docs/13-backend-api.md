@@ -1,8 +1,8 @@
-# Valkyrie Backend API and session gateway
+# 13 · Backend API and session gateway (developers)
 
-[Home](../README.md) · [System agent](../system-agent/README.md) · [Install on Alpine](../alpine/core/README.md) · [Console](../alpine/console/README.md)
+[Home](../README.md) · [All guides](README.md) · [← Operations, troubleshooting and recovery](12-operations.md) · [System agent (developers) →](14-system-agent.md)
 
-The unprivileged middle layer of Valkyrie. The browser calls this API (through the HTTPS session gateway); the API asks the [system agent](../system-agent/README.md) to do host operations. Django in [homepage/](../homepage/) only serves pages.
+The unprivileged middle layer of Valkyrie. The browser calls this API (through the HTTPS session gateway); the API asks the [system agent](14-system-agent.md) to do host operations. Django in [homepage/](../homepage) only serves pages.
 
 ## Source layout
 
@@ -42,8 +42,8 @@ Expected: `OK` for both (the Unix socket test is skipped as root). The tests use
 
 ## Install or upgrade on Alpine
 
-Choose **core** (API and agent) and **console** (gateway) in the [installer](../alpine/README.md), with `alpine/`, `backend/` and `system-agent/` from the same revision. Details and verification: [alpine/core/README.md](../alpine/core/README.md).
+Choose **core** (API and agent) and **console** (gateway) in the [installer](02-installer.md), with `alpine/`, `backend/` and `system-agent/` from the same revision. Details and verification: [Core services: system agent and Backend API](03-core-services.md).
 
 ### Watchdog
 
-`GET /v1/watchdog` returns the monitors (without SMB passwords, webhook addresses, email passwords or HTTP Authorization values; `has_secret` marks a saved one), counts and recent activity. `GET /v1/watchdog/targets` lists projects, containers, VMs, services, disks and mounts for the editor. `GET /v1/watchdog/history?id=<id>&range=24h|7d` returns uptime and response-time points and the monitor's events. `POST /v1/watchdog/check` `{"id"}` requests an immediate check. `POST /v1/watchdog/save` `{"monitor","old","password"}` (a monitor includes its workflow: `flow` with `nodes` and `edges`), `/v1/watchdog/test` `{"monitor","node","password"}` (runs the check once, or with `node` one action step of the workflow), `/v1/watchdog/run` `{"id","branch":"up"|"down","password"}` (runs a saved branch now), `/v1/watchdog/delete` and `/v1/watchdog/unmount` `{"id","password"}` require the administrator password, verified by the agent. The history response also lists the last 20 workflow `runs` with their steps. See [the Watchdog guide](../docs/09-watchdog.md).
+`GET /v1/watchdog` returns the monitors (without SMB passwords, webhook addresses, email passwords or HTTP Authorization values; `has_secret` marks a saved one), counts and recent activity. `GET /v1/watchdog/targets` lists projects, containers, VMs, services, disks and mounts for the editor. `GET /v1/watchdog/history?id=<id>&range=24h|7d` returns uptime and response-time points and the monitor's events. `POST /v1/watchdog/check` `{"id"}` requests an immediate check. `POST /v1/watchdog/save` `{"monitor","old","password"}` (a monitor includes its workflow: `flow` with `nodes` and `edges`), `/v1/watchdog/test` `{"monitor","node","password"}` (runs the check once, or with `node` one action step of the workflow), `/v1/watchdog/run` `{"id","branch":"up"|"down","password"}` (runs a saved branch now), `/v1/watchdog/delete` and `/v1/watchdog/unmount` `{"id","password"}` require the administrator password, verified by the agent. The history response also lists the last 20 workflow `runs` with their steps. See [the Watchdog guide](11-watchdog.md).

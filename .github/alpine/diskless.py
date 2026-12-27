@@ -2,7 +2,7 @@
 """Boot diskless Alpine from a (virtual) USB stick in QEMU and test Valkyrie on it.
 
 Run by the "Alpine 3.25" workflow on a GitHub runner with KVM. Same steps as on a real
-server (docs/01-alpine-install.md), typed on the serial console:
+server (docs/01-install-alpine.md), typed on the serial console:
 
   boot 1  Alpine from the USB, no saved configuration: setup-alpine in diskless mode,
           configuration (lbu) and package cache on the USB, user admin.

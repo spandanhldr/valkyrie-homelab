@@ -1,6 +1,6 @@
 # 01 · Install Alpine Linux in diskless mode
 
-[Home](../README.md) · [Next: Docker](02-docker.md)
+[Home](../README.md) · [All guides](README.md) · [The Valkyrie installer →](02-installer.md)
 
 ## Before you begin
 
@@ -54,7 +54,7 @@ Use these answers. The exact prompt order can vary by Alpine release.
 | Configuration storage | `usb` |
 | APK cache | `/media/usb/cache` |
 
-Do not choose a disk or a system/data installation mode. The goal is the diskless USB layout shown in [the reference environment](../README.md#reference-environment).
+Do not choose a disk or a system/data installation mode. The goal is the diskless USB layout described in [What you need](../README.md#what-you-need).
 
 Check network access before proceeding:
 
@@ -109,7 +109,7 @@ The result must show UID 0. Use the admin password when prompted. Keep direct ro
 
 ## 4. Enable packages and mDNS
 
-> The [installer](../alpine/README.md)'s `base` component performs this step for you, and also installs the SFTP add-on for WinSCP/FileZilla (`openssh-sftp-server`). Do it by hand only if you are not using the installer.
+> The [installer](02-installer.md)'s `base` component performs this step for you, and also installs the SFTP add-on for WinSCP/FileZilla (`openssh-sftp-server`). Do it by hand only if you are not using the installer.
 
 In the Alpine SSH session:
 
@@ -177,5 +177,5 @@ Wait for the server to boot from the USB, reconnect via SSH, and confirm hostnam
 
 ## Next
 
-- **Recommended:** run the [Valkyrie installer](../alpine/README.md). It sets up Avahi and SSH, Docker, the core services, the homepage, the secure console, virtual machines and file sharing in one guided run using the hostname and user you chose here (the active LAN IPv4 is detected automatically).
-- **Manual alternative:** continue with [02 · Docker](02-docker.md), then guides 03 and 04.
+- **Recommended:** run the [Valkyrie installer](02-installer.md). It sets up Avahi and SSH, Docker, the core services, the homepage, the secure console, virtual machines and file sharing in one guided run using the hostname and user you chose here (the active LAN IPv4 is detected automatically).
+- **Manual alternative:** continue with [06 · Docker Engine](06-docker.md), then [03 · Core services](03-core-services.md) and [05 · Sign-in, Docker apps, terminal and power](05-console-and-docker-apps.md).

@@ -1,6 +1,6 @@
-# 08 · File sharing (SMB)
+# 10 · File sharing (SMB)
 
-[Home](../README.md) · [Previous: File manager](07-file-manager.md) · [Console](../alpine/console/README.md)
+[Home](../README.md) · [All guides](README.md) · [← File manager](09-file-manager.md) · [Watchdog →](11-watchdog.md)
 
 The **Shares** page (`https://<hostname>.local/#shares`) shares folders with other computers on your home network over **SMB**, the same protocol Windows, macOS, Linux, Android and iOS file apps use. Each share has its own users and passwords, separate from your admin account.
 

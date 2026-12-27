@@ -314,6 +314,11 @@ class WatchdogBrowserTests(unittest.TestCase):
                 self.assertEqual((c['check']['kind'], c['check']['host'], c['timeout']), ('ping', '192.168.1.1', 10))
                 self.assertIn({'from': 'n2', 'port': 'next', 'to': c['id']}, m['flow']['edges'])
                 self.assertTrue(any(e['from'] == c['id'] and e['port'] == 'failed' for e in m['flow']['edges']))
+                # The list's summary names only actions: a check node adds no empty item.
+                tag = page.evaluate("()=>{const t=document.querySelector('.wd-tag.fail');return t?t.textContent:''}")
+                if tag:
+                    self.assertNotIn(', ,', tag)
+                    self.assertFalse(tag.startswith('✗ ,'), tag)
 
                 # The step list collapses to a rail of icons that still adds steps, and stays so.
                 page.locator('#wfPClose').click()

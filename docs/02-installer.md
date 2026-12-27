@@ -1,8 +1,8 @@
-# alpine/ · Turn a fresh diskless Alpine into a Valkyrie server
+# 02 · The Valkyrie installer
 
-[Home](../README.md) · [Alpine install guide](../docs/01-alpine-install.md) · [Operations](../docs/05-operations.md)
+[Home](../README.md) · [All guides](README.md) · [← Install Alpine Linux in diskless mode](01-install-alpine.md) · [Core services: system agent and Backend API →](03-core-services.md)
 
-This folder holds the **Alpine-specific installer and service configuration**. The application sources are the sibling folders `backend/` and `system-agent/`. The quickest way to get all of them onto the server and start the installer is one command, run **on the server** over SSH as your admin user:
+The repository's [`alpine/`](../alpine/) folder holds the **Alpine-specific installer and service configuration**. The application sources are the sibling folders `backend/` and `system-agent/`. The quickest way to get all of them onto the server and start the installer is one command, run **on the server** over SSH as your admin user:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
@@ -29,12 +29,12 @@ Valkyrie follows a four-layer design: **Django** serves the dashboard pages; the
 - [Unattended install with a config file](#unattended-install-with-a-config-file)
 - [Running it again, adding components, updating](#running-it-again-adding-components-updating)
 - [What each component does](#what-each-component-does)
-- [What is in this folder](#what-is-in-this-folder)
+- [What is in the alpine folder](#what-is-in-the-alpine-folder)
 - [Troubleshooting the installer](#troubleshooting-the-installer)
 
 ## What you need first
 
-Finish [guide 01 · Install Alpine Linux in diskless mode](../docs/01-alpine-install.md). In short, on the server's own screen and keyboard:
+Finish [01 · Install Alpine Linux in diskless mode](01-install-alpine.md). In short, on the server's own screen and keyboard:
 
 1. Boot the **Alpine Linux Extended (x86_64)** USB.
 2. Run `setup-alpine` and answer: your hostname (for example `valkyrie`), DHCP networking, a root password, **create an admin user** (for example `admin`), `openssh`, disk **`none`**, configuration storage **`usb`**, APK cache **`/media/usb/cache`**.
@@ -48,7 +48,7 @@ Check from your PC that `ssh <admin>@<server-ip>` works. The installer verifies 
 | Hostname | `valkyrie` | Must match the name chosen in `setup-alpine` (default = current name) |
 | Admin user | `admin` | The user created in `setup-alpine`; its Alpine password logs in to the dashboard |
 
-The examples are the example server's values. Use your own; nothing in this folder needs editing by hand.
+The examples are the example server's values. Use your own; nothing in the `alpine/` folder needs editing by hand.
 
 Once base is installed, use `https://<hostname>.local/` and `ssh <admin>@<hostname>.local` on the same LAN. If upgrading an older IP-bound installation, select **core** and **console** over SSH. The old `VALKYRIE_IP` answer is ignored, the old IP file is retired, and the existing certificate and data are kept. IP changes can briefly interrupt a live connection; reconnect using the same hostname.
 
@@ -125,10 +125,10 @@ On your PC or phone (same network):
 | Open | What it is |
 | --- | --- |
 | `https://<hostname>.local/` | Dashboard. Sign in with the admin user and its Alpine password. |
-| `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the console guide](console/README.md#5-install-your-first-docker-application)). |
-| `https://<hostname>.local/#vms` | Create and run virtual machines from ISO files with a browser console (see [the VM guide](vm/README.md)). |
-| `https://<hostname>.local/#shares` | SMB file sharing, if the `shares` component is installed ([guide](../docs/08-file-sharing.md)). |
-| `https://<hostname>.local/#files` | File manager for the whole server as the admin user (opens in your home folder), with **Open as root** after a password check ([guide](../docs/07-file-manager.md)). |
+| `https://<hostname>.local/#docker` | Upload a `docker-compose.yml` and run it (see [the console guide](05-console-and-docker-apps.md#5-install-your-first-docker-application)). |
+| `https://<hostname>.local/#vms` | Create and run virtual machines from ISO files with a browser console (see [the VM guide](07-virtual-machines.md)). |
+| `https://<hostname>.local/#shares` | SMB file sharing, if the `shares` component is installed ([guide](10-file-sharing.md)). |
+| `https://<hostname>.local/#files` | File manager for the whole server as the admin user (opens in your home folder), with **Open as root** after a password check ([guide](09-file-manager.md)). |
 | Terminal button in the header | A tmux shell as the admin user. |
 
 The browser warns that the certificate is self-signed. Compare the SHA-256 fingerprint it shows with the one printed by the installer before you type a password. If `<hostname>.local` does not open (some Windows/Android setups lack mDNS), add `<server-ip> <hostname>.local` to that device's hosts file; `https://<server-ip>/` only redirects to the name.
@@ -152,19 +152,19 @@ doas sh /tmp/valkyrie-source/alpine/install.sh --config /tmp/my.conf --check
 doas sh /tmp/valkyrie-source/alpine/install.sh --config /tmp/my.conf --yes
 ```
 
-See [valkyrie.conf.example](valkyrie.conf.example) for every setting. The file is read as plain `KEY=value` text and never executed. With `--yes` the installer never waits for input.
+See [valkyrie.conf.example](../alpine/valkyrie.conf.example) for every setting. The file is read as plain `KEY=value` text and never executed. With `--yes` the installer never waits for input.
 
 ## Running it again, adding components, updating
 
 The installer is safe to run again at any time:
 
 - Your answers are remembered in `/etc/valkyrie/valkyrie.conf` (saved on the USB) and offered as defaults.
-- Finished components are detected. `base` and `docker` are skipped. Portainer, offered by older versions, is no longer a component: saved answers that list it are accepted and it is ignored (to remove it from the server, see [guide 02](../docs/02-docker.md#4-removing-portainer-from-an-older-installation)). For an installed `core`, `homepage`, `console`, `vm` or `shares` it offers an *update* line (plain mode: *Update its files*). The certificate is never replaced.
+- Finished components are detected. `base` and `docker` are skipped. Portainer, offered by older versions, is no longer a component: saved answers that list it are accepted and it is ignored (to remove it from the server, see [guide 02](06-docker.md#4-removing-portainer-from-an-older-installation)). For an installed `core`, `homepage`, `console`, `vm` or `shares` it offers an *update* line (plain mode: *Update its files*). The certificate is never replaced.
 - **Add a component later**: run it again and tick the new one.
 - **Update** after getting newer sources (run `get.sh` again, or copy newer matching folders): run it again and tick the *update* lines for **core**, **homepage** and **console** as wanted. In plain mode (`--plain`) answer `y` to *Update its files*. Services restart for a few seconds and everybody is signed out; restarting the agent shuts running VMs down cleanly first.
 - **The dashboard never updates by itself**: nothing is downloaded by the server. A homepage update keeps the previous release on the USB and keeps it running if the new one fails its health check.
 
-**Servers from before the system agent** (with the services on ports 9444–9447 and the old `valkyrie-home` launcher) show `core`, `homepage` and `console` as not installed. Choose them: the core step stops and removes the old services (after a clean VM shutdown), keeps all data, and restarts the old services if the new ones fail their health check. The steps are in [core/README.md](core/README.md#moving-from-the-old-services).
+**Servers from before the system agent** (with the services on ports 9444–9447 and the old `valkyrie-home` launcher) show `core`, `homepage` and `console` as not installed. Choose them: the core step stops and removes the old services (after a clean VM shutdown), keeps all data, and restarts the old services if the new ones fail their health check. The steps are in [Core services: system agent and Backend API](03-core-services.md#moving-from-the-old-services).
 
 ## What each component does
 
@@ -172,31 +172,31 @@ The installer is safe to run again at any time:
 | --- | --- | --- | --- |
 | `base` | Community package repository; OpenSSH with the SFTP add-on, started at boot (your `sshd_config` is not changed); Avahi + D-Bus so `<hostname>.local` works on your LAN | 22, 5353/udp | Package list, service settings |
 | `docker` | Docker Engine, Compose plugin, containerd; started at boot | – | Nothing: images/containers are in RAM unless a project uses USB or disk storage |
-| `core` | System agent (root) and Backend API (`valapi`) via [core/setup.sh](core/setup.sh); PAM password check; replaces the old services. Guide: [core/README.md](core/README.md) | None (Unix sockets only) | Agent, API and service files in `/etc`; API state in `/media/usb/valkyrie-api/` |
-| `homepage` | Django, and a release packed from your source copy's `homepage/` via [homepage/setup.sh](homepage/setup.sh); the agent checks it and runs it as `valhome` | 127.0.0.1:80 (not on the LAN) | Last two releases in `/media/usb/valkyrie-home/` |
-| `console` | Self-signed certificate, session gateway, nginx via [console/setup.sh](console/setup.sh). Guide: [console/README.md](console/README.md) | 80→443, 443 | Certificate and service files in `/etc` |
-| `vm` | libvirt (`libvirtd` with its OpenRC service, `virsh`, network and nwfilter drivers), QEMU, OVMF, swtpm, noVNC, dnsmasq, iptables/ebtables, QEMU as the `qemu` user via [vm/setup.sh](vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](vm/bridge.sh). Guide: [vm/README.md](vm/README.md) | – (consoles via Unix sockets) | Modules list, `/etc/libvirt`; VMs (XML, disks, TPM, snapshots) on the data disks |
-| `shares` | Samba (`smbd` only) for SMB file sharing, `valshare` group, Avahi `_smb._tcp` announcement via [shares/setup.sh](shares/setup.sh). Needs `core`. Samba starts with the first share. Guide: [docs/08-file-sharing.md](../docs/08-file-sharing.md) | 445 (only while a share exists; LAN only) | Shares in `/etc/valkyrie-shares/`, share passwords in `/var/lib/samba/private` (saved with lbu) |
+| `core` | System agent (root) and Backend API (`valapi`) via [core/setup.sh](../alpine/core/setup.sh); PAM password check; replaces the old services. Guide: [Core services: system agent and Backend API](03-core-services.md) | None (Unix sockets only) | Agent, API and service files in `/etc`; API state in `/media/usb/valkyrie-api/` |
+| `homepage` | Django, and a release packed from your source copy's `homepage/` via [homepage/setup.sh](../alpine/homepage/setup.sh); the agent checks it and runs it as `valhome` | 127.0.0.1:80 (not on the LAN) | Last two releases in `/media/usb/valkyrie-home/` |
+| `console` | Self-signed certificate, session gateway, nginx via [console/setup.sh](../alpine/console/setup.sh). Guide: [Sign-in, Docker apps, terminal and power](05-console-and-docker-apps.md) | 80→443, 443 | Certificate and service files in `/etc` |
+| `vm` | libvirt (`libvirtd` with its OpenRC service, `virsh`, network and nwfilter drivers), QEMU, OVMF, swtpm, noVNC, dnsmasq, iptables/ebtables, QEMU as the `qemu` user via [vm/setup.sh](../alpine/vm/setup.sh); optional IOMMU boot options; Ethernet bridge helper [vm/bridge.sh](../alpine/vm/bridge.sh). Guide: [Virtual machines](07-virtual-machines.md) | – (consoles via Unix sockets) | Modules list, `/etc/libvirt`; VMs (XML, disks, TPM, snapshots) on the data disks |
+| `shares` | Samba (`smbd` only) for SMB file sharing, `valshare` group, Avahi `_smb._tcp` announcement via [shares/setup.sh](../alpine/shares/setup.sh). Needs `core`. Samba starts with the first share. Guide: [docs/08-file-sharing.md](10-file-sharing.md) | 445 (only while a share exists; LAN only) | Shares in `/etc/valkyrie-shares/`, share passwords in `/var/lib/samba/private` (saved with lbu) |
 
 The dashboard and console are for your **local network only**. Do not forward these ports on your router.
 
-## What is in this folder
+## What is in the alpine folder
 
 | Path | Purpose |
 | --- | --- |
 | `install.sh` | **Start here.** Guided/unattended installer that runs the scripts below in the right order. |
 | `valkyrie.conf.example` | Answers file for `install.sh --config`. |
-| `core/` | System agent and Backend API: setup, OpenRC services, source staging and its test. Guide: [core/README.md](core/README.md). |
+| `core/` | System agent and Backend API: setup, OpenRC services, source staging and its test. Guide: [Core services: system agent and Backend API](03-core-services.md). |
 | `homepage/` | Packs the dashboard pages into a release and hands it to the system agent. |
-| `console/` | nginx, session gateway service and certificate setup. Guide: [console/README.md](console/README.md). |
-| `vm/` | QEMU/KVM host packages, VT-x/IOMMU checks and the Ethernet bridge helper. Guide: [vm/README.md](vm/README.md). |
-| `shares/` | Samba for SMB file sharing. Guide: [docs/08-file-sharing.md](../docs/08-file-sharing.md). |
+| `console/` | nginx, session gateway service and certificate setup. Guide: [Sign-in, Docker apps, terminal and power](05-console-and-docker-apps.md). |
+| `vm/` | QEMU/KVM host packages, VT-x/IOMMU checks and the Ethernet bridge helper. Guide: [Virtual machines](07-virtual-machines.md). |
+| `shares/` | Samba for SMB file sharing. Guide: [docs/08-file-sharing.md](10-file-sharing.md). |
 
 Nothing in this repository is specific to one server. This server's hostname and admin user are kept in one file, `/etc/valkyrie/valkyrie.conf` (written by the installer before any component runs, saved on the boot USB), and every part reads them from there:
 
 | Part | Reads the values from |
 | --- | --- |
-| Component scripts (`core/`, `console/`, `homepage/`, `vm/`, `shares/`) | [settings.sh](settings.sh): environment set by `install.sh`, otherwise `/etc/valkyrie/valkyrie.conf`. A missing or invalid value stops the script with a message. |
+| Component scripts (`core/`, `console/`, `homepage/`, `vm/`, `shares/`) | [settings.sh](../alpine/settings.sh): environment set by `install.sh`, otherwise `/etc/valkyrie/valkyrie.conf`. A missing or invalid value stops the script with a message. |
 | System agent service | `/etc/conf.d/valkyrie-agent` (`VALKYRIE_ADMIN`), written by `core/setup.sh`. |
 | nginx | `/etc/valkyrie-https/nginx.conf.template` keeps the hostname; the HTTPS supervisor generates `/run/valkyrie-https/nginx.conf` with the live IPv4 and subnet. |
 | Sign-in gateway | `/etc/valkyrie/valkyrie.conf` at start (hostname and admin account). |
@@ -210,7 +210,7 @@ Nothing in this repository is specific to one server. This server's hostname and
 | Message | Fix |
 | --- | --- |
 | `Run as root from your admin account` | Prefix with `doas`. |
-| `The root filesystem is '…', not RAM` | Alpine was installed to a disk ("sys" mode). This project needs diskless mode; reinstall following guide 01 with disk `none`. |
+| `The root filesystem is '…', not RAM` | Alpine was installed to a disk ("sys" mode). This project needs diskless mode; reinstall following [01 · Install Alpine Linux](01-install-alpine.md) with disk `none`. |
 | `No FAT boot USB mounted at /media/usb` | Boot from the Alpine USB. Check with `mount \| grep /media/usb`. |
 | `The boot USB has no saved configuration` | `doas setup-lbu` (choose `usb`), `doas setup-apkcache` (choose `/media/usb/cache`), `doas lbu commit`. |
 | `This server's hostname is 'x', not 'y'` | Accept the current hostname, or change it as shown, reboot, and re-run. |
@@ -218,8 +218,8 @@ Nothing in this repository is specific to one server. This server's hostname and
 | `No community repository` | `doas setup-apkrepos -c`, then re-run. |
 | WinSCP: *Cannot initialize SFTP protocol* | Run the installer's `base` component (or `doas apk add openssh-sftp-server && doas lbu commit`). If the installer warned about a missing `Subsystem sftp` line, add `Subsystem sftp /usr/lib/ssh/sftp-server` to `/etc/ssh/sshd_config`, then `doas rc-service sshd restart` and `doas lbu commit`. Meanwhile use protocol **SCP**. |
 | `The new dashboard failed its health check` | The previous release keeps running. Read `doas tail -n 40 /var/log/valkyrie-home.log`, fix `homepage/`, and run the installer again. |
-| `… did not become healthy` (core) | The old services were restarted and nothing was saved. Read `/var/log/valkyrie-agent.log` and `/var/log/valkyrie-api.log`; see [core troubleshooting](core/README.md#troubleshooting). |
+| `… did not become healthy` (core) | The old services were restarted and nothing was saved. Read `/var/log/valkyrie-agent.log` and `/var/log/valkyrie-api.log`; see [core troubleshooting](03-core-services.md#troubleshooting). |
 | `'x' needs 'y'` | Add the named component, or install it first. |
 | A component fails half-way | Read the last lines above the error, fix the cause, and run the installer again. Logs: `/var/log/valkyrie-agent.log`, `/var/log/valkyrie-api.log`, `/var/log/valkyrie-home.log`, `/var/log/valkyrie-portal.log`, `/var/log/docker.log`. |
 
-More recovery help: [guide 05 · Operations and troubleshooting](../docs/05-operations.md).
+More recovery help: [12 · Operations, troubleshooting and recovery](12-operations.md).

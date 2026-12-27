@@ -393,7 +393,7 @@ command -v rc-service >/dev/null 2>&1 && command -v lbu >/dev/null 2>&1 || die '
 rootfs=$(awk '$2=="/" {t=$3} END{print t}' /proc/mounts)
 case "$rootfs" in
     tmpfs|rootfs) ok 'Root filesystem runs from RAM (diskless mode)' ;;
-    *) die "The root filesystem is '$rootfs', not RAM. These scripts are only for diskless Alpine booted from USB (see docs/01-alpine-install.md)." ;;
+    *) die "The root filesystem is '$rootfs', not RAM. These scripts are only for diskless Alpine booted from USB (see docs/01-install-alpine.md)." ;;
 esac
 awk -v m="$USB" '$2==m && $3=="vfat" {ok=1} END{exit !ok}' /proc/mounts \
     || die "No FAT boot USB mounted at $USB. Boot from the Alpine USB and check with: mount | grep $USB"
@@ -467,7 +467,7 @@ problem=$(deps_problem)
 [ -z "$problem" ] || die "$problem"
 if selected core || selected console || selected homepage; then
     sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" >/dev/null 2>&1 \
-        || { sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" || true; die 'Application source siblings are required. See alpine/README.md.'; }
+        || { sh "$SRC/core/source-layout.sh" check "$SOURCE_ROOT" || true; die 'Application source siblings are required. See docs/02-installer.md.'; }
 fi
 
 # Questions that the component scripts would otherwise ask halfway through.

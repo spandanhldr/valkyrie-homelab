@@ -1,32 +1,32 @@
-# Core: system agent and Backend API
+# 03 · Core services: system agent and Backend API
 
-[Home](../../README.md) · [Installer](../README.md) · [Console](../console/README.md) · [Backend source](../../backend/README.md) · [Agent source](../../system-agent/README.md)
+[Home](../README.md) · [All guides](README.md) · [← The Valkyrie installer](02-installer.md) · [The dashboard →](04-dashboard.md)
 
 The **core** component installs the two services that do the work behind the dashboard:
 
 | Layer | Runs as | Listens on | Does |
 | --- | --- | --- | --- |
-| Django frontend ([homepage/](../../homepage/)) | `valhome` | `127.0.0.1:80` | Dashboard pages and static files only |
-| Backend API ([backend/valkyrie_api/](../../backend/valkyrie_api/)) | `valapi` | `/run/valkyrie-api/api.sock` (0600) | Resource metrics, app discovery and cards, and every API request from the browser |
-| System agent ([system-agent/](../../system-agent/)) | root | `/run/valkyrie-agent/agent.sock` (0660 root:valapi) | Only explicitly permitted operations: PAM password check, Docker inventory and container management, disk management, Compose installs, files (as admin), terminal (as admin), VMs through libvirt (QEMU as `qemu`), reboot/power-off, the homepage launcher |
+| Django frontend ([homepage/](../homepage)) | `valhome` | `127.0.0.1:80` | Dashboard pages and static files only |
+| Backend API ([backend/valkyrie_api/](../backend/valkyrie_api)) | `valapi` | `/run/valkyrie-api/api.sock` (0600) | Resource metrics, app discovery and cards, and every API request from the browser |
+| System agent ([system-agent/](../system-agent)) | root | `/run/valkyrie-agent/agent.sock` (0660 root:valapi) | Only explicitly permitted operations: PAM password check, Docker inventory and container management, disk management, Compose installs, files (as admin), terminal (as admin), VMs through libvirt (QEMU as `qemu`), reboot/power-off, the homepage launcher |
 | Alpine Linux | | | Docker, hardware, OS |
 
-The browser reaches the API only through the [console](../console/README.md) gateway. The agent accepts a request only from the API's user (checked with `SO_PEERCRED`) and only on its fixed routes; anything else is refused. Reboot, power-off and Docker installs carry the password, which the agent checks itself.
+The browser reaches the API only through the [console](05-console-and-docker-apps.md) gateway. The agent accepts a request only from the API's user (checked with `SO_PEERCRED`) and only on its fixed routes; anything else is refused. Reboot, power-off and Docker installs carry the password, which the agent checks itself.
 
 The agent also runs the homepage: the installer's `homepage` component leaves a release packed from your source copy on the boot USB, and the agent starts Django as `valhome`, health-checks it and keeps the previous release if a new one fails. Nothing is downloaded. It keeps the last two releases on the boot USB (`/media/usb/valkyrie-home/`), so the dashboard comes back after a reboot even without Internet.
 
 ## Install or update
 
-Choose **core** in the [installer](../README.md), over SSH:
+Choose **core** in the [installer](02-installer.md), over SSH:
 
 ```sh
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
-It needs `base` and `docker`, and the sibling folders `backend/` and `system-agent/` from the same revision as `alpine/`. [setup.sh](setup.sh):
+It needs `base` and `docker`, and the sibling folders `backend/` and `system-agent/` from the same revision as `alpine/`. [setup.sh](../alpine/core/setup.sh):
 
-1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2 cifs-utils samba-client wget iw`, and the disk tools for the [Disks page](../../docs/06-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
-2. Keeps Wi-Fi awake: installs [wifi-awake.start](wifi-awake.start) as `/etc/local.d/valkyrie-wifi-awake.start`, enables the OpenRC `local` service and runs it, so power saving is off on every wireless interface now and at every boot (wired interfaces are not touched). GNU `wget` replaces BusyBox's: see [Downloads fail the first time](#downloads-fail-the-first-time).
+1. Installs from the stable Alpine repositories (never pip): `python3 py3-fastapi uvicorn py3-psutil py3-aiohttp py3-websockets linux-pam tmux git openssh-client-default iproute2 cifs-utils samba-client wget iw`, and the disk tools for the [Disks page](08-disk-management.md): `blkid sfdisk wipefs partx util-linux-misc e2fsprogs e2fsprogs-extra xfsprogs xfsprogs-extra btrfs-progs dosfstools exfatprogs ntfs-3g-progs smartmontools`.
+2. Keeps Wi-Fi awake: installs [wifi-awake.start](../alpine/core/wifi-awake.start) as `/etc/local.d/valkyrie-wifi-awake.start`, enables the OpenRC `local` service and runs it, so power saving is off on every wireless interface now and at every boot (wired interfaces are not touched). GNU `wget` replaces BusyBox's: see [Downloads fail the first time](#downloads-fail-the-first-time).
 3. Creates the system accounts `valapi` (only in its own group, never in `docker`) and `valhome`.
 4. Installs the PAM helper `/etc/valkyrie-install/auth.py` and `/etc/pam.d/valkyrie-install`, and removes the obsolete saved IP file. The agent detects the active LAN IPv4/subnet directly rather than storing a lease. VM NAT forwards and managed Samba ACLs follow changes at runtime.
 5. Builds the agent from the copied source with Go (installed temporarily, removed afterwards), without downloads, after running its tests.
@@ -36,7 +36,7 @@ It needs `base` and `docker`, and the sibling folders `backend/` and `system-age
 
 Run it again after copying a newer source to update both services. Running VMs are shut down cleanly when the agent restarts (it gives them up to 60 seconds).
 
-For the Watchdog (monitors, alerts, restarts, guarded apps and managed SMB mounts), update both Core and Homepage. See the [Watchdog guide](../../docs/09-watchdog.md) for configuration, persistence, and troubleshooting.
+For the Watchdog (monitors, alerts, restarts, guarded apps and managed SMB mounts), update both Core and Homepage. See the [Watchdog guide](11-watchdog.md) for configuration, persistence, and troubleshooting.
 
 ### Moving from the old services
 
@@ -119,7 +119,7 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 | --- | --- | --- |
 | `/etc/valkyrie-agent/agent` | Agent program (folder 0755: the file manager runs it as the admin user) | Yes |
 | `/etc/valkyrie-api/backend.py`, `valkyrie_api/` | Backend API (its settings, changed on the dashboard, are in `/media/usb/valkyrie-api/dashboard.json`) | Yes |
-| `/etc/init.d/valkyrie-agent`, `/etc/init.d/valkyrie-api` | Services ([agent.openrc](agent.openrc), [api.openrc](api.openrc)) | Yes |
+| `/etc/init.d/valkyrie-agent`, `/etc/init.d/valkyrie-api` | Services ([agent.openrc](../alpine/core/agent.openrc), [api.openrc](../alpine/core/api.openrc)) | Yes |
 | `/etc/valkyrie-install/auth.py`, `ip`, `/etc/pam.d/valkyrie-install` | Password check and LAN address | Yes |
 | `/var/lib/valkyrie-api/` | API state (app cards, discovery); saved to `/media/usb/valkyrie-api/` every 10 s | USB copy |
 | `/run/valkyrie-home/` | Running homepage release | No (RAM) |
@@ -127,4 +127,4 @@ Restart order if needed: `doas rc-service valkyrie-agent restart && doas rc-serv
 
 ## For developers
 
-The installer never builds or runs anything from the homepage release branch: the agent and API come only from the folders you copy and install over SSH. [source-layout.sh](source-layout.sh) checks and stages the source files (no caches, tests or credentials); [test-source-layout.sh](test-source-layout.sh) tests it. Application tests live in [backend/](../../backend/README.md) and [system-agent/](../../system-agent/README.md).
+The installer never builds or runs anything from the homepage release branch: the agent and API come only from the folders you copy and install over SSH. [source-layout.sh](../alpine/core/source-layout.sh) checks and stages the source files (no caches, tests or credentials); [test-source-layout.sh](../alpine/core/test-source-layout.sh) tests it. Application tests live in [backend/](13-backend-api.md) and [system-agent/](14-system-agent.md).

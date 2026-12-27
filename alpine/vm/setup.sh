@@ -137,7 +137,7 @@ apk add $VM_PACKAGES
 for p in $VM_OPTIONAL; do
     apk add "$p" || case "$p" in
         ovmf)  warn 'Package ovmf unavailable: UEFI and Windows VMs are disabled.' ;;
-        swtpm) warn 'Package swtpm unavailable: VMs get no TPM 2.0 (Windows 11 setup then needs the bypass in vm/README.md).' ;;
+        swtpm) warn 'Package swtpm unavailable: VMs get no TPM 2.0 (Windows 11 setup then needs the bypass in docs/07-virtual-machines.md).' ;;
         novnc) warn 'Package novnc unavailable: the browser console is disabled.' ;;
         *)     warn "Package $p unavailable: device names on the passthrough list are shown as IDs." ;;
     esac
@@ -194,7 +194,7 @@ fi
 for old in /mnt/*/valkyrie-vms/*/vm.json; do
     [ -f "$old" ] || continue
     [ -f "$(dirname "$old")/domain.xml" ] && continue
-    warn "Old VM not used by libvirt: $(dirname "$old") (see vm/README.md, Upgrading)"
+    warn "Old VM not used by libvirt: $(dirname "$old") (see docs/07-virtual-machines.md, Upgrading)"
 done
 
 # -------------------------------------------------------------------- save ---

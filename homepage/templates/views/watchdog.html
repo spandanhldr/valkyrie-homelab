@@ -81,7 +81,8 @@ const tLabel=t=>({project:'Docker project ',container:'container ',vm:'VM ',serv
 function tags(m){const t=el('span','wd-tags');const add=(s,cls)=>t.append(el('span','wd-tag'+(cls?' '+cls:''),s));const ns=(m.flow?.nodes||[]).filter(n=>n.type!=='trigger'&&!n.disabled);
  const on=p=>{const out=new Set();const walk=id=>{for(const e of (m.flow?.edges||[]).filter(e=>e.from===id&&(id!=='trigger'||e.port===p))){const n=(m.flow.nodes||[]).find(x=>x.id===e.to);if(n&&!out.has(n.id)){out.add(n.id);walk(n.id);}}};walk('trigger');return [...out].map(id=>m.flow.nodes.find(n=>n.id===id)).filter(n=>n&&!n.disabled&&n.type!=='guard');};
  const g=guardsOf(m);if(g.length)add('keeps '+g.length+' stopped');
- const fail=[...new Set(on('down').map(n=>NODE_TAG[n.type]))].filter(x=>!['wait','if','limit','repeat'].includes(x)),ok=[...new Set(on('up').map(n=>NODE_TAG[n.type]))].filter(x=>!['wait','if','limit','repeat'].includes(x));
+ const acts=p=>[...new Set(on(p).map(n=>NODE_TAG[n.type]))].filter(x=>x&&!['wait','if','limit','repeat'].includes(x)); // actions only: checks and flow nodes decide, they do nothing
+ const fail=acts('down'),ok=acts('up');
  if(fail.length)add('✗ '+fail.join(', '),'fail');if(ok.length)add('✓ '+ok.join(', '),'ok');if(!ns.length)add('no nodes');
  if(m.running)add('running…','run');else if(m.last_run&&m.last_run.status==='failed')add('last run had errors','bad');
  if(m.mount_path)add(m.mounted?'mounted':'not mounted');return t;}

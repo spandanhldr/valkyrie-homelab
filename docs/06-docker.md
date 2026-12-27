@@ -1,8 +1,8 @@
-# 02 · Docker Engine
+# 06 · Docker Engine
 
-[Home](../README.md) · [Previous: Alpine](01-alpine-install.md) · [Next: Homepage](03-homepage.md)
+[Home](../README.md) · [All guides](README.md) · [← Sign-in, Docker apps, terminal and power](05-console-and-docker-apps.md) · [Virtual machines →](07-virtual-machines.md)
 
-> **Using the installer?** Its `docker` component does everything in this guide; see [alpine/README.md](../alpine/README.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `admin`); substitute your own.
+> **Using the installer?** Its `docker` component does everything in this guide; see [The Valkyrie installer](02-installer.md). Keep reading for details, manual installation and storage behaviour. Commands below use the reference values (`valkyrie`, `admin`); substitute your own.
 
 ## 1. Install Docker
 
@@ -42,7 +42,7 @@ Only administrators should use `doas docker`. Membership in the Docker group or 
 | Other Docker images, containers and normal named volumes | Default Docker/containerd storage | Lost with RAM on reboot unless separately restored or stored persistently |
 | Application bind-mounted data | Storage path specified in Compose | Persists only if the backing filesystem persists |
 
-Docker's own storage is in RAM. Projects installed from the dashboard's **Docker install** page keep their folder on the boot USB or a data disk, and are pulled and started again at boot when *Start this project again after a reboot* is ticked ([guide 04](04-docker-installer.md)).
+Docker's own storage is in RAM. Projects installed from the dashboard's **Docker install** page keep their folder on the boot USB or a data disk, and are pulled and started again at boot when *Start this project again after a reboot* is ticked ([guide 04](05-console-and-docker-apps.md)).
 
 ## 3. Reboot checklist
 
@@ -88,4 +88,4 @@ doas mount -o remount,rw /media/usb
 doas rm -r /media/usb/portainer-usb
 ```
 
-Continue to [03 · Homepage](03-homepage.md).
+Continue to [07 · Virtual machines](07-virtual-machines.md) or back to [all guides](README.md).

@@ -1,8 +1,8 @@
-# 03 · Django homepage (dashboard pages)
+# 04 · The dashboard
 
-[Home](../README.md) · [Previous: Docker](02-docker.md) · [Next: Console and Docker install](04-docker-installer.md)
+[Home](../README.md) · [All guides](README.md) · [← Core services: system agent and Backend API](03-core-services.md) · [Sign-in, Docker apps, terminal and power →](05-console-and-docker-apps.md)
 
-The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](../backend/README.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [installer](../alpine/README.md) packs the `homepage/` folder of your source copy into a release; the [system agent](../system-agent/README.md) checks it and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](../alpine/console/README.md) at `https://valkyrie.local/`.
+The homepage is the **frontend layer**: a small Django application that serves the dashboard pages and their static files. It holds no host data itself; the page in your browser calls the [Backend API](13-backend-api.md) through the signed-in HTTPS gateway for metrics, apps, files, VMs, Docker and the terminal. The [installer](02-installer.md) packs the `homepage/` folder of your source copy into a release; the [system agent](14-system-agent.md) checks it and runs Django as the unprivileged `valhome` user on `127.0.0.1:80`, so it is reachable only through the [console](05-console-and-docker-apps.md) at `https://valkyrie.local/`.
 
 ### Dashboard density
 
@@ -22,9 +22,9 @@ The Backend API measures them (`backend/valkyrie_api/metrics.py`, with `psutil`)
 | GPU | Intel/AMD: world-readable files under `/sys/class/drm/card*`. NVIDIA: `nvidia-smi`, if installed in `/usr/bin` | **AMD** (`amdgpu`): busy %, clock, VRAM, temperature, power. **Intel** (`i915`): busy % estimated from RC6 sleep residency, plus clock; integrated GPUs have no dedicated VRAM, so that row is hidden. **NVIDIA**: busy %, VRAM, temperature, power, clock (the proprietary driver is rarely available on Alpine). The first GPU fills the ring; further GPUs appear as bars below it. If the driver exposes no busy figure, the ring shows clock speed as a share of the maximum. |
 | Network | Byte counters of physical interfaces, rate from the change between requests | Loopback and virtual `veth*`, `docker*`, `br-*`, `tun*`, `tap*`, `wg*` interfaces are excluded to avoid double counting container traffic. |
 
-The Overview is arranged from top to bottom: **Host resources**, **Apps**, then **Virtual machines**, **Containers** and **Shares** side by side (stacked on narrow screens). Shares appears only when at least one SMB share exists ([file sharing](08-file-sharing.md)). Containers lists running containers first with state or health, image, CPU, memory, uptime, Compose project and clickable published ports; stopped containers are folded under *Show N stopped*. Click a container to open it on the **Containers** page (logs, actions, editing; see the [console guide](../alpine/console/README.md#9-manage-containers)). The data comes from the agent's Docker inventory; neither Django nor the API touches the Docker socket.
+The Overview is arranged from top to bottom: **Host resources**, **Apps**, then **Virtual machines**, **Containers** and **Shares** side by side (stacked on narrow screens). Shares appears only when at least one SMB share exists ([file sharing](10-file-sharing.md)). Containers lists running containers first with state or health, image, CPU, memory, uptime, Compose project and clickable published ports; stopped containers are folded under *Show N stopped*. Click a container to open it on the **Containers** page (logs, actions, editing; see the [console guide](05-console-and-docker-apps.md#9-manage-containers)). The data comes from the agent's Docker inventory; neither Django nor the API touches the Docker socket.
 
-To check the data on the server without a browser, see [core · Verify](../alpine/core/README.md#verify); the dashboard reads it from `/__valkyrie/api/v1/overview`.
+To check the data on the server without a browser, see [core · Verify](03-core-services.md#verify); the dashboard reads it from `/__valkyrie/api/v1/overview`.
 
 ### Collapsible navigation
 
@@ -35,15 +35,15 @@ To check the data on the server without a browser, see [core · Verify](../alpin
 
 ### Watchdog
 
-The **Watchdog** sidebar page lists monitors (websites, ports, ping, DNS, containers, VMs, services, free space, disk health, mounts, SMB shares and custom commands) with their state, 24-hour uptime bars and response times. Click one for a 24-hour or 7-day chart and its events. **Edit workflow** opens a full-screen, n8n-style canvas: the check is the trigger, and you drag steps (notifications, messages, email, HTTP, commands, start/stop/restart, keep stopped, wait, if, limit, repeat) onto its **On failure** and **On success** outputs. See the [Watchdog guide](09-watchdog.md). Update both Core and Homepage to use it.
+The **Watchdog** sidebar page lists monitors (websites, ports, ping, DNS, containers, VMs, services, free space, disk health, mounts, SMB shares and custom commands) with their state, 24-hour uptime bars and response times. Click one for a 24-hour or 7-day chart and its events. **Edit workflow** opens a full-screen, n8n-style canvas: the check is the trigger, and you drag steps (notifications, messages, email, HTTP, commands, start/stop/restart, keep stopped, wait, if, limit, repeat) onto its **On failure** and **On success** outputs. See the [Watchdog guide](11-watchdog.md). Update both Core and Homepage to use it.
 
 ### Docker install, files, VMs and terminal
 
-All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](../alpine/console/README.md) for sign-in, Docker install and the terminal, and the [VM guide](../alpine/vm/README.md). The **New VM** form is shared by all guests: choose firmware, Secure Boot (on by default with supported UEFI), TPM, disk bus and network model separately. Check **Autostart** only for disk-backed VMs to start them after a server reboot. Advanced hardware settings are optional. Existing installations need both **Core** and **Homepage** updated for the unified form; existing VMs are not modified.
+All dashboard views are pages of this Django app and call the API through the same session; there are no other ports or extra passwords, except that Docker installs, reboot and power-off ask for the password again. See the [console guide](05-console-and-docker-apps.md) for sign-in, Docker install and the terminal, and the [VM guide](07-virtual-machines.md). The **New VM** form is shared by all guests: choose firmware, Secure Boot (on by default with supported UEFI), TPM, disk bus and network model separately. Check **Autostart** only for disk-backed VMs to start them after a server reboot. Advanced hardware settings are optional. Existing installations need both **Core** and **Homepage** updated for the unified form; existing VMs are not modified.
 
 ## 1. Install or update the homepage
 
-The [installer](../alpine/README.md)'s `homepage` component does this (it needs `core`). **On the server, over SSH**, with the newest sources:
+The [installer](02-installer.md)'s `homepage` component does this (it needs `core`). **On the server, over SSH**, with the newest sources:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/spandanhldr/valkyrie-homelab/master/get.sh | doas sh
@@ -66,7 +66,7 @@ ls -lh /media/usb/valkyrie-home/
 doas netstat -lntp | grep ':80 '
 ```
 
-Expected: `Healthy homepage <fingerprint>` and `Saved on USB <fingerprint>`; `current.zip` (and after an update `previous.zip`) on the USB; python3 listening on `127.0.0.1:80` only. If not, see [troubleshooting](05-operations.md#homepage-does-not-start).
+Expected: `Healthy homepage <fingerprint>` and `Saved on USB <fingerprint>`; `current.zip` (and after an update `previous.zip`) on the USB; python3 listening on `127.0.0.1:80` only. If not, see [troubleshooting](12-operations.md#homepage-does-not-start).
 
 ## 2. Customize app cards
 
@@ -141,4 +141,4 @@ python -m unittest -v
 
 The homepage release contains only Django pages and static files; it never replaces or runs the root services.
 
-Continue to [04 · Console and Docker install](04-docker-installer.md).
+Continue to [05 · Sign-in, Docker apps, terminal and power](05-console-and-docker-apps.md).

@@ -112,11 +112,16 @@ Four layers, each with only the rights it needs:
 
 ## 5. Documentation
 
-- The root README and `docs/` are a beginner-friendly wiki; each component README is usable on
-  its own. Update the relevant ones in the same change whenever behaviour, installation,
-  settings, security, ports, storage, startup, troubleshooting or recovery change.
+- **All documentation lives in `docs/`**, one numbered guide per topic, listed in
+  `docs/README.md`. Code folders contain no README or guide files (vendored libraries keep only
+  their licence and a short `SOURCE.txt` saying where they came from). The root `README.md` is
+  the project's front page: what Valkyrie is, the install steps and links into `docs/` —
+  keep it short and visual, and put details in the guides.
+- Update the relevant guide in the same change whenever behaviour, installation, settings,
+  security, ports, storage, startup, troubleshooting or recovery change. Write for
+  beginners.
 - For every procedure say where it runs (the dashboard, the server over SSH, or another
   computer), what is needed first, the exact copyable commands, what the result should look
   like, and what survives a reboot. Mark examples and machine-specific values as such.
-- Where a component README is the authoritative hands-on guide, link to it instead of keeping
-  a second copy of its commands. Keep the README's navigation and repository map accurate.
+- Explain each thing in one guide and link to it from the others instead of keeping a second
+  copy. Keep `docs/README.md`, each guide's navigation line and every link and anchor working.

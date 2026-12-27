@@ -1,8 +1,8 @@
-# 06 · Disk management
+# 08 · Disk management
 
-[Home](../README.md) · [Previous: Operations](05-operations.md) · [Next: File manager](07-file-manager.md) · [Console](../alpine/console/README.md) · [Core services](../alpine/core/README.md)
+[Home](../README.md) · [All guides](README.md) · [← Virtual machines](07-virtual-machines.md) · [File manager →](09-file-manager.md)
 
-The **Disks** page in the dashboard (`https://valkyrie.local/#disks`) does what GParted does: partition tables, partitions, filesystems, resizing, labels, checks, mounting and disk health. The [system agent](../system-agent/README.md) carries out each change with the standard Linux tools (`sfdisk`, `mkfs.*`, `resize2fs`, `ntfsresize`, `xfs_growfs`, `btrfs`, `wipefs`, `smartctl`); the page and the Backend API only ask for it.
+The **Disks** page in the dashboard (`https://valkyrie.local/#disks`) does what GParted does: partition tables, partitions, filesystems, resizing, labels, checks, mounting and disk health. The [system agent](14-system-agent.md) carries out each change with the standard Linux tools (`sfdisk`, `mkfs.*`, `resize2fs`, `ntfsresize`, `xfs_growfs`, `btrfs`, `wipefs`, `smartctl`); the page and the Backend API only ask for it.
 
 It needs the **core** component from the same revision or newer, which installs these tools. On older servers, re-run the installer over SSH and tick the *update* line for **core** (with `--plain`: *Update its files*).
 

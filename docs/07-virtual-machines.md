@@ -1,6 +1,6 @@
-# Virtual machines (libvirt · QEMU/KVM)
+# 07 · Virtual machines
 
-[Home](../../README.md) · [Installer](../README.md) · [Operations](../../docs/05-operations.md)
+[Home](../README.md) · [All guides](README.md) · [← Docker Engine](06-docker.md) · [Disk management →](08-disk-management.md)
 
 Valkyrie runs full virtual machines next to Docker containers, like Proxmox or virt-manager. You create a VM from an installer ISO, install the OS through a console in your browser, and tune everything afterwards on the VM's **Manage** page.
 
@@ -93,7 +93,7 @@ If the server ever fails to boot after this, put the USB stick in another comput
 
 ## Prepare a disk
 
-VMs on a disk survive reboots; VMs in RAM do not. Every disk mounted directly under `/mnt` with a Linux filesystem (`ext4`, `xfs` or `btrfs`) can hold VMs, the same rule as Docker install: mount one on the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms) with *Mount it again at every boot*. The storage lists then show it by device, model and free space. VM disks and ISOs go to `/mnt/<folder>/valkyrie-vms/`.
+VMs on a disk survive reboots; VMs in RAM do not. Every disk mounted directly under `/mnt` with a Linux filesystem (`ext4`, `xfs` or `btrfs`) can hold VMs, the same rule as Docker install: mount one on the [Disks page](08-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms) with *Mount it again at every boot*. The storage lists then show it by device, model and free space. VM disks and ISOs go to `/mnt/<folder>/valkyrie-vms/`.
 
 ### Where ISOs and VMs go
 
@@ -208,7 +208,7 @@ Valkyrie switches the statistics on for running VMs by itself (new VMs have them
 | Drives | Any number of disks and CD/DVD drives. Per drive: bus (VirtIO, SATA, SCSI via virtio-scsi, IDE on i440fx, USB), size (disks grow only; a running VM sees the new size at once), cache, I/O mode, discard (TRIM), read-only, serial, boot order, order (up/down). **Add disk** creates a new qcow2 file in the VM's folder; **Remove** asks whether to delete the image file too |
 | Network cards | Any number. Per card: connection (see [Networking](#networking)), model (VirtIO, Intel e1000e/e1000, Realtek 8139, vmxnet3), firewall on/off, cable connected, PXE boot order, port forwards (NAT). The MAC address is chosen when a card is saved |
 | Host devices | PCI and USB passthrough; see [below](#pci-and-usb-passthrough) |
-| Display and devices | Video (VirtIO GPU, QXL, VGA, Bochs, ramfb, none), browser console on/off, sound (Intel HDA, AC97, USB audio), USB controller (USB 3/2/none), USB tablet (accurate mouse), QEMU guest agent channel (with the guest agent installed in the guest: its IP addresses, and the listening ports the dashboard uses to find web apps in the VM — see [Apps inside VMs](../../docs/03-homepage.md)) |
+| Display and devices | Video (VirtIO GPU, QXL, VGA, Bochs, ramfb, none), browser console on/off, sound (Intel HDA, AC97, USB audio), USB controller (USB 3/2/none), USB tablet (accurate mouse), QEMU guest agent channel (with the guest agent installed in the guest: its IP addresses, and the listening ports the dashboard uses to find web apps in the VM — see [Apps inside VMs](04-dashboard.md)) |
 
 **Nested virtualization** lets the guest run its own VMs: Hyper-V, WSL 2 and Docker Desktop in Windows, or KVM/Proxmox inside a Linux VM. It passes the CPU's VT-x (Intel `vmx`) or AMD-V (`svm`) to the guest, so it needs KVM. The installer's **vm** component also turns nesting on in the server's KVM module (`/etc/modprobe.d/valkyrie-kvm.conf`, `options kvm_intel nested=1` or `kvm_amd`); if VMs were running it takes effect after the next reboot. The VM page's top row shows *Nested virtualization on/off*. Check on the server:
 
@@ -380,7 +380,7 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | Guest ignores **Shut down** | Its OS has no ACPI support or is still in the installer/firmware. Use **Force off**. |
 | UEFI option greyed out / Windows refuses to create | `ovmf` was unavailable; `doas apk add ovmf`, then re-run the installer with **vm**. |
 | TPM errors when starting | The start error includes the last lines of `/var/log/swtpm/libvirt/qemu/<vm>-swtpm.log`. *Need read/write rights on statedir /var/lib/swtpm-localca*: update **core** (the agent hands that folder to the `qemu` user before each TPM VM starts). swtpm missing: `doas apk add swtpm`, re-run the installer with **vm**. |
-| Saving a new CD/DVD fails with `Found duplicate drive address` | Update the [core component](../core/README.md#install-or-update) from the latest source (shut down running VMs first). Then reload **Manage → Hardware**, add the CD/DVD at the end and save again. There is no need to move it above the existing CD/DVD or change boot order. |
+| Saving a new CD/DVD fails with `Found duplicate drive address` | Update the [core component](03-core-services.md#install-or-update) from the latest source (shut down running VMs first). Then reload **Manage → Hardware**, add the CD/DVD at the end and save again. There is no need to move it above the existing CD/DVD or change boot order. |
 | Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or select SATA directly in **New VM**. For VirtIO, attach the compatible driver ISO and load its storage driver during Windows setup. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |

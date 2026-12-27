@@ -1,6 +1,6 @@
-# Console: HTTPS sign-in, Docker install, terminal and power
+# 05 · Sign-in, Docker apps, terminal and power
 
-[Home](../../README.md) · [Installer](../README.md) · [Core](../core/README.md) · [Virtual machines](../vm/README.md) · [Operations](../../docs/05-operations.md)
+[Home](../README.md) · [All guides](README.md) · [← The dashboard](04-dashboard.md) · [Docker Engine →](06-docker.md)
 
 The **console** component is the only way into the dashboard from your network. It runs nginx on port 443 (port 80 only redirects to it) and the Valkyrie session gateway behind it. After you sign in, every dashboard feature (overview, apps, Docker install, files, virtual machines, terminal, reboot and power-off) goes through the same address, `https://valkyrie.local/`. There are no other dashboard ports; the old ports 9444–9447 are retired.
 
@@ -31,18 +31,18 @@ The examples use the hostname `valkyrie` and admin `admin` from the installer. T
 
 ## 1. Install or update
 
-Use the [installer](../README.md) and choose **console**. To migrate an older installation that saved its IP, choose **core** too; both are updated without reinstalling Alpine or changing the hostname. It needs the **core** and **homepage** components. Run it over SSH, not the browser terminal: the gateway restarts and signs everybody out.
+Use the [installer](02-installer.md) and choose **console**. To migrate an older installation that saved its IP, choose **core** too; both are updated without reinstalling Alpine or changing the hostname. It needs the **core** and **homepage** components. Run it over SSH, not the browser terminal: the gateway restarts and signs everybody out.
 
 ```sh
 doas sh /tmp/valkyrie-source/alpine/install.sh
 ```
 
-What [setup.sh](setup.sh) does:
+What [setup.sh](../alpine/console/setup.sh) does:
 
 - installs `nginx`, `py3-aiohttp` and `openssl`;
 - creates a self-signed certificate for `valkyrie.local` in `/etc/valkyrie-install/` (an existing certificate is kept, so the fingerprint you checked before stays the same);
-- installs the gateway ([portal.py](../../backend/gateway/portal.py) and its sign-in page) to `/etc/valkyrie-portal/` as the `valkyrie-portal` service, listening only on `/run/valkyrie-portal/gateway.sock` (owner root, group nginx);
-- installs [https-nginx.conf](https-nginx.conf) and [https-run.py](https-run.py) as the `valkyrie-https` service. The supervisor checks the active Ethernet/Wi-Fi (or LAN bridge `br0`) IPv4/subnet every two seconds, binds nginx only to that address, and restarts its listener if DHCP changes either. Without a LAN address it waits without listening; the unauthenticated internal services remain private;
+- installs the gateway ([portal.py](../backend/gateway/portal.py) and its sign-in page) to `/etc/valkyrie-portal/` as the `valkyrie-portal` service, listening only on `/run/valkyrie-portal/gateway.sock` (owner root, group nginx);
+- installs [https-nginx.conf](../alpine/console/https-nginx.conf) and [https-run.py](../alpine/console/https-run.py) as the `valkyrie-https` service. The supervisor checks the active Ethernet/Wi-Fi (or LAN bridge `br0`) IPv4/subnet every two seconds, binds nginx only to that address, and restarts its listener if DHCP changes either. Without a LAN address it waits without listening; the unauthenticated internal services remain private;
 - saves everything to the boot USB and checks the boot archive.
 
 Verify on the server:
@@ -62,7 +62,7 @@ Computers that use IPv6 reach the dashboard too, by name and by address:
 - **Name:** Avahi answers `<hostname>.local` with the IPv4 and IPv6 addresses whichever way a computer asks (stock Avahi gives IPv6-only answers to IPv6 queries, which left such computers unable to connect). The console component sets `use-ipv6`, `publish-aaaa-on-ipv4` and `publish-a-on-ipv6` to `yes` in `/etc/avahi/avahi-daemon.conf` and changes nothing else there.
 - **HTTPS:** nginx listens on `[::]` (link-local addresses cannot be bound one by one) but answers only requests sent to the LAN interface's own IPv6 addresses from the LAN's IPv6 networks (link-local `fe80::/10` and the router's prefixes, taken from the on-link routes); anything else is closed without an answer. A new prefix from the router reloads nginx without dropping connections. Opening `https://[address]/` sends the browser to the name.
 - **Addresses from the router:** the server keeps taking its IPv6 addresses from the router's announcements even with forwarding on (`accept_ra` set to 2 on the LAN interface only if it was 1).
-- **SMB:** see [file sharing](../../docs/08-file-sharing.md).
+- **SMB:** see [file sharing](10-file-sharing.md).
 
 Check on the server, then from the other computer:
 
@@ -258,7 +258,7 @@ The boot USB is normally FAT and cannot preserve Linux ownership/permissions per
 
 ### 6.3 Make an existing SSD available
 
-Docker install lists **every disk mounted directly under `/mnt`** (any SSD, HDD, NVMe or USB disk), by device, model and free space. A disk is usable when it is mounted read-write with ext4, XFS or Btrfs and its folder is owned by root; others are listed as *not usable* with the reason (exFAT, NTFS and FAT have no Linux permissions). Docker install does not partition or format disks; the easiest way is the [Disks page](../../docs/06-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms): format if needed, then **Mount…** with any folder name and *Mount it again at every boot*. The manual steps over SSH follow, using `/mnt/ssd` as the example folder.
+Docker install lists **every disk mounted directly under `/mnt`** (any SSD, HDD, NVMe or USB disk), by device, model and free space. A disk is usable when it is mounted read-write with ext4, XFS or Btrfs and its folder is owned by root; others are listed as *not usable* with the reason (exFAT, NTFS and FAT have no Linux permissions). Docker install does not partition or format disks; the easiest way is the [Disks page](08-disk-management.md#example-prepare-a-new-ssd-for-docker-and-vms): format if needed, then **Mount…** with any folder name and *Mount it again at every boot*. The manual steps over SSH follow, using `/mnt/ssd` as the example folder.
 
 On the server, identify the actual SSD and its filesystem:
 

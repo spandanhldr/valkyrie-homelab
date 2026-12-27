@@ -1,6 +1,6 @@
-# 09 · Watchdog: monitors and no-code workflows
+# 11 · Watchdog
 
-[Home](../README.md) · [Previous: File sharing](08-file-sharing.md)
+[Home](../README.md) · [All guides](README.md) · [← File sharing (SMB)](10-file-sharing.md) · [Operations, troubleshooting and recovery →](12-operations.md)
 
 The Watchdog page at `https://valkyrie.local/#watchdog` watches things on your network and on Valkyrie itself. Each monitor is a small no-code **workflow**: a check, then the steps you connect to **On failure** (it went down) and **On success** (it came back) — notifications, phone pushes, chat messages, emails, HTTP calls, commands, starting, stopping or restarting apps, keeping dependent apps stopped, waits, conditions, limits and repeats. Checks and workflows run in the local system agent, keep running when no browser is open, and survive reboots. A week of history is kept.
 
@@ -19,7 +19,7 @@ doas rc-service valkyrie-agent status
 command -v smbclient mount.cifs smartctl
 ```
 
-Expected: the service is started and all three commands are found. In your browser open **Watchdog** in the sidebar. Watchdog rules made by an earlier version are converted automatically on the first start and behave as before (see [Upgrading from the first Watchdog](#upgrading-from-the-first-watchdog)).
+Expected: the service is started and all three commands are found. In your browser open **Watchdog** in the sidebar. Watchdog rules made by an earlier version are converted automatically on the first start and behave as before (see [Upgrading from the first Watchdog](#upgrading-from-earlier-watchdog-versions)).
 
 ## The page
 
@@ -79,7 +79,7 @@ Saving, testing and running ask for your Valkyrie administrator password once; i
 
   Below the choice it lists, in plain words, every node that will run (notifications with their text filled in, which apps are restarted or stopped, which nodes are skipped); nodes that affect something are marked *really happens*. **▶ Run** asks for your password once per editor session. Every node really runs (notifications, messages, emails, commands, restarts and stops), except: **Wait** nodes are skipped and say how long they would wait; **Limit** nodes show what they would do without using up the limit; **Repeat** runs one round. Saved passwords, tokens and webhook addresses are used when the editor leaves them blank. A run from the editor stops after 2 minutes; its result opens in **Run history** marked *From the editor* and on the canvas, is not added to the monitor's saved history, and is forgotten when you close the editor.
 
-### Steps
+### Nodes
 
 | Group | Step | What it does |
 | --- | --- | --- |
