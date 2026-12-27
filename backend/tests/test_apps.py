@@ -234,33 +234,54 @@ class WebPageTests(unittest.TestCase):
 
     def test_only_pages_count(self):
         import http.server
-        codes = {}
+        answers = {}
+        MONGO = b'It looks like you are trying to access MongoDB over HTTP on the native driver port.'
 
         class H(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
-                code = codes[self.server.server_port]
+                code, headers, body = answers[self.server.server_port]
                 self.send_response(code)
-                if code == 302:
-                    self.send_header('Location', '/web/')
+                for k, v in headers.items():
+                    self.send_header(k, v)
                 self.end_headers()
-                if code == 200:
-                    self.wfile.write(b'<html><head><title> My  App </title></head></html>')
+                self.wfile.write(body)
 
             def log_message(self, *a):
                 pass
-        servers = []
-        for code in (200, 302, 401, 404, 400, 500):
+        cases = {
+            'html page': (200, {'Content-Type': 'text/html; charset=utf-8'}, b'<html><head><title> My  App </title></head></html>'),
+            'MongoDB': (200, {'Content-Type': 'text/plain'}, MONGO),
+            'JSON API': (200, {'Content-Type': 'application/json'}, b'{"ok":true}'),
+            'no type': (200, {}, b'hello'),
+            'redirect': (302, {'Location': '/web/'}, b''),
+            'basic sign-in': (401, {'WWW-Authenticate': 'Basic realm="x"'}, b''),
+            'API 401': (401, {'Content-Type': 'application/json', 'WWW-Authenticate': 'Bearer'}, b'{}'),
+            'html 403': (403, {'Content-Type': 'text/html'}, b'<html></html>'),
+            'not found': (404, {'Content-Type': 'text/html'}, b'<html></html>'),
+            'server error': (500, {}, b''),
+        }
+        servers = {}
+        for name, answer in cases.items():
             srv = http.server.HTTPServer(('127.0.0.1', 0), H)
-            codes[srv.server_port] = code
+            answers[srv.server_port] = answer
             threading.Thread(target=srv.serve_forever, daemon=True).start()
-            servers.append(srv)
+            servers[name] = srv
         try:
-            got = {codes[srv.server_port]: discovery.web_page('127.0.0.1', srv.server_port, 'http') for srv in servers}
-            self.assertEqual(got, {200: (True, 'My App'), 302: (True, ''), 401: (True, ''), 404: (False, ''), 400: (False, ''), 500: (False, '')})
-            self.assertEqual(discovery.detect(servers[0].server_port, ['127.0.0.1'], {}), 'http')
-            self.assertIsNone(discovery.detect(servers[3].server_port, ['127.0.0.1'], {}))  # like Docker's API: not an app
+            got = {name: discovery.web_page('127.0.0.1', srv.server_port, 'http') for name, srv in servers.items()}
+            self.assertEqual(got, {'html page': (True, 'My App'), 'MongoDB': (False, ''), 'JSON API': (False, ''), 'no type': (False, ''),
+                                   'redirect': (True, ''), 'basic sign-in': (True, ''), 'API 401': (False, ''), 'html 403': (True, ''),
+                                   'not found': (False, ''), 'server error': (False, '')})
+            self.assertEqual(discovery.detect(servers['html page'].server_port, ['127.0.0.1'], {}), 'http')
+            self.assertIsNone(discovery.detect(servers['MongoDB'].server_port, ['127.0.0.1'], {}))
+            # A card found by an older version for MongoDB's port is removed: it answers, but with no page.
+            port = servers['MongoDB'].server_port
+            with tempfile.TemporaryDirectory() as t, patch.object(settings, 'STATE', Path(t)), \
+                    patch.object(discovery, 'listeners', return_value={port: {'127.0.0.1'}}):
+                old = {port: {'name': 'Web service', 'port': port, 'scheme': 'http', 'category': 'Discovered', 'icon': 'WEB'}}
+                found, _ = discovery.scan_once(old, {'available': True, 'containers': []}, {'vms': []})
+            self.assertNotIn(port, found)
         finally:
-            for srv in servers:
+            for srv in servers.values():
                 srv.shutdown()
         closed = socket_port()
         self.assertEqual(discovery.web_page('127.0.0.1', closed, 'http'), (False, ''))
