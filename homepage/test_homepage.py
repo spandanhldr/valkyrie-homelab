@@ -121,6 +121,13 @@ class HomepageTests(unittest.TestCase):
         self.assertNotIn(b'innerHTML=v.',script)
         self.assertEqual(script.count(b'.innerHTML='),script.count(b'.innerHTML=svg(')+script.count(b".innerHTML=ic?svg(ic):''"))
 
+    def test_vm_console_socket_is_opened_by_the_dashboard_page(self):
+        # Firefox refuses a websocket started inside the srcdoc frame that holds this page.
+        page=(Path(__file__).parent/'pages'/'vms.html').read_text()
+        self.assertIn('new host.WebSocket(`wss://',page)
+        self.assertIn("new RFB($('screen'),socket)",page)
+        self.assertNotIn('new WebSocket(',page.replace('new host.WebSocket(',''))
+
     def test_iso_actions_use_one_aligned_button_group(self):
         page=(Path(__file__).parent/'pages'/'vms.html').read_text()
         self.assertIn('class="iso-actions" aria-label="Actions"',page)

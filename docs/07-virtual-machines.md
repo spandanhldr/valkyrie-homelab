@@ -383,4 +383,5 @@ Development checks: `cd system-agent && go test ./internal/vm/`. The libvirt eng
 | Saving a new CD/DVD fails with `Found duplicate drive address` | Update the [core component](03-core-services.md#install-or-update) from the latest source (shut down running VMs first). Then reload **Manage → Hardware**, add the CD/DVD at the end and save again. There is no need to move it above the existing CD/DVD or change boot order. |
 | Windows setup cannot find a disk | The disk uses VirtIO. Hardware → disk bus **SATA**, or select SATA directly in **New VM**. For VirtIO, attach the compatible driver ISO and load its storage driver during Windows setup. |
 | Snapshot revert refused | A disk-only snapshot needs the VM off: Force off or shut down first. |
+| Console closes at once in Firefox, although the VM runs (*Console disconnected. The VM may have stopped.*) | Fixed on 29 December 2026: run the [update command](02-installer.md), then reload the dashboard with **Ctrl + Shift + R**. |
 | Console option fails to load | `novnc` was unavailable; `doas apk add novnc`, then `doas lbu commit`. |

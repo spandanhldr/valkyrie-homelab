@@ -783,10 +783,14 @@ async function openConsole(name){
  let RFB;
  try{({default:RFB}=await import('/__valkyrie/novnc/core/rfb.js'));}catch(e){toast('The noVNC console is not installed on the server (package novnc).');return;}
  $('consoleTitle').textContent='Console · '+name;$('console').hidden=false;$('screen').replaceChildren();
- rfb=new RFB($('screen'),`wss://${host.location.host}/__valkyrie/api/v1/vms/${name}/console`,{wsProtocols:['binary','valkyrie.'+proof()]});
+ // Opened by the dashboard page, not by this frame: Firefox refuses websockets started inside a
+ // srcdoc frame without ever contacting the server.
+ const socket=new host.WebSocket(`wss://${host.location.host}/__valkyrie/api/v1/vms/${name}/console`,['binary','valkyrie.'+proof()]);
+ let connected=false;
+ rfb=new RFB($('screen'),socket);
  rfb.scaleViewport=true;rfb.background='#05080d';rfb.focusOnClick=true;
- rfb.addEventListener('connect',()=>rfb.focus());
- rfb.addEventListener('disconnect',e=>{if(!$('console').hidden)toast(e.detail.clean?'Console closed.':'Console disconnected. The VM may have stopped.');closeConsole();});
+ rfb.addEventListener('connect',()=>{connected=true;rfb.focus();});
+ rfb.addEventListener('disconnect',e=>{if(!$('console').hidden)toast(e.detail.clean?'Console closed.':connected?'Console disconnected. The VM may have stopped.':'Could not open the console. Check that the VM is running, then try again.');closeConsole();});
 }
 function closeConsole(){$('console').hidden=true;if(rfb){const r=rfb;rfb=null;try{r.disconnect()}catch(e){}}if(document.fullscreenElement)document.exitFullscreen();}
 $('closeConsole').onclick=closeConsole;$('cad').onclick=()=>rfb&&rfb.sendCtrlAltDel();
