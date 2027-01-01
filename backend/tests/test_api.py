@@ -59,6 +59,19 @@ class ApiTests(unittest.TestCase):
                 self.assertTrue(r.json()['error'])
             self.assertEqual(c.post('/v1/settings/dashboard', json={'reset': True}).json()['settings']['title'], 'Valkyrie')
 
+    def test_rescan_asks_again_now(self):
+        a, b = self.client({('GET', '/v1/health'): (200, {'ok': True})})
+        with patch.object(discovery, 'wait_for_scan', return_value=True) as waited, a, b, TestClient(main.app) as c:
+            discovery.NOT_WEB[('192.168.1.100', 8000)] = (float('inf'), 600)
+            discovery.RESCAN.clear()
+            self.assertEqual(c.post('/v1/apps/rescan').json(), {'ok': True, 'finished': True})
+            self.assertEqual(discovery.NOT_WEB, {})
+            self.assertTrue(discovery.RESCAN.is_set())
+            waited.return_value = False  # a slow scan: answered anyway, and said so
+            self.assertEqual(c.post('/v1/apps/rescan').json(), {'ok': True, 'finished': False})
+            self.assertEqual(c.get('/v1/apps/rescan').status_code, 405)
+        discovery.RESCAN.clear()
+
     def test_watchdog_routes(self):
         sent = []
         def record(body, raw):

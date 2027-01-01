@@ -207,6 +207,41 @@ class DiscoveryTests(unittest.TestCase):
         with patch.object(apps, '_cached_index', return_value={k: (v['base'], v['aliases']) for k, v in META.items()}):
             self.assertEqual(apps.guess_slug('', 'qbittorrent webui', apps._cached_index()), 'qbittorrent')
 
+    def test_vm_app_that_starts_late_is_found(self):
+        """A port that serves no page yet is asked again after 1, 2, 4, 8 and then every 10 minutes,
+        at once after "look for apps now", and at once when it was closed in between."""
+        targets = {'192.168.1.100': ('win-server', [8000])}
+        clock, asked, up = [1000.0], [], [False]
+
+        def vm_app(ip, port, known):
+            asked.append(clock[0])
+            return ('http', 'Windmill') if up[0] else None
+
+        class Pool:
+            map = staticmethod(map)
+        discovery.NOT_WEB.clear()
+        self.addCleanup(discovery.NOT_WEB.clear)
+        self.addCleanup(discovery.RESCAN.clear)
+
+        def scan(t=targets):
+            return discovery.scan_vms(t, {}, set(), Pool)
+        with patch.object(discovery, 'vm_app', side_effect=vm_app), patch.object(discovery.time, 'time', side_effect=lambda: clock[0]):
+            for _ in range(0, 2400, 30):  # 40 minutes of scans every 30 seconds
+                self.assertEqual(scan(), {})
+                clock[0] += 30
+            self.assertEqual([t - 1000 for t in asked], [0, 60, 180, 420, 900, 1500, 2100])
+            asked.clear(); up[0] = True
+            self.assertEqual(scan(), {})  # not due yet
+            discovery.rescan_now()
+            self.assertEqual(scan(), {'192.168.1.100:8000': ('http', 'Windmill')})
+            self.assertEqual(discovery.NOT_WEB, {})
+            up[0] = False
+            scan()
+            self.assertEqual(discovery.NOT_WEB[('192.168.1.100', 8000)][1], 60)  # starts again at a minute
+            scan({'192.168.1.100': ('win-server', [])})  # the app stopped: its port closed
+            up[0] = True
+            self.assertEqual(len(scan()), 1)
+
     def test_vm_without_guest_agent_is_swept(self):
         """No guest agent: the address is swept in the background; found ports are then asked."""
         vms = {'vms': [{'name': 'nas', 'state': 'running', 'ips': [], 'listening': None,

@@ -207,6 +207,15 @@ async def edit_app(request: Request):
     return {"ok": True}
 
 
+@app.post("/v1/apps/rescan")
+async def rescan_apps():
+    """The refresh button of Apps: look for apps now and answer when that scan has finished."""
+    after = discovery.SCAN_STARTED[0]
+    discovery.rescan_now()
+    finished = await asyncio.to_thread(discovery.wait_for_scan, after)
+    return {"ok": True, "finished": finished}
+
+
 # ------------------------------------------------------ dashboard settings ---
 @app.get("/v1/settings/dashboard")
 def dashboard_settings():

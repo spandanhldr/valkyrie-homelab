@@ -80,7 +80,14 @@ SCAN_STARTED = [0]  # started scans (one at a time)
 def wait_for_scan(after, timeout=8):
     """Wait until a scan newer than number `after` has finished (so the next view shows the change)."""
     with SCANS:
-        SCANS.wait_for(lambda: SCAN_COUNT[0] > after, timeout)
+        return SCANS.wait_for(lambda: SCAN_COUNT[0] > after, timeout)
+
+
+def rescan_now():
+    """The owner asked to look for apps now: ask every open VM port again, also those that were
+    no web app a moment ago (an app that was still starting, or blocked by a firewall)."""
+    NOT_WEB.clear()
+    RESCAN.set()
 
 
 def public_settings():
@@ -329,19 +336,26 @@ def scan_vms(targets, discovered, excluded, pool, sweep_enabled=True):
         ports = listening if listening is not None else swept_ports(ip, sweep_enabled)
         pairs += [(ip, p) for p in ports if p not in excluded]
     now = time.time()
-    # A port that is not a web app (file sharing, remote desktop…) is asked again after 10 minutes.
-    pairs = [x for x in pairs if NOT_WEB.get(x, 0) < now]
+    # A port that is not a web app (file sharing, remote desktop…) is asked again later: after a
+    # minute at first (an app may still be starting), then less and less often. A port that
+    # closes is forgotten, so an app started again on it is asked at once.
+    for gone in set(NOT_WEB) - set(pairs):
+        NOT_WEB.pop(gone, None)
+    pairs = [x for x in pairs if NOT_WEB.get(x, (0, 0))[0] <= now]
     found = pool.map(lambda x: vm_app(x[0], x[1], discovered.get(f'{x[0]}:{x[1]}', {})), pairs)
     out = {}
     for pair, r in zip(pairs, found):
         if r:
             out[f'{pair[0]}:{pair[1]}'] = r
+            NOT_WEB.pop(pair, None)
         elif f'{pair[0]}:{pair[1]}' not in discovered:  # a known app that stopped stays checked
-            NOT_WEB[pair] = now + 600
+            wait = min(max(NOT_WEB.get(pair, (0, 0))[1] * 2, RETRY_FIRST), RETRY_MAX)
+            NOT_WEB[pair] = (now + wait, wait)
     return out
 
 
-NOT_WEB = {}  # (ip, port) -> time until which it is not asked again
+RETRY_FIRST, RETRY_MAX = 60, 600  # seconds before a VM port that is no web app is asked again
+NOT_WEB = {}  # (ip, port) -> (time until which it is not asked again, that wait in seconds)
 
 
 def detect(port, targets, known):
