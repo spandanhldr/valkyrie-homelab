@@ -330,6 +330,37 @@ def socket_port():
         s.bind(('127.0.0.1', 0))
         return s.getsockname()[1]
 
+class CompressedPageTests(unittest.TestCase):
+    """Apps that only have a compressed start page answer 415 to anyone who does not accept one."""
+
+    def test_compressed_start_page(self):
+        import gzip
+        import http.server
+        page = gzip.compress(b'<html><head><title>Chat</title></head>' + b'x' * 100000)
+        bodies = {'/ok': page, '/cut': page[:60], '/broken': b'not gzip', '/bomb': gzip.compress(b'\0' * (50 << 20) + b'<title>late</title>')}
+        now = ['/ok']
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                good = 'gzip' in (self.headers.get('Accept-Encoding') or '')
+                self.send_response(200 if good else 415)
+                if good:
+                    self.send_header('Content-Encoding', 'gzip')
+                self.end_headers()
+                self.wfile.write(bodies[now[0]] if good else b'')
+
+            def log_message(self, *a):
+                pass
+        server = http.server.HTTPServer(('127.0.0.1', 0), H)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        for now[0], title in (('/ok', 'Chat'), ('/broken', ''), ('/bomb', '')):
+            self.assertEqual(discovery.web_page('127.0.0.1', server.server_port, 'http'), (True, title), now[0])
+        now[0] = '/cut'  # a page that stops halfway is still a page
+        self.assertTrue(discovery.web_page('127.0.0.1', server.server_port, 'http')[0])
+
+
 class DashboardSettingsTests(unittest.TestCase):
     """Apps → Settings: every setting is changed from the dashboard."""
 

@@ -17,6 +17,7 @@ import socket
 import ssl
 import threading
 import time
+import zlib
 
 import psutil
 
@@ -305,21 +306,34 @@ def is_open(target, port, timeout=0.5):
 TITLE = re.compile(rb'<title[^>]*>([^<]{1,120})</title>', re.I)
 
 
+def page_start(res, limit=32768):
+    """The start of a page as bytes, unpacked when it came compressed (never more than 4 times the limit)."""
+    data = res.read(limit)
+    if (res.getheader('Content-Encoding') or '').strip().lower() in ('gzip', 'x-gzip'):
+        try:
+            return zlib.decompressobj(zlib.MAX_WBITS | 16).decompress(data, limit * 4)
+        except zlib.error:
+            return b''
+    return data
+
+
 def web_page(target, port, scheme, timeout=1.5):
     """(is a web app, page title). GET / without following redirects: an answer below 400,
     or 401/403 (a sign-in), is a web app; 404 and other errors are services that only
-    speak HTTP (Windows remote management, APIs), not something to open in a browser."""
+    speak HTTP (Windows remote management, APIs), not something to open in a browser. Accepts
+    compressed pages as every browser does: some apps (llama.cpp) have only those."""
     conn = None
     try:
         cls = http.client.HTTPSConnection if scheme == 'https' else http.client.HTTPConnection
         conn = cls(target, port, timeout=timeout, **({'context': TLS} if scheme == 'https' else {}))
-        conn.request('GET', '/', headers={'User-Agent': 'Valkyrie-Discovery/2.0', 'Connection': 'close'})
+        conn.request('GET', '/', headers={'User-Agent': 'Valkyrie-Discovery/2.0', 'Connection': 'close',
+                                         'Accept-Encoding': 'gzip'})
         res = conn.getresponse()
         if not (res.status < 400 or res.status in (401, 403)):
             return False, ''
         if res.status != 200:  # "302 Found", "401 Unauthorized"…: not the app's name
             return True, ''
-        m = TITLE.search(res.read(32768))
+        m = TITLE.search(page_start(res))
         title = ' '.join(m.group(1).decode('utf-8', 'replace').split()) if m else ''
         return True, ''.join(c for c in title if c.isprintable())[:40]
     except (OSError, http.client.HTTPException, ValueError):
