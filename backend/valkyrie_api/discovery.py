@@ -90,6 +90,16 @@ def rescan_now():
     RESCAN.set()
 
 
+FORGET = set()  # found apps the owner removed: "ip:port" in a VM, a port on this server
+
+
+def forget(ports):
+    """Drop found apps (an app's "ports" list) from the next scan on. One that answers again by then
+    stays, so a running app can never disappear."""
+    FORGET.update(f"{p['host']}:{p['port']}" if p.get('host') else p['port'] for p in ports)
+    RESCAN.set()
+
+
 def public_settings():
     config = read_config()
     return {'title': config['title'], 'scan_interval_seconds': config['scan_interval_seconds'], 'lan_ip': config['lan_ip'],
@@ -440,7 +450,9 @@ def scan_once(discovered, docker, vms):
         if (docker or {}).get('available') is not True:
             return True
         return port in container_ports(docker, running_only=False) or port in vm_names
-    discovered = {p: item for p, item in discovered.items() if owned(p, item)}
+    removed = set(FORGET)
+    FORGET.difference_update(removed)
+    discovered = {p: item for p, item in discovered.items() if owned(p, item) and (p not in removed or results.get(p))}
     for port, scheme in results.items():
         if not scheme or port in known or port in excluded:
             continue

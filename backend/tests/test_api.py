@@ -72,6 +72,27 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/v1/apps/rescan').status_code, 405)
         discovery.RESCAN.clear()
 
+    def test_remove_app(self):
+        a, b = self.client({('GET', '/v1/health'): (200, {'ok': True})})
+        gone = {'name': 'Old app', 'port': 7101, 'host': '192.168.1.100', 'vm': 'win-server', 'scheme': 'http', 'category': 'Virtual machines',
+                'icon': 'VM', 'status': 'offline', 'source': 'discovered'}
+        link = {'name': 'Router', 'port': 8443, 'scheme': 'https', 'category': 'Links', 'icon': 'WEB', 'status': 'offline', 'source': 'configured'}
+        snap = {'services': [gone, link, {**gone, 'name': 'New app', 'port': 7102, 'status': 'online'}], 'title': '', 'scanned_at': None, 'error': None}
+        with patch.object(discovery, 'wait_for_scan', return_value=True), patch.object(discovery, 'snapshot', return_value=snap), \
+                a, b, TestClient(main.app) as c:
+            discovery.FORGET.clear()
+            for bad, text in (({'key': 'vm:win-server.7102'}, 'running'), ({'key': 'port:8443'}, 'Settings'), ({'key': 'vm:win-server.1'}, 'any more'),
+                              ({'key': '../x'}, 'Unknown'), ({}, 'Unknown'), ([], '')):
+                r = c.post('/v1/apps/remove', json=bad)
+                self.assertEqual(r.status_code, 400, bad)
+                self.assertIn(text, r.json()['error'])
+            self.assertEqual(discovery.FORGET, set())
+            self.assertEqual(c.post('/v1/apps/remove', json={'key': 'vm:win-server.7101'}).json(), {'ok': True})
+            self.assertEqual(discovery.FORGET, {'192.168.1.100:7101'})
+            self.assertEqual(c.get('/v1/apps/remove').status_code, 405)
+        discovery.FORGET.clear()
+        discovery.RESCAN.clear()
+
     def test_watchdog_routes(self):
         sent = []
         def record(body, raw):

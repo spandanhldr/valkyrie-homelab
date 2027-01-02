@@ -343,6 +343,23 @@ _MISSES = {}
 
 
 # ------------------------------------------------------------------ edits ---
+def remove(key, containers, vms):
+    """Forget an app that is not running any more, with the changes made to its card."""
+    if not isinstance(key, str) or not KEY.fullmatch(key):
+        raise ValueError('Unknown app.')
+    app = next((a for a in build(discovery.snapshot()['services'], containers, vms)[0] if a['key'] == key), None)
+    if not app:
+        raise ValueError('That app is not in the list any more.')
+    if app['source'] == 'configured':
+        raise ValueError('This is a link you added. Remove it under Apps → Settings.')
+    if app['status'] != 'offline':
+        raise ValueError('This app is running. Stop or delete it first, or hide its card.')
+    custom = load_custom()
+    if custom.pop(key, None) is not None:
+        save_custom(custom)
+    discovery.forget(app['ports'])
+
+
 def update(data):
     key = str(data.get('key', ''))
     if not KEY.fullmatch(key):

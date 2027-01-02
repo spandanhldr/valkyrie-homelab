@@ -207,6 +207,21 @@ async def edit_app(request: Request):
     return {"ok": True}
 
 
+@app.post("/v1/apps/remove")
+async def remove_app(request: Request):
+    """Remove the card of an app that is not running; answers when the next scan has dropped it."""
+    try:
+        data = await read_json(request, 4096)
+        after = discovery.SCAN_STARTED[0]
+        await asyncio.to_thread(apps.remove, data.get("key"), INVENTORY['docker'], INVENTORY['vms'])
+    except (ValueError, TypeError, AttributeError) as exc:
+        return fail(400, str(exc) or "Invalid request.")
+    except OSError:
+        return fail(500, "Could not save the change.")
+    await asyncio.to_thread(discovery.wait_for_scan, after)
+    return {"ok": True}
+
+
 @app.post("/v1/apps/rescan")
 async def rescan_apps():
     """The refresh button of Apps: look for apps now and answer when that scan has finished."""

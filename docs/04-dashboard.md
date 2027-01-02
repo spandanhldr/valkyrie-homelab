@@ -82,6 +82,7 @@ Hover a card (on a phone, tap the ✎ button) to edit:
 | Logo | **Automatic** (matched from the image), **Icon library** (search 2,000+ logos), **Upload** (PNG, JPEG, WebP or SVG up to 200 KB) or **Initials**. |
 | Port, Protocol, Path | Which of the container's ports the card opens, HTTP or HTTPS, and a path such as `/web` or `/admin`. |
 | Hide this app | Removes the card from the overview. Choose **Hidden** in the filter to find it and unhide it. |
+| Remove | Only for an app that is not running: removes its card and your changes to it, for example after you deleted the app inside a VM. Nothing on the server or the VM is deleted. If the app runs again, it comes back by itself. Update **Core** and **Homepage** for this. |
 
 **Reset to detected** removes all your changes for that card. Edits are kept by the Backend API in `/var/lib/valkyrie-api/apps.json`; the agent copies them to `/media/usb/valkyrie-api/` within about 10 seconds, so they survive reboots and homepage updates. Cards are keyed by container name (`c:jellyfin`), VM name or port, so recreating a container with the same name keeps its customization. Edits need the signed-in session; uploaded images are checked for type and size and shown only as `<img>` data URLs.
 
@@ -96,7 +97,7 @@ Nothing is configured by port number. Every scan (every 30 seconds by default):
 2. **Which are web apps:** each listening port is asked for its start page (`GET /`, redirects not followed, HTTP and HTTPS). An answer below 400, or 401/403 (a sign-in page), is an app; 404 and other errors are services that only speak HTTP to programs (for example Windows remote management on 5985), and file sharing or remote desktop do not answer HTTP at all. A port that is not an app is asked again after a minute, then less and less often (at most 10 minutes apart), and at once when you click the refresh button.
 3. **The card:** one per app, named from the page title (for example *qBittorrent WebUI*; *win-server · port 8080* when the page has none), with the logo guessed from that name, opening at the VM's address (`http://192.168.1.100:8080/`). Rename it or change its logo with the pencil like any app.
 
-Apps of a stopped VM show *not running*; they are forgotten when the VM no longer has that address. NAT VMs show their port forwards instead (their internal 10.73.x addresses are not reachable from your network). Only addresses from Valkyrie's own VM list are probed — never an address from a request. Update **Core** and **Homepage** for this.
+Apps of a stopped VM show *not running*; they are forgotten when the VM no longer has that address. An app you deleted inside a VM that still runs looks the same as a stopped one, so remove its card yourself: pencil → **Remove**. NAT VMs show their port forwards instead (their internal 10.73.x addresses are not reachable from your network). Only addresses from Valkyrie's own VM list are probed — never an address from a request. Update **Core** and **Homepage** for this.
 
 To hide one card but keep it discoverable, use **Hide this app** on the card.
 

@@ -267,7 +267,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 .ed .switch input:checked{background:#2a5f86}.ed .switch input:checked::after{transform:translateX(14px);background:#e7edf7}
 .ed .switch small{display:block;color:var(--muted);font-size:12px}
 .ed .edfoot{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line)}
-.ed .edfoot .err{color:#ffb28b;font-size:12px;flex:1}.ed .edfoot .reset{margin-right:auto;background:transparent;border-color:transparent;color:var(--muted)}
+.ed .edfoot .err{color:#ffb28b;font-size:12px;flex:1}.ed .edfoot .reset{background:transparent;border-color:transparent;color:var(--muted)}.ed #edRemove{color:#ff9c9c}@media(max-width:480px){.ed #edForm .edfoot{flex-wrap:wrap}.ed #edForm .edfoot .err{flex:1 0 100%}.ed #edCancel{margin-left:auto}}
 .ed .edfoot .save{background:#1f4f73;border-color:#2c6a98}.ed .edfoot .save.danger{background:#6b2a33;border-color:#985663}.ed .edfoot .save.danger:hover{background:#7d313b}.ed .pwicon{background:#44252c;color:#ffd0d0;display:grid;place-items:center}.ed .pwicon svg{width:22px;height:22px}.ed .edfoot .save:hover:not(:disabled){background:#246089}.ed .edfoot button:disabled{opacity:.45;cursor:default}
 @media(max-width:520px){.ed .row{grid-template-columns:1fr}.ed .seg{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
@@ -384,7 +384,7 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 <div class="row" style="grid-template-columns:1fr"><label>Path<input id="edPath" placeholder="/" maxlength="200" autocomplete="off"></label></div><p class="url" id="edUrl"></p></fieldset>
 <label class="switch"><input type="checkbox" id="edHidden"><span>Hide this app<small>Hidden apps stay out of the overview. Find them again with the “Hidden” filter.</small></span></label>
 </div>
-<div class="edfoot"><button type="button" class="reset" id="edReset">Reset to detected</button><span class="err" id="edErr" role="status"></span><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
+<div class="edfoot"><button type="button" class="reset" id="edReset">Reset to detected</button><button type="button" class="reset" id="edRemove">Remove</button><span class="err" id="edErr" role="status"></span><button type="button" id="edCancel">Cancel</button><button type="submit" class="save" id="edSave">Save</button></div>
 </form></dialog>
 <script>
 const $=id=>document.getElementById(id);let items=[];let fetching=false;
@@ -503,7 +503,7 @@ function openEditor(x){
   if(x.icon_mode==='upload'&&x.logo){ed.upload=logos[x.logo]||'';if(ed.upload){up.className='icon logo';up.replaceChildren(Object.assign(new Image(),{src:ed.upload,alt:''}));}}
   if(x.icon_mode==='library'&&x.logo)ed.preview=logos[x.logo]||'';
   $('edAutoHint').textContent=x.icon_mode!=='auto'?'Matches a logo from the container image name, like CasaOS.':x.auto_slug?(x.logo?`Matched “${x.auto_slug}” from ${x.image?'the image name':'the app name'}.`:`Matched “${x.auto_slug}”; the logo is downloading.`):'No logo matched this app automatically. Pick one from the icon library or upload your own.';
-  $('edReset').hidden=!x.edited;$('edErr').textContent='';$('edSave').disabled=false;
+  $('edReset').hidden=!x.edited;$('edRemove').hidden=x.status!=='offline'||x.source==='configured';$('edRemove').disabled=false;$('edErr').textContent='';$('edSave').disabled=false;
   edMode(x.icon_mode||'auto');
   $('appDialog').showModal();$('edName').focus();
 }
@@ -544,6 +544,19 @@ $('dsAddLink').addEventListener('click',()=>{if($('dsLinks').children.length<100
 $('dsForm').addEventListener('submit',ev=>{ev.preventDefault();let body;try{body=dsCollect();}catch(e){$('dsErr').textContent=e.message;return;}dsPost({settings:body});});
 $('dsReset').addEventListener('click',()=>{if(confirm('Reset all dashboard settings to their defaults? Your app card edits are kept.'))dsPost({reset:true});});
 for(const b of ['dsClose','dsCancel'])$(b).addEventListener('click',()=>$('dsDialog').close());
+/* Remove the card of an app that is gone. A running app cannot be removed: it would be found again. */
+$('edRemove').addEventListener('click',async()=>{
+  const x=ed.app;if(!confirm(`Remove “${x.name}” from Apps?\n\nOnly this card and your changes to it are removed. Nothing on the ${x.kind==='vm'?'VM':'server'} is deleted. If the app runs again, it comes back by itself.`))return;
+  $('edRemove').disabled=$('edSave').disabled=true;$('edErr').textContent='Removing…';
+  try{
+    const r=await authFetch('api/v1/apps/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:x.key})});
+    let data={};try{data=await r.json();}catch(e){}
+    if(r.status===401){location.replace('/');return;}
+    if(r.status===404||r.status===405)throw Error('Update Core to remove apps.');
+    if(!r.ok)throw Error(data.error||'Could not remove it ('+r.status+').');
+    $('appDialog').close();await update();
+  }catch(e){$('edErr').textContent=e.message;$('edRemove').disabled=$('edSave').disabled=false;}
+});
 async function saveApp(body){
   $('edSave').disabled=true;$('edErr').textContent='Saving…';
   try{

@@ -197,6 +197,28 @@ class DiscoveryTests(unittest.TestCase):
             found, _ = discovery.scan_once(found, DOCKER, stopped)
             self.assertIn('192.168.1.100:8080', found)
             self.assertEqual(next(s for s in discovery.snapshot()['services'] if s.get('host'))['status'], 'offline')
+            # Removed by the owner: refused while it runs, gone once it does not, back when it runs again.
+            with patch.object(apps, '_cached_index', return_value={}):
+                self.addCleanup(discovery.FORGET.clear)
+                self.addCleanup(discovery.RESCAN.clear)
+                key = 'vm:win-server.8080'
+                for bad in (None, 7, '', '../x', 'vm:win-server.9999'):
+                    with self.assertRaises(ValueError):
+                        apps.remove(bad, DOCKER, vms)
+                apps.update({'key': key, 'title': 'Torrents'})
+                apps.remove(key, DOCKER, vms)
+                self.assertNotIn(key, apps.load_custom())
+                gone, _ = discovery.scan_once(dict(found), DOCKER, stopped)
+                self.assertNotIn('192.168.1.100:8080', gone)
+                self.assertEqual(discovery.FORGET, set())
+                self.assertNotIn('192.168.1.100:8080', discovery.load_cache())  # also after a restart
+                back, _ = discovery.scan_once(gone, DOCKER, vms)
+                self.assertEqual(back['192.168.1.100:8080']['name'], 'qBittorrent WebUI')
+                with self.assertRaisesRegex(ValueError, 'running'):
+                    apps.remove(key, DOCKER, vms)
+                discovery.forget([{'host': '192.168.1.100', 'port': 8080}])  # started again just before the scan
+                kept, _ = discovery.scan_once(back, DOCKER, vms)
+                self.assertIn('192.168.1.100:8080', kept)
             # The VM deleted: forgotten.
             found, _ = discovery.scan_once(found, DOCKER, {'vms': []})
             self.assertNotIn('192.168.1.100:8080', found)
