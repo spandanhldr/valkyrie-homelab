@@ -28,19 +28,25 @@ nav a svg{flex:none}nav a svg.docker-mark{fill:currentColor;stroke:none}.nav-lab
 .sidebar-collapsed .nav-label{display:none}
 .sidebar-collapsed nav a{justify-content:center;gap:0;padding-inline:0}
 @media(min-width:881px){
- aside{padding-top:6px}
+ /* Stays below the host bar (40px) and above the terminal dock while the page scrolls; scrolls by itself in a low window. */
+ aside{padding-top:6px;position:sticky;top:40px;align-self:flex-start;height:calc(100vh - 40px);height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ :root.terminal-open aside{height:calc(100vh - 40px - var(--terminal-height));height:calc(100dvh - 40px - var(--terminal-height))}
  .sidebar-collapsed aside{width:48px;padding:6px 6px 14px}
  .sidebar-collapsed main{max-width:none}
 }
 @media(max-width:880px){
- aside{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:8px;padding:8px 12px}
+ /* Phones and narrow tablets: one row below the host bar that stays in place; swipe it sideways for more. */
+ aside{display:flex;flex-direction:row-reverse;align-items:center;gap:8px;padding:4px 12px;position:sticky;top:40px;z-index:45}
  .sidebar-heading{margin-bottom:0;flex:none}
  #sidebarToggle{width:40px;height:40px;min-height:40px}
- nav{flex:1;min-width:0}
+ aside nav{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ aside nav::-webkit-scrollbar{display:none}
+ aside nav a{flex:none}aside nav a:focus-visible{outline-offset:-2px}
  .sidebar-collapsed nav a{width:40px}
+ :root{scroll-padding-top:96px}
 }
 /* Shared host navigation stays visible while the current view scrolls. */
-body{padding-top:40px}
+body{padding-top:40px}@media(min-width:881px){:root{scroll-padding-top:48px}}
 .hostbar{height:40px;position:fixed;top:0;left:0;right:0;z-index:50;background:#101925;border-bottom:1px solid #334256;display:flex;align-items:center;justify-content:space-between;padding:0 14px;gap:10px}
 .hostbrand{display:flex;align-items:center;gap:8px;min-width:0;color:#e7edf7;text-decoration:none;font-size:14px;font-weight:750;letter-spacing:.05em}
 .hostbrand img{width:20px;height:20px;flex:none}.hostbrand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -388,6 +394,12 @@ dialog.ed::backdrop{background:#03070dcc;backdrop-filter:blur(3px)}
 </form></dialog>
 <script>
 const $=id=>document.getElementById(id);let items=[];let fetching=false;
+/* On a narrow screen the navigation is one row: bring the open page's entry into view. */
+function showCurrentTab(){
+  const bar=$('sidebarNav'),tab=bar.querySelector('[aria-current]');
+  if(tab&&bar.scrollWidth>bar.clientWidth)bar.scrollLeft+=tab.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-tab.offsetWidth)/2;
+}
+window.addEventListener('resize',showCurrentTab);
 (function initSidebar(){
   const toggle=$('sidebarToggle'),storageKey='valkyrie.sidebar.collapsed';
   let collapsed=false;
@@ -398,6 +410,7 @@ const $=id=>document.getElementById(id);let items=[];let fetching=false;
     toggle.setAttribute('aria-expanded',String(!collapsed));
     toggle.setAttribute('aria-label',label);
     toggle.title=label;
+    showCurrentTab();
   }
   apply();toggle.hidden=false;
   toggle.addEventListener('click',()=>{
@@ -1132,6 +1145,7 @@ function navigate(){
   for(const [key,id] of [['overview','homeTab'],['docker','installTab'],['containers','ctTab'],['disks','diskTab'],['shares','shareTab'],['vms','vmTab'],['files','filesTab'],['updates','updTab'],['watchdog','wdTab']]){
     if(key===view)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
   }
+  showCurrentTab();
   const prefix=view==='docker'?'Docker install · ':view==='containers'?'Containers · ':view==='disks'?'Disks · ':view==='shares'?'Shares · ':view==='watchdog'?'Watchdog · ':view==='updates'?'Updates · ':view==='vms'?'Virtual machines · ':view==='files'?'Files · ':'';
   document.title=prefix+$('brand').textContent;
   if(view==='overview')update();
