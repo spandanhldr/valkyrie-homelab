@@ -69,6 +69,10 @@ func (a *Agent) UpdateRoutes(s *rpc.Server) {
 		}
 		rpc.JSON(w, 200, v)
 	})
+	// The installed memory modules and their speed: only root may read them from the firmware.
+	s.Handle("GET /v1/system/memory", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
+		rpc.JSON(w, 200, a.Sys.Memory())
+	})
 	s.Handle("GET /v1/notifications", rpc.API, false, func(w http.ResponseWriter, r *http.Request) {
 		items, unread := a.Notes.List()
 		rpc.JSON(w, 200, map[string]any{"items": items, "unread": unread})

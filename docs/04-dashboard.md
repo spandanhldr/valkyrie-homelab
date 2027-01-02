@@ -10,7 +10,7 @@ At 100% browser zoom, Valkyrie uses a 40 CSS-pixel header, 14px hostname, 16px a
 
 ### Live host resources
 
-The Overview page opens with animated cards for **CPU**, **Memory**, **Storage**, **GPU** (shown only when a GPU is detected) and **Network**. They refresh every 3 seconds while the tab is visible. Ring gauges and storage bars glide to each new value, and the CPU, memory, GPU and network cards draw a sparkline of the last 40 samples (about two minutes). Hover over a value for details. A card turns amber at 70% and red at 90%. Uptime appears under the cards. Animations are off when the operating system requests reduced motion.
+The Overview page opens with animated cards for **CPU**, **Memory**, **Storage**, **GPU** (shown only when a GPU is detected) and **Network**. They refresh every 3 seconds while the tab is visible. Ring gauges and storage bars glide to each new value, and the CPU, memory, GPU and network cards draw a sparkline of the last 40 samples (about two minutes). Hover over a value for details. **Clock** on the Memory card is the speed the memory is set to, in MT/s (3200 MT/s is often written as 3200 MHz); it is hidden when the firmware does not report it, as in most VMs, and needs **Core** and **Homepage** updated. A card turns amber at 70% and red at 90%. Uptime appears under the cards. Animations are off when the operating system requests reduced motion.
 
 The Backend API measures them (`backend/valkyrie_api/metrics.py`, with `psutil`):
 

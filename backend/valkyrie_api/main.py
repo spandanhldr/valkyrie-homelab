@@ -24,7 +24,7 @@ import uvicorn
 
 from . import agent, apps, discovery, metrics, settings
 
-INVENTORY = {'docker': {'available': False, 'containers': []}, 'vms': None, 'shares': None}
+INVENTORY = {'docker': {'available': False, 'containers': []}, 'vms': None, 'shares': None, 'memory': None}
 
 
 def docker():
@@ -63,6 +63,19 @@ def share_summary():
                        for x in data['shares'] if isinstance(x, dict)]}
 
 
+def memory_modules():
+    """Type and speed of the installed memory; None while the agent does not answer (or is too old)."""
+    try:
+        status, data = agent.call('GET', '/v1/system/memory', timeout=5)
+        if status != 200:
+            return None
+        speed, modules = data.get('speed'), data.get('modules')
+        return {'speed': speed if type(speed) is int and 0 < speed < 1_000_000 else None,
+                'types': sorted({str(m['type'])[:10] for m in modules if m.get('type')}), 'modules': len(modules)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, agent.http.client.HTTPException):
+        return None
+
+
 def refresh_inventory(stop):
     n = 0
     while not stop.is_set():
@@ -70,6 +83,8 @@ def refresh_inventory(stop):
         INVENTORY['vms'] = vm_status()
         if n % 3 == 0:
             INVENTORY['shares'] = share_summary()
+            if INVENTORY['memory'] is None:  # cannot change while the server runs: asked once
+                INVENTORY['memory'] = memory_modules()
         n += 1
         stop.wait(5)
 
@@ -178,7 +193,10 @@ def containers():
 async def overview():
     snap = discovery.snapshot()
     built, _ = await asyncio.to_thread(apps.build, snap['services'], INVENTORY['docker'], INVENTORY['vms'])
-    return {"version": 2, "title": snap['title'], "system": app.state.metrics, "docker": INVENTORY['docker'],
+    system = app.state.metrics
+    if system and system.get('memory') and INVENTORY['memory']:
+        system = {**system, 'memory': {**system['memory'], 'installed': INVENTORY['memory']}}
+    return {"version": 2, "title": snap['title'], "system": system, "docker": INVENTORY['docker'],
             "vms": INVENTORY['vms'], "shares": INVENTORY['shares'], "apps": built, "scanned_at": snap['scanned_at'], "error": snap['error'],
             "editable": True}
 

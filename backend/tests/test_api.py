@@ -42,6 +42,24 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(c.get('/openapi.json').status_code, 404)
             self.assertEqual(c.get('/v1/overview').headers['cache-control'], 'no-store')
 
+    def test_memory_speed_on_the_overview(self):
+        good = {'speed': 3200, 'modules': [{'slot': 'A', 'type': 'DDR4', 'size': 1, 'speed': 3200}, {'slot': 'B', 'type': 'DDR4', 'size': 1, 'speed': 3200}]}
+        for answer, want in (((200, good), {'speed': 3200, 'types': ['DDR4'], 'modules': 2}), ((200, {'speed': 0, 'modules': []}), {'speed': None, 'types': [], 'modules': 0}),
+                             ((404, {'error': 'x'}), None), ((200, {}), None), ((200, {'speed': 'x', 'modules': [1]}), None)):
+            with patch.object(agent, 'call', return_value=answer):
+                self.assertEqual(main.memory_modules(), want, answer)
+        with patch.object(agent, 'call', side_effect=OSError):
+            self.assertIsNone(main.memory_modules())
+        a, b = self.client({('GET', '/v1/health'): (200, {'ok': True})})
+        with a, b, patch.dict(main.INVENTORY, memory=None), TestClient(main.app) as c:
+            main.app.state.metrics = {'memory': {'percent': 1, 'used': 1, 'total': 2}}
+            self.assertNotIn('installed', c.get('/v1/overview').json()['system']['memory'])
+            main.INVENTORY['memory'] = {'speed': 3200, 'types': ['DDR4'], 'modules': 2}
+            main.app.state.metrics = {'memory': {'percent': 1, 'used': 1, 'total': 2}}
+            self.assertEqual(c.get('/v1/overview').json()['system']['memory']['installed']['speed'], 3200)
+            main.app.state.metrics = {'memory': None}
+            self.assertIsNone(c.get('/v1/overview').json()['system']['memory'])
+
     def test_dashboard_settings_routes(self):
         import tempfile
         from pathlib import Path

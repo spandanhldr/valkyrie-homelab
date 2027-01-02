@@ -147,6 +147,7 @@ function render(){const d=data,body=[];
     const used=T-(m.MemAvailable||0);
     body.push(mk('div','kpis'));body[0].append(kpi('Total',B(T)),kpi('In use',B(used),pct(100*used/T)+' (excluding reclaimable cache)'),kpi('Available',B(m.MemAvailable),'for new programs without swapping'),
       kpi('Swap',m.SwapTotal?B(m.SwapTotal-m.SwapFree):'none',m.SwapTotal?'of '+B(m.SwapTotal):'no swap configured'),kpi('Committed',B(m.Committed_AS),'promised to programs'));
+    const hw=d.modules;if(hw?.speed)body[0].append(kpi('Clock',hw.speed+' MT/s',hw.modules.map(x=>[x.type,B(x.size)].filter(Boolean).join(' ')).join(' + ')));
     body.push(chart('memory',['In use'],pct,['#b58cff'],100));
     body.push(mk('h3',null,'Breakdown'));const st=mk('div','stack');parts.forEach(([n,v,c])=>{const i=mk('i');i.style.width=(100*v/T)+'%';i.style.background=c;i.title=n+': '+B(v);st.append(i);});body.push(st);
     const lg=mk('div','legend');parts.forEach(([n,v,c,s])=>{const r=mk('div'),i=mk('i'),t=mk('span');i.style.background=c;t.append(n,mk('small',null,s));r.append(i,t,mk('b',null,B(v)));lg.append(r);});body.push(lg);

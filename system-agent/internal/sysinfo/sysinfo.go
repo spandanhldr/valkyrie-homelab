@@ -522,7 +522,7 @@ func (s *Sampler) memory(old, cur *snap, dt float64) any {
 	}
 	sort.Slice(tmpfs, func(i, j int) bool { return tmpfs[i]["used"].(uint64) > tmpfs[j]["used"].(uint64) })
 	return map[string]any{
-		"meminfo": mi, "tmpfs": tmpfs, "groups": groups(cur.procs),
+		"meminfo": mi, "modules": s.Memory(), "tmpfs": tmpfs, "groups": groups(cur.procs),
 		"top": top(cur.procs, 25, func(p *proc) float64 { return float64(p.RSS) }, false),
 	}
 }
